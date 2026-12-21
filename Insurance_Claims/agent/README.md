@@ -13,9 +13,7 @@ then run:
 uv run --package insurance-claim-agent adk web agent
 ```
 
-Select `insurance_claim_agent` at <http://localhost:8000>. The model uses
-the Gemini API or Vertex AI according to `.env`; where the workflow runs
-and which model API it calls are separate settings.
+Select `insurance_claim_agent` at <http://localhost:8000>. All four agents use Mistral through LiteLLM and require `MISTRAL_API_KEY`.
 
 ## Source map
 

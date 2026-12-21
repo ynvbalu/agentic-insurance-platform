@@ -5,7 +5,23 @@ loads the sample claims into Firestore and Cloud Storage, deploys the ADK
 workflow to Vertex AI Agent Engine, and connects the local portals to it.
 
 Only the agent is deployed. The customer and adjuster portals continue to run
-locally; this repository does not include a Cloud Run deployment.
+locally by default. For a private Cloud Run deployment, use the Dockerfile
+in this directory with separate services for each portal.
+
+### Cloud Run demo without Vertex AI
+
+For this alternative, skip the Agent Engine provisioning and deployment steps.
+Build from this folder using the supplied Dockerfile. Use two authenticated
+Cloud Run services with separate runtime accounts. Use `PORTAL=client_portal`
+for the customer service and `PORTAL=adjuster_portal` for the adjuster.
+Both need `CLAIMS_STORE=firestore`, the same `CLAIMS_EVIDENCE_BUCKET` and
+`CLAIMS_EVIDENCE_PREFIX`, and access to those resources. Seed the same store.
+Only the customer service needs `MISTRAL_API_KEY` from Secret Manager.
+`AGENT_BACKEND=local` runs ADK in the customer process on Cloud Run.
+Use zero minimum instances and one maximum instance per service for the demo.
+A restart or scale-to-zero ends active conversations. Saved claims persist.
+Keep both services private. The demo sign-in buttons do not enforce access.
+Use synthetic data only. Mistral usage is separate from Google Cloud billing.
 
 ## What is deployed
 
@@ -27,10 +43,11 @@ application artifacts, while the evidence bucket contains claim data.
 - Permission to enable APIs, create a service account, create GCS buckets and
   a Firestore database, and grant IAM roles. If you do not administer the
   project, have an administrator run the provisioning and IAM sections.
-- A Vertex AI Agent Engine region. The examples use `us-central1`. The
-  configured `gemini-4-hydrogen` model is served from the Vertex AI `global`
-  endpoint, so the agent pins its model client to `global` regardless of the
-  Agent Engine region (override with `CLAIMS_MODEL_LOCATION` if needed).
+- A Vertex AI Agent Engine region. The examples use `us-central1`.
+- The deployed runtime needs outbound Mistral access and `MISTRAL_API_KEY`
+  injected through Secret Manager. Create the secret `claims-mistral-key` and
+  grant the runtime service account Secret Accessor on that secret only.
+  The deployment references its latest version. Use only demonstration data.
 
 Run all repository commands from the repository root.
 
@@ -260,7 +277,7 @@ uv run --package insurance-claim-agent python agent/deploy.py \
 
 The script exports locked agent dependencies, builds the agent and
 `claims-core` wheels under `dist/agent-engine/`, checks that local portals and
-`.env` files are excluded, and verifies ADK application serialization. A dry
+`.env` files are excluded, and verifies workflow serialization. A dry
 run may download Python build dependencies, but it does not authenticate,
 inspect cloud resources, or deploy anything.
 
@@ -407,7 +424,6 @@ either GCS bucket.
 | Firestore `403` | The active ADC user and runtime service account both need `roles/datastore.user`. |
 | Evidence upload/download `403` | Both identities need `roles/storage.objectUser` on the evidence bucket. |
 | ADC or quota-project error | Repeat `gcloud auth application-default login` and set the ADC quota project. |
-| Model or location error (`Publisher model ... was not found`) | The portal returns HTTP 502 with the agent's error. `gemini-4-hydrogen` is only served from the `global` endpoint; the agent routes model calls there via `CLAIMS_MODEL_LOCATION` (default `global`). Keep `GOOGLE_CLOUD_LOCATION` and the deployed resource location identical. |
 | Portal uses old configuration | Restart both portal processes after changing `.env`; the remote agent client is cached in-process. |
 
 IAM changes can take a short time to propagate. Avoid downloading service

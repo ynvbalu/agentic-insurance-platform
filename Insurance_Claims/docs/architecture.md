@@ -27,7 +27,7 @@ flowchart LR
 
 For local development, `AGENT_BACKEND=local` runs the workflow inside the
 customer portal, while `CLAIMS_STORE=local` uses SQLite and local evidence
-files. The Gemini model call still uses a remote API. ADK's web UI can run
+files. The Mistral model call still uses a remote API. ADK's web UI can run
 the agent separately for debugging.
 
 The browser talks to its local FastAPI server. Server-side Application

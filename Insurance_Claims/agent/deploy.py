@@ -80,6 +80,7 @@ def main(argv=None):
     parser.add_argument("--evidence-prefix", default=evidence_prefix())
     parser.add_argument("--staging-bucket")
     parser.add_argument("--service-account")
+    parser.add_argument("--mistral-secret", default="claims-mistral-key")
     parser.add_argument("--display-name", default="insurance-claims")
     args = parser.parse_args(argv)
     if sys.version_info[:2] != (3, 12):
@@ -100,8 +101,8 @@ def main(argv=None):
     from insurance_claim_agent.agent import root_agent
     from vertexai import agent_engines
 
-    app = agent_engines.AdkApp(agent=root_agent, app_name="insurance_claim_agent")
-    cloudpickle.loads(cloudpickle.dumps(app))
+    # AdkApp reads the active GCP project during construction. Validate the graph offline.
+    cloudpickle.loads(cloudpickle.dumps(root_agent))
     # Agent Engine reserves GOOGLE_CLOUD_PROJECT/GOOGLE_CLOUD_LOCATION and injects
     # them at runtime; AdkApp.set_up sets GOOGLE_GENAI_USE_VERTEXAI itself.
     env = {
@@ -118,6 +119,7 @@ def main(argv=None):
                 "wheels": [wheel.name for wheel in wheels],
                 "serialization": "passed",
                 "runtime_environment": env,
+                "mistral_secret_name": args.mistral_secret,
                 "service_account": args.service_account,
             },
             indent=2,
@@ -133,6 +135,11 @@ def main(argv=None):
     # The SDK can create a missing staging bucket; require the existing resource instead.
     storage.Client(project=args.project).get_bucket(staging)
     vertexai.init(project=args.project, location=args.location, staging_bucket=f"gs://{staging}")
+    from google.cloud.aiplatform_v1.types import SecretRef
+
+    env["MISTRAL_API_KEY"] = SecretRef(secret=args.mistral_secret, version="latest")
+    app = agent_engines.AdkApp(agent=root_agent, app_name="insurance_claim_agent")
+    cloudpickle.loads(cloudpickle.dumps(app))
     # Relative wheel paths are preserved in the SDK's uploaded tar archive.
     with chdir(bundle):
         remote = agent_engines.create(
