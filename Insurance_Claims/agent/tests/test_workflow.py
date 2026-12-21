@@ -3,11 +3,11 @@
 import asyncio
 
 import cloudpickle
-from google.adk.models.google_llm import Gemini
 from google.adk.models.llm_response import LlmResponse
 from google.adk.runners import InMemoryRunner
 from google.genai import types
 from insurance_claim_agent.agent import root_agent
+from insurance_claim_agent.model import ClaimsMistral
 
 
 def test_intake_waits_then_resumes_before_downstream_agents(monkeypatch):
@@ -34,7 +34,7 @@ def test_intake_waits_then_resumes_before_downstream_agents(monkeypatch):
             )
         yield LlmResponse(content=types.Content(role="model", parts=[part]))
 
-    monkeypatch.setattr(Gemini, "generate_content_async", scripted_model)
+    monkeypatch.setattr(ClaimsMistral, "generate_content_async", scripted_model)
 
     async def run():
         # Agent Engine serializes this graph before restoring it in the runtime.
