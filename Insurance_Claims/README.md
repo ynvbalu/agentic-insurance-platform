@@ -37,10 +37,11 @@ uv sync --all-packages
 cp .env.example .env
 ```
 
-Set `GOOGLE_API_KEY` in `.env` for Gemini, leaving
-`GOOGLE_GENAI_USE_VERTEXAI=FALSE`, `AGENT_BACKEND=local`, and
-`CLAIMS_STORE=local`. Local agent execution still calls the Gemini service;
-it requires model credentials and an internet connection.
+Set `MISTRAL_API_KEY` in the ignored `.env` file. Keep `AGENT_BACKEND=local`
+and `CLAIMS_STORE=local`. The four Google ADK agents use only Mistral through
+LiteLLM. The default is `MISTRAL_MODEL=mistral-small-latest`. Claim text and
+photos go to Mistral for inference. Use demo data and restart the customer
+portal after changing the configuration.
 
 Initialize the local records from the checked-in examples:
 

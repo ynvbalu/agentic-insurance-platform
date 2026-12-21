@@ -173,4 +173,15 @@ async def _run_once(backend: str, user_id: str, session_id: str, content: types.
             elif response.get("name") == "package_for_adjuster" and payload:
                 result["outcome"] = payload
     result["reply_text"] = "\n\n".join(reply_chunks)
+    outcome = result["outcome"] or {}
+    if outcome.get("status") == "pending_review":
+        # A recommendation is internal. Never present it as a final decision.
+        result["reply_text"] = (
+            "Your claim is with the claims team for review. "
+            "An adjuster will review the evidence and any reported damage. "
+            "No final decision has been made."
+        )
+        result["outcome"] = {"status": "pending_review"}
+        if outcome.get("claim_id"):
+            result["claim_id"] = outcome["claim_id"]
     return result

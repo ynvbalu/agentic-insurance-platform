@@ -50,13 +50,16 @@ EVENTS = [
                 {
                     "function_response": {
                         "name": "package_for_adjuster",
-                        "response": {"status": "pending_review"},
+                        "response": {
+                            "status": "pending_review",
+                            "recommendation": {"recommended_amount": 1500},
+                        },
                     }
                 }
             ]
         },
     },
-    {"author": "reply_agent", "content": {"parts": [{"text": "An adjuster will review it."}]}},
+    {"author": "reply_agent", "content": {"parts": [{"text": "Approved for $1500."}]}},
 ]
 
 
@@ -93,7 +96,11 @@ def test_transports_preserve_chat_and_structured_events(local_store, monkeypatch
     )
 
     assert result == {
-        "reply_text": "Hello\n\nAn adjuster will review it.",
+        "reply_text": (
+            "Your claim is with the claims team for review. "
+            "An adjuster will review the evidence and any reported damage. "
+            "No final decision has been made."
+        ),
         "claim_id": "CLM-1",
         "needs_more_photos": "Please add a wide shot.",
         "outcome": {"status": "pending_review"},
