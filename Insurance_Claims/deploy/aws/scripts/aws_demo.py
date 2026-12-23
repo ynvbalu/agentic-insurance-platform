@@ -8,10 +8,10 @@ import json
 import secrets
 import sys
 import zipfile
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from cleanup import destroy, discard_review, fail, stable, verify_destroyed
+from cleanup import destroy, discard_review, fail, remaining, stable, verify_destroyed
 from inventory import (
     AWS,
     CHANGE,
@@ -36,6 +36,14 @@ from inventory import (
 from preflight import budget, check
 
 SCRIPTS = Path(__file__).resolve().parent
+REHEARSAL_MINUTES = 30
+DEMO_MINUTES = 4 * 60
+REVIEW_MARGIN = timedelta(minutes=5)
+
+
+def deadline(*, demo):
+    minutes = DEMO_MINUTES if demo else REHEARSAL_MINUTES
+    return now().replace(microsecond=0) + timedelta(minutes=minutes)
 
 
 def package():
@@ -126,6 +134,7 @@ def review(aws, data, kind, expires):
     if kind == "cleanup":
         params["ExpiresAt"] = data["expires"]
     require(not stack(aws, n), f"Existing stack: {n}")
+    require(now() + REVIEW_MARGIN < expires, "Insufficient time before cleanup")
     response = cf.create_change_set(
         StackName=n,
         ChangeSetName=CHANGE,
@@ -171,7 +180,7 @@ def review(aws, data, kind, expires):
         print(json.dumps(plan["Changes"], indent=2, default=str))
         confirm("execute " + n)
         budget(aws, expires)
-        require(now() + timedelta(minutes=5) < expires, "Insufficient time before cleanup")
+        require(now() + REVIEW_MARGIN < expires, "Insufficient time before cleanup")
         if kind == "workload":
             timer(aws, data)
             require(
@@ -203,18 +212,34 @@ def review(aws, data, kind, expires):
     checkpoint(aws, data)
 
 
-def verify(aws, run):
+def verify(aws, run, *, cleanup_only=False):
     control = stack(aws, CONTROL)
     require(
         control and control["StackStatus"] == "CREATE_COMPLETE",
         "No active cleanup stack",
     )
-    data = recover(aws, run, control, False)
-    require(data.get("state") == "ready" and data.get("workload"), "Incomplete inventory")
-    work = stack(aws, data["workload"])
-    require(work and work["StackStatus"] == "CREATE_COMPLETE", "Missing workload")
-    check_stack(aws, work, run, "workload", data["workload"])
-    for kind, s in (("cleanup", control), ("workload", work)):
+    data = recover(aws, run, control, False, require_checkpoint=True)
+    stacks = {"cleanup": control}
+    if cleanup_only:
+        require(
+            data.get("state") == "armed"
+            and "baseline" in data
+            and not data.get("workload")
+            and not data.get("workload_change")
+            and data.get("resources") == names(aws.account, run)["cleanup"],
+            "Expected cleanup-only inventory",
+        )
+        require(
+            not stack(aws, stack_name("workload", run)) and not remaining(aws, data, final=False),
+            "Unexpected workload or changes to baseline",
+        )
+    else:
+        require(data.get("state") == "ready" and data.get("workload"), "Incomplete inventory")
+        work = stack(aws, data["workload"])
+        require(work and work["StackStatus"] == "CREATE_COMPLETE", "Missing workload")
+        check_stack(aws, work, run, "workload", data["workload"])
+        stacks["workload"] = work
+    for kind, s in stacks.items():
         expected = names(aws.account, run)[kind]
         require(
             members(aws, s, kind, run) == expected
@@ -224,10 +249,12 @@ def verify(aws, run):
     timer(aws, data)
     require(data["expires"] > now().strftime("%Y-%m-%dT%H:%M:%S"), "Run has expired")
     write_local(data)
-    print(f"Rehearsal stacks and timer verified. Expires {data['expires']}Z.")
+    scope = "cleanup stack" if cleanup_only else "both rehearsal stacks"
+    print(f"Verified {scope} and timer. Expires {data['expires']}Z.")
+    return data
 
 
-def deploy(aws, expires, baseline, run):
+def deploy(aws, expires, baseline, run, *, cleanup_only=False):
     data = {
         "account": aws.account,
         "region": REGION,
@@ -235,6 +262,7 @@ def deploy(aws, expires, baseline, run):
         "baseline": baseline,
         "expires": expires.strftime("%Y-%m-%dT%H:%M:%S"),
         "state": "starting",
+        "mode": "rehearsal",
     }
     require(
         not any(present(aws, run, baseline, k) for k in ("cleanup", "workload"))
@@ -244,12 +272,34 @@ def deploy(aws, expires, baseline, run):
     print(f"Run {run}. Expiry {data['expires']}Z. Manual recovery command:", flush=True)
     print(f"./deploy/aws/destroy.sh --account {aws.account} --run-id {run}", flush=True)
     write_local(data)
+    apply_stacks(aws, data, expires, cleanup_only=cleanup_only)
+
+
+def resume(aws, run):
+    data = verify(aws, run, cleanup_only=True)
+    require(data.get("mode") == "rehearsal", "Expected a Step 4 rehearsal")
+    expires = datetime.fromisoformat(data["expires"] + "+00:00")
+    require(now() + REVIEW_MARGIN < expires, "Insufficient time before cleanup")
+    check(aws, snapshot(aws), expires, armed_stack_id=data["cleanup"])
+    confirm("continue " + run)
+    # Recheck after the prompt, before even creating a workload review placeholder.
+    timer(aws, data)
+    apply_stacks(aws, data, expires, cleanup_only=False)
+
+
+def apply_stacks(aws, data, expires, *, cleanup_only):
+    run = data["run"]
+    starting = data["state"] == "starting"
     try:
-        review(aws, data, "cleanup", expires)
-        review(aws, data, "workload", expires)
-        verify(aws, run)
+        if starting:
+            review(aws, data, "cleanup", expires)
+        if not cleanup_only:
+            review(aws, data, "workload", expires)
+        verify(aws, run, cleanup_only=cleanup_only)
     except (Exception, KeyboardInterrupt):
-        if data.get("cleanup"):
+        # A competing resume may have won the CREATE race. Until this command
+        # owns a change set, leave the other operator's run and timer intact.
+        if data.get("cleanup") and (starting or data.get("workload_change")):
             print("Deployment interrupted. Cleaning up this run.", file=sys.stderr)
             destroy(aws, run)
         raise
@@ -260,29 +310,55 @@ def main(command, args):
     parser.add_argument("--account", help="Explicit expected AWS account for live checks")
     if command in ("destroy", "verify"):
         parser.add_argument("--run-id", required=True)
+    if command in ("deploy", "preflight"):
+        parser.add_argument("--demo", action="store_true", help="Step 5 four-hour preview only")
     if command == "deploy":
         parser.add_argument("--apply-rehearsal", action="store_true", help="Live Step 4 only")
         parser.add_argument(
-            "--minutes", type=int, default=180, choices=range(15, 181), metavar="15-180"
+            "--minutes", type=int, choices=[REHEARSAL_MINUTES], help="Step 4 is fixed at 30 minutes"
+        )
+        scope = parser.add_mutually_exclusive_group()
+        scope.add_argument("--cleanup-only", action="store_true", help="Stop after Step 4.3")
+        scope.add_argument(
+            "--resume-run", metavar="RUN", help="Continue Step 4.4 with the original timer"
         )
     if command == "verify":
-        parser.add_argument("--destroyed", action="store_true")
+        scope = parser.add_mutually_exclusive_group()
+        scope.add_argument("--destroyed", action="store_true")
+        scope.add_argument("--cleanup-only", action="store_true", help="Check Step 4.3 alone")
     options = parser.parse_args(args)
     if command in ("deploy", "preflight"):
-        for kind in ("cleanup", "workload"):
+        apply = command == "deploy" and options.apply_rehearsal
+        cleanup_only = command == "deploy" and options.cleanup_only
+        if command == "deploy" and options.demo:
+            require(
+                not (apply or cleanup_only or options.resume_run or options.minutes is not None),
+                "Demo preview cannot be combined with rehearsal options",
+            )
+        if command == "deploy" and options.resume_run is not None:
+            require(apply and options.account, "Resume requires --apply-rehearsal and --account")
+            names(options.account, options.resume_run)
+            resume(AWS(options.account), options.resume_run)
+            return
+        expires = deadline(demo=options.demo)
+        label = "Step 5 demo preview" if options.demo else "Step 4 rehearsal"
+        minutes = DEMO_MINUTES if options.demo else REHEARSAL_MINUTES
+        print(f"{label}. Cleanup after {minutes} minutes at {expires.isoformat()}.")
+        kinds = ("cleanup",) if cleanup_only or options.demo else ("cleanup", "workload")
+        for kind in kinds:
             print(kind, "rendered bytes", len(template(kind).encode()))
         if not options.account:
-            require(not getattr(options, "apply_rehearsal", False), "Expected --account")
+            require(not apply, "Expected --account")
             print("Offline only. No AWS calls. No changes.")
             return
-        expires = now() + timedelta(minutes=getattr(options, "minutes", 180))
         aws = AWS(options.account)
         baseline = snapshot(aws)
         check(aws, baseline, expires)
         print("Read-only AWS preflight passed. Recheck Mistral separately before model use.")
-        if getattr(options, "apply_rehearsal", False):
-            confirm("rehearse " + aws.account)
-            deploy(aws, expires, baseline, secrets.token_hex(8))
+        if apply:
+            target = "cleanup only" if cleanup_only else "both stacks"
+            confirm(f"rehearse {target} {aws.account}")
+            deploy(aws, expires, baseline, secrets.token_hex(8), cleanup_only=cleanup_only)
         return
     require(options.account, "Specify --account and --run-id")
     aws = AWS(options.account)
@@ -293,7 +369,7 @@ def main(command, args):
     elif options.destroyed:
         verify_destroyed(aws, options.run_id)
     else:
-        verify(aws, options.run_id)
+        verify(aws, options.run_id, cleanup_only=options.cleanup_only)
 
 
 if __name__ == "__main__":

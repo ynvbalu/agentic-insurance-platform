@@ -170,11 +170,17 @@ def capacity(aws, baseline):
     )
 
 
-def check(aws, baseline, expires):
-    require(
-        not stack(aws, CONTROL),
-        "A cleanup stack already exists. Resume that run first.",
-    )
+def check(aws, baseline, expires, *, armed_stack_id=None):
+    control = stack(aws, CONTROL)
+    if armed_stack_id is None:
+        require(not control, "A cleanup stack already exists. Resume that run first.")
+    else:
+        require(
+            control
+            and control["StackId"] == armed_stack_id
+            and control["StackStatus"] == "CREATE_COMPLETE",
+            "Cleanup stack changed during preflight",
+        )
     stacks = rows(aws("cloudformation"), "list_stacks", "StackSummaries")
     require(
         not any(

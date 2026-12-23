@@ -331,7 +331,7 @@ def checkpoint(aws, data):
         write_local(data)
 
 
-def recover(aws, run, control, scheduled):
+def recover(aws, run, control, scheduled, *, require_checkpoint=False):
     cache = None if scheduled else local(aws, run)
     check_stack(aws, control, run, "cleanup", (cache or {}).get("cleanup"))
     inventory = names(aws.account, run)["cleanup"]["Inventory"]
@@ -348,6 +348,8 @@ def recover(aws, run, control, scheduled):
         except ClientError as exc:
             if exc.response["Error"]["Code"] != "ResourceNotFoundException":
                 raise
+    if require_checkpoint:
+        require(source, "Missing DynamoDB checkpoint")
     data = source or cache
     if not data:
         # An interruption before the first checkpoint cannot own any workload.
