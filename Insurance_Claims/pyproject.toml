@@ -5,7 +5,7 @@ members = ["agent", "local_apps", "packages/claims_core"]
 dev = ["pytest>=8.3,<9", "ruff>=0.12"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "agent/tests", "local_apps/tests", "packages/claims_core/tests"]
+testpaths = ["tests", "agent/tests", "local_apps/tests", "packages/claims_core/tests", "deploy/aws/tests"]
 addopts = "--import-mode=importlib"
 
 [tool.ruff]
