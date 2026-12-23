@@ -1,0 +1,57 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Disposable claims teardown rehearsal in Ohio. No applications or public endpoints.
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: '[a-f0-9]{16}'
+Resources:
+  Evidence:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BucketName: !Sub 'claims-demo-${AWS::AccountId}-${RunId}-evidence'
+      VersioningConfiguration:
+        Status: Enabled
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+  Images:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      RepositoryName: !Sub 'claims-demo-${RunId}-images'
+      ImageTagMutability: IMMUTABLE
+      EmptyOnDelete: false
+  Records:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      TableName: !Sub 'claims-demo-${RunId}-records'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: ClaimId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: ClaimId
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+  DemoLog:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub '/claims-demo/${RunId}/workload'
+      RetentionInDays: 1
