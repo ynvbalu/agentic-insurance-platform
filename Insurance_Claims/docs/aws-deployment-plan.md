@@ -3,7 +3,8 @@
 **Status** — Prepared on `feature/aws-agentcore-deployment` from `main` at `b9aa930`.
 Steps 1–3 are complete locally. The [teardown rehearsal](../deploy/aws/README.md)
 and the application passed offline tests. No AWS resources were created.
-Step 4 requires separate approval for live rollback testing.
+Steps 4.1 and 4.2 passed offline and read-only checks respectively.
+Step 4.3 and all later live changes still require separate approval.
 
 **Goal** — Open two authenticated HTTPS portals in Chrome, file Taylor Demo's claim,
 follow the four agents, approve $4,859 once, show the customer the decision, then
@@ -64,7 +65,7 @@ reads that decision on refresh without another model call.
 | DynamoDB and S3 | Store policies, durable session state, claims, queue and decisions in DynamoDB. Store photos privately in S3. Pass object references between components. |
 | Secrets Manager and IAM | Only the runtime can read the demo copy of the Mistral key. Separate portal, runtime, deployment and cleanup permissions. |
 | ECR and CloudWatch | Store versioned portal and agent images. Retain brief, redacted health and stage events keyed by claim ID for the demo. |
-| CloudFormation, EventBridge Scheduler and CodeBuild | Manage resources in stacks. Schedule an independent cleanup build three hours after deployment begins, even if the laptop disconnects. |
+| CloudFormation, EventBridge Scheduler and CodeBuild | Manage resources in stacks. Schedule independent cleanup 30 minutes after a rehearsal starts or four hours after a demo starts, even if the laptop disconnects. |
 
 [Express Mode](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-work.html)
 provides generated endpoints like `https://<service-id>.ecs.us-east-2.on.aws`.
@@ -141,16 +142,30 @@ remain subject to the Step 4 and Step 5 checks below.
 
 ### Step 4 — Prove rollback in AWS before the full demo
 
-- [ ] After approval, deploy a small disposable test with the cleanup timer
-      enabled. Use a shortened test expiry and explicit test resource IDs. Interrupt a partial deployment,
-      verify rollback, then run manual teardown twice.
-- [ ] On a second disposable run, let Scheduler start CodeBuild unattended.
+Use the [staged rehearsal commands](../deploy/aws/README.md).
+Each rehearsal has one **30-minute** deadline measured from deployment start.
+Both DynamoDB tables use default encryption with AWS-owned keys.
+
+- [x] 4.1 Validate the templates and run the offline checks.
+- [x] 4.2 Check account identity, Free Plan, credits, inventory, permissions and
+      capacity with read-only calls. Refresh these checks before live changes.
+- [ ] 4.3 After approval, use `--cleanup-only` to create and verify the six
+      cleanup resources. Stop before preparing a workload change set.
+- [ ] 4.4 After separate approval, use `--resume-run` with the same run ID.
+      Verify the original timer and inventory before reviewing the test workload.
+      Keep the original deadline.
+- [ ] 4.5 Interrupt a partial deployment, verify rollback and run manual teardown
+      twice. Check the original inventory for changes.
+- [ ] 4.6 On a second disposable run, let Scheduler start CodeBuild unattended.
       Verify the workload and cleanup resources disappear. Check that pre-existing
       resources remain untouched. Stop if either cleanup test fails.
 
 ### Step 5 — Deploy the full application
 
-- [ ] Arm the three-hour timer. Provision the demo repositories, roles, storage,
+- [ ] Refresh the Step 1 cost estimate for **four hours**, check credit coverage
+      and Mistral quota, and allow for cleanup time. Use `--demo` to preview
+      the deadline. The four hours include setup and review time.
+- [ ] Arm the four-hour timer. Provision the demo repositories, roles, storage,
       secret and authentication. Seed only synthetic records and pricing data.
       Supply the key securely outside templates, build arguments and command output.
 - [ ] Push versioned images to ECR. Deploy AgentCore and test a signed multi-turn
@@ -163,16 +178,16 @@ remain subject to the Step 4 and Step 5 checks below.
 
 ## 4. Operating the demo and recovering from failure
 
-The [Step 2 guide](../deploy/aws/README.md) documents arguments and recovery.
-Only the first two commands without arguments are offline. The live paths below
-are for the separately approved step 4 rehearsal. Step 5 will add the actual
+The [rehearsal guide](../deploy/aws/README.md) documents arguments and recovery.
+Previews without an account are offline. The live deployment and cleanup commands
+are for the separately approved Step 4 rehearsal. Step 5 will add the actual
 portal and agent resources, health checks and URL output.
 
 | Command from `Insurance_Claims/` | Current behavior |
 | --- | --- |
 | `./deploy/aws/preflight.sh` | Render locally. With an explicit account, check live readiness without creating resources. |
-| `./deploy/aws/deploy.sh` | Render locally. The rehearsal requires an explicit account, an apply flag and interactive approvals. |
-| `./deploy/aws/verify.sh` | With account and run ID, verify rehearsal stacks, identities, inventory and timer. |
+| `./deploy/aws/deploy.sh` | Preview locally. Use `--cleanup-only` for 4.3, `--resume-run` for 4.4 and `--demo` for the four-hour preview. Live rehearsals require an explicit account, an apply flag and interactive approvals. |
+| `./deploy/aws/verify.sh` | With account and run ID, verify both rehearsal stacks, identities, inventory and timer. Add `--cleanup-only` for 4.3 alone. |
 | `./deploy/aws/destroy.sh` | With account, run ID and confirmation, remove the rehearsal and verify cleanup. |
 | `./deploy/aws/verify.sh --destroyed` | With account and run ID, check independently for leftovers and changes to the baseline. |
 

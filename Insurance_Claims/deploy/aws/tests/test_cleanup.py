@@ -220,7 +220,183 @@ def cloud(monkeypatch):
 
 
 def start(cloud):
-    deploy.deploy(cloud, inv.now() + timedelta(hours=3), BASE, RUN)
+    deploy.deploy(cloud, inv.now() + timedelta(minutes=30), BASE, RUN)
+
+
+@pytest.fixture
+def cli(cloud, monkeypatch):
+    started = inv.now().replace(microsecond=0)
+    monkeypatch.setattr(deploy, "now", lambda: started)
+    monkeypatch.setattr(deploy, "AWS", lambda account: cloud)
+    monkeypatch.setattr(deploy, "snapshot", lambda aws: aws.snapshot())
+    monkeypatch.setattr(deploy.secrets, "token_hex", lambda _: RUN)
+    monkeypatch.setattr(preflight, "rows", lambda *a, **kw: [])
+    for check in ("network", "capacity", "permissions"):
+        monkeypatch.setattr(preflight, check, Mock())
+    return started
+
+
+APPLY = ["--account", ACCOUNT, "--apply-rehearsal"]
+VERIFY = ["--account", ACCOUNT, "--run-id", RUN]
+
+
+def test_cleanup_only_never_reviews_workload(cloud, cli):
+    deploy.main("deploy", [*APPLY, "--cleanup-only", "--minutes", "30"])
+    assert list(cloud.changes) == [inv.CONTROL]
+    assert list(cloud.stacks) == [inv.CONTROL]
+    record = inv.local(cloud, RUN)
+    assert record["resources"] == TARGETS["cleanup"]
+    assert record["state"] == "armed" and "workload" not in record
+    assert record["expires"] == (cli + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%S")
+    deploy.main("verify", [*VERIFY, "--cleanup-only"])
+    with pytest.raises(inv.Blocked, match="Incomplete inventory"):
+        deploy.main("verify", VERIFY)
+    cleanup.destroy(cloud, RUN)
+    cleanup.destroy(cloud, RUN)
+    assert cloud.snapshot() == BASE
+    assert cloud.calls.count("delete " + inv.CONTROL) == 1
+
+
+def test_resume_keeps_original_timer_and_baseline(cloud, cli, monkeypatch):
+    deploy.main("deploy", [*APPLY, "--cleanup-only"])
+    monkeypatch.setattr(deploy, "now", lambda: cli + timedelta(minutes=12))
+    deploy.main("deploy", [*APPLY, "--resume-run", RUN])
+    record = inv.local(cloud, RUN)
+    assert record["baseline"] == BASE
+    assert record["state"] == "ready"
+    expiry = (cli + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%S")
+    assert record["expires"] == expiry == inv.stack_expiry(cloud.stacks[inv.CONTROL])
+    assert inv.tagmap(cloud.stacks[WORK]["Tags"])["ExpiresAt"] == expiry + "Z"
+    assert cloud.calls.count("review " + inv.CONTROL) == 1
+    assert preflight.permissions.call_count == 2
+    with pytest.raises(inv.Blocked, match="cleanup-only"):
+        deploy.main("deploy", [*APPLY, "--resume-run", RUN])
+    cleanup.destroy(cloud, RUN)
+    assert cloud.snapshot() == BASE
+
+
+@pytest.mark.parametrize(
+    "issue", ["late", "disabled", "missing", "wrong-run", "placeholder", "other"]
+)
+def test_resume_refuses_unsafe_workload(cloud, cli, monkeypatch, issue):
+    deploy.main("deploy", [*APPLY, "--cleanup-only"])
+    run = RUN
+    if issue == "late":
+        monkeypatch.setattr(deploy, "now", lambda: cli + timedelta(minutes=25))
+    elif issue == "disabled":
+        cloud("scheduler").get_schedule.return_value["State"] = "DISABLED"
+    elif issue == "missing":
+        cloud.item = None  # A laptop copy alone must never authorize the workload.
+    elif issue == "wrong-run":
+        run = "a" * 16
+    elif issue == "placeholder":
+        cloud.stacks[WORK] = {"StackId": stack_id(WORK), "StackStatus": "REVIEW_IN_PROGRESS"}
+    else:
+        monkeypatch.setattr(
+            preflight,
+            "rows",
+            lambda *a, **kw: [
+                {"StackName": "claims-demo-workload-other", "StackStatus": "CREATE_COMPLETE"}
+            ],
+        )
+    with pytest.raises(inv.Blocked):
+        deploy.main("deploy", [*APPLY, "--resume-run", run])
+    assert list(cloud.changes) == [inv.CONTROL]
+    assert inv.CONTROL in cloud.stacks
+
+
+def test_competing_resume_cannot_tear_down_another_review(cloud, cli, monkeypatch):
+    deploy.main("deploy", [*APPLY, "--cleanup-only"])
+
+    def competing_review(phrase):
+        assert phrase == "continue " + RUN
+        cloud.create(
+            StackName=WORK,
+            OnStackFailure="ROLLBACK",
+            Tags=cloud.stacks[inv.CONTROL]["Tags"],
+        )
+
+    monkeypatch.setattr(deploy, "confirm", competing_review)
+    with pytest.raises(inv.Blocked, match="Existing stack"):
+        deploy.main("deploy", [*APPLY, "--resume-run", RUN])
+    assert cloud.stacks[WORK]["StackStatus"] == "REVIEW_IN_PROGRESS"
+    assert cloud.stacks[inv.CONTROL]["StackStatus"] == "CREATE_COMPLETE"
+    cloud("cloudformation").delete_stack.assert_not_called()
+
+
+def test_cancel_own_workload_review_rolls_back_on_resume(cloud, cli, monkeypatch):
+    deploy.main("deploy", [*APPLY, "--cleanup-only"])
+
+    def interrupt(phrase):
+        if phrase == "execute " + WORK:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(deploy, "confirm", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        deploy.main("deploy", [*APPLY, "--resume-run", RUN])
+    assert "execute " + WORK not in cloud.calls
+    assert not cloud.stacks and cloud.snapshot() == BASE
+
+
+def test_cleanup_only_scheduled_without_laptop(cloud, cli, monkeypatch, tmp_path):
+    deploy.main("deploy", [*APPLY, "--cleanup-only"])
+    monkeypatch.setattr(inv, "STATE", tmp_path / "away")
+    monkeypatch.setattr(cleanup, "now", lambda: cli + timedelta(minutes=30))
+    cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
+    assert not cloud.stacks and not inv.STATE.exists()
+    assert cloud.snapshot() == BASE
+
+
+def test_offline_timer_previews_and_incompatible_flags(capsys):
+    deploy.main("deploy", ["--cleanup-only"])
+    preview = capsys.readouterr().out
+    assert "30 minutes" in preview and "workload" not in preview
+    for command in ("deploy", "preflight"):
+        deploy.main(command, ["--demo"])
+        assert "240 minutes" in capsys.readouterr().out
+    with pytest.raises(inv.Blocked):
+        deploy.main("deploy", [*APPLY, "--demo"])
+    with pytest.raises(inv.Blocked):
+        deploy.main("deploy", ["--account", ACCOUNT, "--resume-run", RUN])
+    with pytest.raises(SystemExit):
+        deploy.main("deploy", [*APPLY, "--cleanup-only", "--resume-run", RUN])
+    with pytest.raises(SystemExit):
+        deploy.main("deploy", [*APPLY, "--minutes", "240"])
+
+
+def test_demo_preflight_requires_four_hours_plus_cleanup_margin(cloud, cli):
+    plan = cloud("freetier").get_account_plan_state.return_value
+    plan["accountPlanExpirationDate"] = cli + timedelta(hours=4, minutes=30)
+    deploy.main("preflight", ["--account", ACCOUNT])
+    with pytest.raises(inv.Blocked, match="Free Plan expires"):
+        deploy.main("preflight", ["--account", ACCOUNT, "--demo"])
+    plan["accountPlanExpirationDate"] = cli + timedelta(hours=6)
+    deploy.main("deploy", ["--account", ACCOUNT, "--demo"])
+    assert not cloud.changes and not cloud.calls
+
+
+def test_demo_schedule_does_not_fire_during_three_hour_demo(cloud, cli, monkeypatch):
+    expires = deploy.deadline(demo=True)
+    assert expires == cli + timedelta(hours=4)
+    data = {
+        "account": ACCOUNT,
+        "region": REGION,
+        "run": RUN,
+        "baseline": BASE,
+        "mode": "demo",
+        "expires": expires.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+    deploy.review(cloud, data, "cleanup", expires)
+    assert inv.stack_expiry(cloud.stacks[inv.CONTROL]) == data["expires"]
+    with pytest.raises(inv.Blocked, match="rehearsal"):
+        deploy.main("deploy", [*APPLY, "--resume-run", RUN])
+    for elapsed in (30, 180, 239):
+        monkeypatch.setattr(cleanup, "now", lambda m=elapsed: cli + timedelta(minutes=m))
+        with pytest.raises(inv.Blocked, match="early"):
+            cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
+    monkeypatch.setattr(cleanup, "now", lambda: expires)
+    cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
+    assert not cloud.stacks
 
 
 def test_manual_cycle_and_repeat(cloud):
@@ -251,7 +427,7 @@ def test_scheduled_recovery_no_laptop(cloud, monkeypatch, tmp_path):
         cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
     with monkeypatch.context() as ctx:
         ctx.setattr(inv, "STATE", tmp_path / "away")
-        ctx.setattr(cleanup, "now", lambda: original + timedelta(hours=4))
+        ctx.setattr(cleanup, "now", lambda: original + timedelta(minutes=31))
         cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
         assert not inv.STATE.exists()
     assert not cloud.stacks
@@ -398,14 +574,14 @@ def test_leftovers_block_success_and_preserve_control(cloud):
 def test_plan_gate(cloud, change):
     cloud("freetier").get_account_plan_state.return_value.update(change)
     with pytest.raises(inv.Blocked):
-        preflight.budget(cloud, inv.now() + timedelta(hours=3))
+        preflight.budget(cloud, inv.now() + timedelta(minutes=30))
     assert not cloud.calls
 
 
 def test_overlap(cloud):
     start(cloud)
     with pytest.raises(inv.Blocked, match="already exists"):
-        preflight.check(cloud, BASE, inv.now() + timedelta(hours=3))
+        preflight.check(cloud, BASE, inv.now() + timedelta(minutes=30))
 
 
 def test_identity_and_region(monkeypatch):
@@ -439,6 +615,8 @@ def test_offline_defaults_and_bundle():
     for kind in TARGETS:
         body = deploy.template(kind)
         assert all(x in body for x in TARGETS[kind])
+        assert "AWS::DynamoDB::Table" in body
+        assert "SSESpecification:" not in body and "AWS::KMS::" not in body
         assert "AWS::EC2::Instance" not in body and "MISTRAL_API_KEY" not in body
 
 
@@ -457,7 +635,7 @@ def test_pending_workload_when_laptop_disconnects(cloud, monkeypatch):
             "ResourceStatus": "CREATE_COMPLETE",
         }
     ]
-    monkeypatch.setattr(cleanup, "now", lambda: inv.now() + timedelta(hours=4))
+    monkeypatch.setattr(cleanup, "now", lambda: inv.now() + timedelta(minutes=31))
     cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
     assert not cloud.stacks
     assert not cloud("s3").get_bucket_tagging.called
@@ -553,7 +731,7 @@ def test_preflight_network_capacity_and_role_simulation(cloud, monkeypatch):
     cloud("ec2").describe_vpc_attribute.return_value = {"EnableDnsSupport": {"Value": True}}
     cloud("cloudwatch").get_metric_statistics.return_value = {"Datapoints": [{"Maximum": 0}]}
     cloud("iam").get_role.return_value = {"Role": {"Arn": f"arn:aws:iam::{ACCOUNT}:role/MockRole"}}
-    preflight.check(cloud, BASE, inv.now() + timedelta(hours=3))
+    preflight.check(cloud, BASE, inv.now() + timedelta(minutes=30))
     assert not cloud.calls
     q[0]["Value"] = 1
     with pytest.raises(inv.Blocked, match="Fargate"):

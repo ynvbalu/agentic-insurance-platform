@@ -1,21 +1,23 @@
 # Claims demo teardown rehearsal
 
-This directory implements Step 2 of the [deployment plan](../../docs/aws-deployment-plan.md).
+This directory implements the teardown rehearsal in the [deployment plan](../../docs/aws-deployment-plan.md).
 It contains the safety mechanisms and the small disposable workload for Step 4.
 It does not deploy the portals, run a model, read the Mistral key or touch Google Cloud.
 
-## Offline checks for Step 2
+## Offline checks
 
 Run from `Insurance_Claims/` with the project Python 3.12 environment.
 
 ```bash
 ./deploy/aws/preflight.sh
 ./deploy/aws/deploy.sh
+./deploy/aws/deploy.sh --cleanup-only
+./deploy/aws/deploy.sh --demo
 .venv/bin/python -m pytest -q deploy/aws/tests
 ```
 
-With no arguments, both scripts render the templates locally and exit before
-creating an AWS session. No AWS credentials are needed. The tests prohibit
+These commands render the templates or run tests without starting an AWS
+session. No credentials are needed. The tests prohibit
 network connections and replace AWS clients with in-memory doubles. To lint
 both the source and the exact rendered cleanup template, use a local
 `cfn-lint` installation with the Ohio schemas.
@@ -25,6 +27,18 @@ mkdir -p .local/aws-validation
 PYTHONPATH=deploy/aws/scripts .venv/bin/python -c 'from aws_demo import template; print(template("cleanup"))' > .local/aws-validation/cleanup.yaml
 cfn-lint -r us-east-2 -t deploy/aws/infrastructure/*.yaml .local/aws-validation/cleanup.yaml
 ```
+
+## Cleanup deadlines
+
+| Run | Fixed duration | Scope |
+| --- | --- | --- |
+| Step 4 rehearsal | 30 minutes | Each fresh run gets one timer. Continuing the same run preserves its original deadline. |
+| Step 5 demo | 4 hours (240 minutes) | `--demo` previews the cleanup configuration. Adding `--account` runs read-only checks. Application provisioning belongs to Step 5. |
+
+The clock starts at the beginning of the deployment command, including preflight,
+review and setup. An active session does not postpone cleanup. The printed UTC
+time is when cleanup should start. Deletion and independent verification take
+additional time. Run manual teardown as soon as the session ends.
 
 ## What the rehearsal protects
 
@@ -42,8 +56,11 @@ cfn-lint -r us-east-2 -t deploy/aws/infrastructure/*.yaml .local/aws-validation/
    inventory table, log group, CodeBuild job, Scheduler timer and two roles.
    The job embeds only the shared Python cleanup and inventory modules.
    The repository, credentials and local data never enter the archive.
+   Both DynamoDB tables use default encryption with AWS-owned keys. The templates
+   do not request an AWS-managed `alias/aws/dynamodb` key in the account.
 4. The deployer checks the actual timer, runner, project and target, then saves
-   the baseline in DynamoDB before requesting a workload change set. The
+   the baseline in DynamoDB. Step 4.3 stops here with `--cleanup-only`.
+   Only a separately authorized continuation requests the Step 4.4 change set. The
    workload contains only a private versioned S3 bucket, ECR repository,
    DynamoDB table and log group. The timer is checked again before execution.
 5. Manual and scheduled teardown both compare the account, run, tags, stack
@@ -64,24 +81,48 @@ profile, use a separate Python environment with `boto3[crt]` and point
 `CLAIMS_AWS_PYTHON` at its Python executable. The Step 1 CLI session was
 logged out. Do not put static keys in scripts or tracked configuration.
 
-The commands below are for the approved test window. Set `ACCOUNT` to the
-verified AWS project number. Set `RUN` to the printed run ID. The first
-command queries AWS. The second can create real, billable resources after
-interactive confirmation and change-set review.
+Only run the following commands during an approved cloud test. Set `ACCOUNT`
+to the verified AWS account number. Each `--apply-rehearsal` command can
+create billable resources after interactive confirmation and change-set review.
+
+### Step 4.3 — Arm cleanup only
 
 ```bash
 ./deploy/aws/preflight.sh --account "$ACCOUNT"
-./deploy/aws/deploy.sh --account "$ACCOUNT" --apply-rehearsal --minutes 30
+./deploy/aws/deploy.sh --account "$ACCOUNT" --apply-rehearsal --cleanup-only
+```
+
+Keep `--cleanup-only` on the Step 4.3 command. It creates and verifies the
+six cleanup resources, checks the saved inventory and exits before requesting
+any workload change set. Set `RUN` to the printed run ID. Check it again with
+`./deploy/aws/verify.sh --account "$ACCOUNT" --run-id "$RUN" --cleanup-only`.
+
+### Step 4.4 — Continue after separate approval
+
+```bash
+./deploy/aws/deploy.sh --account "$ACCOUNT" --apply-rehearsal --resume-run "$RUN"
 ./deploy/aws/verify.sh --account "$ACCOUNT" --run-id "$RUN"
+```
+
+Continuation checks the original stack, inventory, baseline, timer and account
+readiness before workload review. It keeps the same run ID and UTC deadline.
+The deployer refuses to request or execute a change set when five minutes or
+less remain. If time runs short, tear down and verify before starting a new run.
+
+### Steps 4.5 and 4.6 — Verify both cleanup paths
+
+For the manual test, interrupt a partial deployment, run destroy twice and check
+the result. These commands also work after Step 4.3 alone.
+
+```bash
 ./deploy/aws/destroy.sh --account "$ACCOUNT" --run-id "$RUN"
 ./deploy/aws/verify.sh --account "$ACCOUNT" --run-id "$RUN" --destroyed
 ```
 
-The timer defaults to 180 minutes. A shortened rehearsal can use 15–180
-minutes. Leave enough time to review both change sets. The deployer refuses
-execution inside the last five minutes. Manually test an interrupted run,
-then repeat destroy on its verified inventory. On a fresh run, allow the
-timer to fire without a local client.
+For the unattended test, start a separately approved fresh rehearsal with
+`./deploy/aws/deploy.sh --account "$ACCOUNT" --apply-rehearsal`. This requests
+**both** stacks in order with separate reviews. Save its new run ID. Let the
+timer fire without a local client, then verify with `--destroyed`.
 
 ### Recovery
 

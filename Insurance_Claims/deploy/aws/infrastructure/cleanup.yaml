@@ -19,8 +19,7 @@ Resources:
       KeySchema:
         - AttributeName: RunId
           KeyType: HASH
-      SSESpecification:
-        SSEEnabled: true
+      # DynamoDB encrypts this table with an AWS-owned key by default.
   CleanupLog:
     Type: AWS::Logs::LogGroup
     Properties:

@@ -46,8 +46,7 @@ Resources:
       KeySchema:
         - AttributeName: ClaimId
           KeyType: HASH
-      SSESpecification:
-        SSEEnabled: true
+      # DynamoDB encrypts this table with an AWS-owned key by default.
   DemoLog:
     Type: AWS::Logs::LogGroup
     DeletionPolicy: Delete
