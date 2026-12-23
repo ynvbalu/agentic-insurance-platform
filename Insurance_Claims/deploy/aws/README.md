@@ -99,3 +99,54 @@ timer to fire without a local client.
   and record the result. Do not run the full demo until both live cleanup
   rehearsals succeed. Extend resource checks and scoped permissions with
   the application infrastructure before Step 5.
+
+## Step 3 local application checks
+
+Run these commands from `Insurance_Claims/`. The builds download public
+dependencies and load images into local Docker. They do not push to ECR.
+The Python tests use Moto, generated signing keys and scripted inference.
+The container checks run without networking, publish no ports and remove
+the temporary containers when finished.
+
+```bash
+uv sync --locked --all-packages --inexact
+AWS_EC2_METADATA_DISABLED=true LITELLM_LOCAL_MODEL_COST_MAP=True .venv/bin/python -m pytest -q
+docker buildx build --platform linux/amd64 --target aws-portal --build-arg AGENT_EXTRA= \
+  --provenance=false --load -t claims-step3-portal:local .
+docker buildx build --platform linux/arm64 --target agentcore \
+  --provenance=false --load -t claims-step3-runtime:local .
+.venv/bin/python deploy/aws/tests/smoke_images.py
+```
+
+### Configuration for the later deployment
+
+The AWS image targets enable `AGENT_BACKEND=agentcore` and
+`CLAIMS_STORE=dynamodb`. Missing settings stop startup. Keep developer
+`.env` files, keys, credentials and local data outside both images.
+
+| Component | Required settings and access |
+| --- | --- |
+| All three services | `AWS_REGION=us-east-2`, `CLAIMS_AWS_TABLE`, `CLAIMS_EVIDENCE_BUCKET`. Use the same optional `CLAIMS_EVIDENCE_PREFIX`. Use a private bucket and a DynamoDB table with string partition key `collection` and string sort key `id`. |
+| Both portals | `PORTAL_ORIGIN` is the individual HTTPS origin with no trailing slash. Set `COGNITO_DOMAIN` to the full Ohio hosted sign-in origin, `COGNITO_USER_POOL_ID` and a separate `COGNITO_CLIENT_ID` for each portal. Use invite-only users, groups `customer` and `adjuster`, public clients with authorization code flow, PKCE, OpenID scope and callback `<PORTAL_ORIGIN>/auth/callback`. Probe `GET /healthz`. |
+| Customer | `PORTAL=client_portal` and `AGENTCORE_RUNTIME_ARN`. Only this task invokes the runtime. The browser sends a UUID in `Idempotency-Key` for each new session or message and reuses it on retries. |
+| Adjuster | `PORTAL=adjuster_portal`. Review evidence and submit decisions through the shared claim rules. No model or runtime access is required. |
+| Runtime | `MISTRAL_SECRET_ARN` refers to a plain SecretString containing the demo key. Only the runtime role reads it on first inference. `MISTRAL_MODEL` is optional. Serve `GET /ping` and `POST /invocations` on port 8080. |
+
+The [AgentCore HTTP adapter](../../local_apps/client_portal/agentcore_runtime.py)
+accepts a session ID, customer subject, turn ID, text and S3 references. It
+checks ownership, reserves the turn with a time limit, and restores the last
+completed ADK session. A successful transaction stores the private checkpoint
+in `adk_sessions`, the retry result in `agent_turns` and the visible conversation
+in `client_sessions`. The claim ID stays stable even if a timeout occurs after
+the claim tools wrote a review package. The browser reads its decision from
+the existing history route. Only the approved amount or denial is returned.
+
+This design targets short synthetic conversations. Each checkpoint must fit
+in a single DynamoDB item. Queries filter one collection at a time. The
+runtime limits a turn to 240 seconds and the portal SDK allows 300 seconds
+for a response. Verify the actual HTTPS timeout and retry behavior in Step 5.
+
+The local tests exercise the [HTTP contract](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-http-protocol-contract.html),
+[session header](https://docs.aws.amazon.com/bedrock-agentcore/latest/APIReference/API_InvokeAgentRuntime.html)
+and [Cognito authorization flow](https://docs.aws.amazon.com/cognito/latest/developerguide/authorization-endpoint.html).
+Live sign-in, access policies and provider connectivity require separate verification.

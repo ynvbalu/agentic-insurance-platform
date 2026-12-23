@@ -40,7 +40,8 @@ def start_claim_intake(
     state: ClaimState,
 ) -> dict:
     """Open a claim and retain the reported incident."""
-    claim_id = f"CLM-{uuid.uuid4().hex[:8].upper()}"
+    # AgentCore reserves one ID per conversation before a retryable model call.
+    claim_id = state.get("_reserved_claim_id") or f"CLM-{uuid.uuid4().hex[:8].upper()}"
     incident = {
         "incident_date": incident_date,
         "incident_time": incident_time,

@@ -1,11 +1,12 @@
 # Insurance claims agent
 
 An auto insurance intake workflow built with Google ADK, with local customer
-and adjuster portals. The agent can run locally or on Vertex AI Agent Engine.
-Both portals run on your computer.
+and adjuster portals. The default local workflow uses SQLite, local photos and
+Mistral. The agent also supports Vertex AI Agent Engine and AWS AgentCore.
 
-See the [AWS deployment plan](docs/aws-deployment-plan.md) for the proposed
-Fargate portals, AgentCore workflow, demo and teardown tests.
+The [AWS deployment plan](docs/aws-deployment-plan.md) covers the Fargate
+portals, AgentCore workflow, demo and teardown. [Step 3 checks](deploy/aws/README.md#step-3-local-application-checks)
+run locally without AWS credentials or a model call.
 
 ## Architecture
 

@@ -38,7 +38,10 @@
         btn.disabled = true;
         btn.textContent = "Starting…";
         try {
-          const { session_id } = await apiPostJson("/api/session", {});
+          const key = sessionStorage.getItem("claims_start_id") || crypto.randomUUID();
+          sessionStorage.setItem("claims_start_id", key);
+          const { session_id } = await apiPostJson("/api/session", {}, key);
+          sessionStorage.removeItem("claims_start_id");
           localStorage.setItem("claims_session_id", session_id);
           location.href = "chat.html";
         } catch (e) {
@@ -77,7 +80,10 @@
       }
     }
 
-    render();
+    apiGet("/api/identity").then(({role}) => {
+      if (role === "customer") localStorage.setItem("claims_demo_role", "client");
+      render();
+    }).catch(() => { content.textContent = "Unable to verify sign-in. Please reload."; });
   </script>
 </body>
 </html>

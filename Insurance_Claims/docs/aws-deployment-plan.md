@@ -1,9 +1,9 @@
 # AWS deployment plan for the insurance claims demo
 
-**Status** — Planned on `feature/aws-agentcore-deployment` from `main` at `b9aa930`.
-Steps 1 and 2 are complete locally. The [teardown rehearsal](../deploy/aws/README.md)
-has passed offline tests. No AWS resources were created. Application changes
-and live validation remain ahead. Deployment requires separate approval.
+**Status** — Prepared on `feature/aws-agentcore-deployment` from `main` at `b9aa930`.
+Steps 1–3 are complete locally. The [teardown rehearsal](../deploy/aws/README.md)
+and the application passed offline tests. No AWS resources were created.
+Step 4 requires separate approval for live rollback testing.
 
 **Goal** — Open two authenticated HTTPS portals in Chrome, file Taylor Demo's claim,
 follow the four agents, approve $4,859 once, show the customer the decision, then
@@ -118,6 +118,19 @@ verification after scheduled cleanup must still pass step 4.
       before applying each stack in AWS. Never execute the old EC2 draft scripts.
 
 ### Step 3 — Adapt the application and test locally
+
+**Local verification** — 106 tests passed, including 18 AWS application checks.
+The local container tests exercised both portal modes on Linux AMD64 and the
+AgentCore image on Linux ARM64. See the [reproduction steps and settings](../deploy/aws/README.md#step-3-local-application-checks).
+
+The multi-turn test ran the four ADK agents and claims tools with scripted
+Mistral responses, simulated storage, synthetic identity tokens and an in-process
+HTTP transport. It restarted between uploads, recovered a lost response, checked
+all three photos, rejected $5,001, approved $4,859 once and refreshed the decision.
+Separate tests verified recovery from throttling, isolation of customer sessions,
+SDK signing before transmission, and health checks during a blocked model response.
+Live IAM, Cognito sign-in, load balancer timeouts, model responses and cleanup
+remain subject to the Step 4 and Step 5 checks below.
 
 | Change | Acceptance check |
 | --- | --- |

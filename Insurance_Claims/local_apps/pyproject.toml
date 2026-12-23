@@ -5,6 +5,8 @@ description = "Local customer and adjuster portals"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+  "httpx>=0.28,<1",
+  "PyJWT[crypto]>=2.10.1,<3",
   "claims-core==0.1.0",
   "fastapi>=0.115.0",
   "uvicorn>=0.30.0",
@@ -25,6 +27,6 @@ requires = ["uv_build>=0.12.13,<0.13"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = ["client_portal", "adjuster_portal"]
+module-name = ["client_portal", "adjuster_portal", "portal_auth"]
 module-root = ""
 source-exclude = [".env", ".DS_Store", "__pycache__"]

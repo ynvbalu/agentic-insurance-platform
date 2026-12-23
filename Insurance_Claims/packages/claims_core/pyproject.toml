@@ -5,6 +5,7 @@ description = "Claims rules, records, and evidence storage"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+  "boto3>=1.40.0,<2",
   "google-cloud-firestore>=2.21.0,<3",
   "google-cloud-storage>=2.10.0,<4",
   "python-dotenv>=1.0.0",
