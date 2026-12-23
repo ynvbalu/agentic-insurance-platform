@@ -5,6 +5,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from . import aws
+
 
 def workspace_root() -> Path:
     """Find the source checkout; installed distributions fall back to the cwd."""
@@ -16,6 +18,9 @@ def workspace_root() -> Path:
 
 def load_environment() -> None:
     """Load the local .env without overriding exported or cloud runtime settings."""
+    if aws.aws_mode():
+        # AWS containers must never pick up developer credentials or local defaults.
+        return
     explicit = os.environ.get("CLAIMS_ENV_FILE")
     if explicit:
         path = Path(explicit).expanduser()

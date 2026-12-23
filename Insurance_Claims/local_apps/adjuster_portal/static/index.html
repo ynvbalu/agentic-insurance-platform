@@ -19,7 +19,7 @@
   </style>
 </head>
 <body class="auth-page">
-  <main class="auth-shell">
+  <main class="auth-shell" hidden>
     <div class="brand">Meridian Insurance</div>
     <div class="auth-card">
       <div class="auth-kicker">Internal portal</div>
@@ -30,10 +30,15 @@
     </div>
   </main>
   <script>
-    document.getElementById("signIn").addEventListener("click", () => {
+    function openQueue() {
       localStorage.setItem("claims_demo_role", "adjuster");
       location.href = "queue.html";
-    });
+    }
+    document.getElementById("signIn").addEventListener("click", openQueue);
+    fetch("/api/identity").then(res => res.json()).then(({role}) => {
+      if (role === "adjuster") openQueue();
+      else document.querySelector("main").hidden = false;
+    }).catch(() => { document.body.textContent = "Unable to verify sign-in. Please reload."; });
   </script>
 </body>
 </html>

@@ -1,8 +1,12 @@
 """Customer sessions, chat history, and image uploads."""
 
+import asyncio
+import hashlib
+import uuid
+
 from claims_core.evidence import save_customer_photo
 from claims_core.storage import get_store
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
 from . import runner_service
 from .schemas import MessageResponse, StartSessionRequest, StartSessionResponse
@@ -14,13 +18,30 @@ MAX_IMAGE_BYTES = 10 * 1024 * 1024
 _SESSION_COLLECTION = "client_sessions"
 
 
-def _load_session(session_id: str) -> dict | None:
+def _turn_id(request: Request) -> str:
+    key = request.headers.get("Idempotency-Key")
+    try:
+        return str(uuid.UUID(key)) if key else str(uuid.uuid4())
+    except ValueError:
+        raise HTTPException(400, "Invalid request ID") from None
+
+
+def _subject(request: Request) -> str:
+    user_id = getattr(request.state, "subject", None)
+    if not user_id:
+        raise HTTPException(401, "Sign-in required")
+    return user_id
+
+
+def _load_session(request: Request, session_id: str) -> dict | None:
     snapshot = get_store().collection(_SESSION_COLLECTION).document(session_id).get()
     if not snapshot.exists:
         return None
     state = snapshot.to_dict()
     backend = runner_service.selected_backend()
     if state.get("backend", "vertex") != backend:
+        return None
+    if backend == "agentcore" and state.get("user_id") != _subject(request):
         return None
     # Local ADK sessions expire when this process restarts.
     if backend == "local" and state.get("local_instance") != runner_service.LOCAL_SESSION_INSTANCE:
@@ -32,18 +53,22 @@ def _save_session(session_id: str, state: dict) -> None:
     get_store().collection(_SESSION_COLLECTION).document(session_id).set(state)
 
 
-async def _send_turn(user_id: str, session_id: str, text: str, images: list) -> dict:
+async def _send_turn(user_id: str, session_id: str, text: str, images: list, **kwargs) -> dict:
     # Surface agent failures (e.g. an unavailable model) instead of an empty reply.
     try:
-        return await runner_service.send_turn(user_id, session_id, text, images)
+        return await runner_service.send_turn(user_id, session_id, text, images, **kwargs)
     except runner_service.AgentTurnError as exc:
         raise HTTPException(status_code=502, detail=f"claims agent failed: {exc}") from exc
 
 
 @router.post("/session", response_model=StartSessionResponse)
-async def create_session(body: StartSessionRequest):
-    user_id = runner_service.new_user_id()
-    session_id = await runner_service.start_session(user_id)
+async def create_session(body: StartSessionRequest, request: Request):
+    remote = runner_service.selected_backend() == "agentcore"
+    user_id = _subject(request) if remote else runner_service.new_user_id()
+    if remote and request.headers.get("Idempotency-Key"):
+        session_id = str(uuid.uuid5(uuid.UUID(_turn_id(request)), user_id))
+    else:
+        session_id = await runner_service.start_session(user_id)
     state = {
         "user_id": user_id,
         "policy_number": body.policy_number,
@@ -54,14 +79,32 @@ async def create_session(body: StartSessionRequest):
         "backend": runner_service.selected_backend(),
         "local_instance": runner_service.LOCAL_SESSION_INSTANCE,
     }
-    _save_session(session_id, state)
+    if remote:
+        state.pop("local_instance")
+
+        def create_once(tx):
+            original = tx.get(_SESSION_COLLECTION, session_id)
+            if original is None:
+                tx.set(_SESSION_COLLECTION, session_id, state)
+            elif original["user_id"] != user_id or original["policy_number"] != body.policy_number:
+                raise HTTPException(409, "Request ID already used")
+            else:
+                return bool(original["transcript"])
+
+        if await asyncio.to_thread(get_store().atomic, create_once):
+            return {"session_id": session_id, "policy_number": body.policy_number}
+    else:
+        _save_session(session_id, state)
 
     # Prompt the greeting without adding synthetic customer text to the history.
     opening = "Hi, I'd like to file a claim."
     if body.policy_number.strip():
         opening += f" My policy number is {body.policy_number.strip()}."
-    result = await _send_turn(user_id, session_id, opening, [])
-    if not result["rate_limited"] and result["reply_text"]:
+    kwargs = {"turn_id": session_id} if remote else {}
+    result = await _send_turn(user_id, session_id, opening, [], **kwargs)
+    if remote and result["rate_limited"]:
+        raise HTTPException(503, "Claims assistant is busy. Retry this session.")
+    if not remote and not result["rate_limited"] and result["reply_text"]:
         state["transcript"].append({"role": "assistant", "text": result["reply_text"]})
         _save_session(session_id, state)
 
@@ -69,23 +112,48 @@ async def create_session(body: StartSessionRequest):
 
 
 @router.get("/session/{session_id}/history")
-def get_history(session_id: str):
-    state = _load_session(session_id)
+def get_history(request: Request, session_id: str):
+    state = _load_session(request, session_id)
     if not state:
         raise HTTPException(status_code=404, detail="session not found")
-    return {k: v for k, v in state.items() if k not in {"user_id", "local_instance", "backend"}}
+    if state.get("backend") == "agentcore" and state.get("claim_id") not in (
+        None,
+        runner_service.claim_id(session_id),
+    ):
+        raise HTTPException(404, "Claim not found")
+    claim_id = state.get("claim_id")
+    if claim_id and (state.get("outcome") or {}).get("status") == "pending_review":
+        store = get_store()
+        package = store.read("escalations", claim_id)
+        if package and package.get("status") == "resolved":
+            record = store.read("claims_log", claim_id) or {}
+            decision = record.get("final_decision", "")
+            if decision.startswith("approved:"):
+                state["outcome"] = {
+                    "status": "approved",
+                    "approved_amount": float(decision.split(":")[1]),
+                }
+            elif decision == "denied":
+                state["outcome"] = {"status": "denied"}
+    visible = {"policy_number", "claim_id", "transcript", "outcome", "photo_count"}
+    return {k: v for k, v in state.items() if k in visible}
 
 
 @router.post("/session/{session_id}/message", response_model=MessageResponse)
 async def post_message(
-    session_id: str, text: str = Form(""), images: list[UploadFile] = File(default=[])
+    request: Request,
+    session_id: str,
+    text: str = Form("", max_length=8000),
+    images: list[UploadFile] = File(default=[]),
 ):
-    state = _load_session(session_id)
+    state = await asyncio.to_thread(_load_session, request, session_id)
     if not state:
         raise HTTPException(status_code=404, detail="session not found")
 
+    remote = state.get("backend") == "agentcore"
+    turn_id = _turn_id(request) if remote else None
     image_refs = []
-    for image in images:
+    for index, image in enumerate(images):
         data = await image.read(MAX_IMAGE_BYTES + 1)
         if len(data) > MAX_IMAGE_BYTES:
             raise HTTPException(
@@ -93,11 +161,20 @@ async def post_message(
             )
         mime_type = image.content_type or "image/jpeg"
         try:
-            ref = save_customer_photo(session_id, state["photo_count"], data, mime_type)
+            photo_id = state["photo_count"]
+            if remote:
+                photo_id = f"{turn_id}-{index}-{hashlib.sha256(data).hexdigest()}"
+            ref = await asyncio.to_thread(
+                save_customer_photo, session_id, photo_id, data, mime_type
+            )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         state["photo_count"] += 1
         image_refs.append((ref, mime_type))
+
+    if remote:
+        # The runtime commits both the visible conversation and the private checkpoint.
+        return await _send_turn(state["user_id"], session_id, text, image_refs, turn_id=turn_id)
 
     state["transcript"].append({"role": "customer", "text": text, "photo_count": len(image_refs)})
     _save_session(session_id, state)

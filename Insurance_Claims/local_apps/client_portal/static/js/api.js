@@ -1,8 +1,8 @@
-async function apiPostJson(path, body) {
+async function apiPostJson(path, body, key) {
   const res = await fetch(path, {
     method: "POST",
     cache: "no-store",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "Idempotency-Key": key },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`${res.status}`);
@@ -15,8 +15,10 @@ async function apiGet(path) {
   return res.json();
 }
 
-async function apiPostForm(path, formData) {
-  const res = await fetch(path, { method: "POST", cache: "no-store", body: formData });
+async function apiPostForm(path, formData, key) {
+  const res = await fetch(path, {
+    method: "POST", cache: "no-store", body: formData, headers: { "Idempotency-Key": key },
+  });
   if (!res.ok) {
     const detail = await res.json().catch(() => ({}));
     throw new Error(detail.detail || `${res.status}`);
