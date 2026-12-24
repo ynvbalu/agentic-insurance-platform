@@ -1,25 +1,80 @@
-# Insurance claims agent
+# Multi-agent auto insurance claims
 
-An auto insurance intake workflow built with Google ADK, with local customer
-and adjuster portals. The default local workflow uses SQLite, local photos and
-Mistral. The agent also supports Vertex AI Agent Engine and AWS AgentCore.
+**Google ADK** coordinates four agents that share one claim record.
+**LiteLLM** connects each agent to the **Mistral API** using
+`mistral-small-latest` by default. Mistral interprets the conversation and
+photos. Python tools look up policies, calculate estimates and save decisions.
+The local workflow needs no Google API key.
 
-The [AWS deployment plan](docs/aws-deployment-plan.md) covers the Fargate
-portals, AgentCore workflow, demo and teardown. [Step 3 checks](deploy/aws/README.md#step-3-local-application-checks)
-run locally without AWS credentials or a model call.
+[Cohort quick start and demo reports](docs/demo/README.md) · [Local setup](#local-setup) · [AWS deployment](#aws-deployment)
 
-[Cohort quick start and redacted demo reports](docs/demo/README.md)
+## How the agents communicate
+
+The [ADK workflow](agent/insurance_claim_agent/agent.py) runs the agents in
+order. Intake can pause for a customer response. Each handoff sends the
+previous agent's summary and the accumulated claim facts under the same claim ID.
+The [model adapter](agent/insurance_claim_agent/model.py) selects Mistral for
+all four roles. Each role has its own instructions and access to specific tools.
+
+| Agent and source | Tools | Information passed on |
+| --- | --- | --- |
+| [Intake](agent/insurance_claim_agent/sub_agents/intake.py) | `start_claim_intake`, `identify_policy`, `record_damage_evidence` | Incident, policy, driver statement, VIN and photo references |
+| [Assessment](agent/insurance_claim_agent/sub_agents/assessment.py) | `verify_coverage`, `check_claim_history`, `estimate_repair_cost` | Coverage, risk flags and repair cost range |
+| [Escalation](agent/insurance_claim_agent/sub_agents/escalation.py) | `classify_claim_priority`, `recommend_decision`, `package_for_adjuster` | Priority, recommendation and review status |
+| [Reply](agent/insurance_claim_agent/sub_agents/reply.py) | No external tools | A customer-facing status update |
+
+For a claim awaiting review, the reply agent tells the customer that a decision
+is pending. After the adjuster decides, refreshing the customer conversation
+reads the saved decision. [Open the recorded agent timeline](docs/demo/agent-execution.html)
+in a browser to follow the three handoffs offline.
 
 ## Architecture
 
+Locally, two FastAPI portals run on Uvicorn. The customer portal runs the ADK
+workflow in process. Both portals use SQLite and local photo files.
+
+## AWS deployment
+
 ```mermaid
-flowchart LR
-    Customer["Local customer portal"] --> Agent["ADK agent: local or Vertex"]
-    Adjuster["Local adjuster portal"] --> Core["Shared claims logic"]
-    Agent --> Core
-    Core --> Records["Records: SQLite locally / Firestore in GCP"]
-    Core --> Evidence["Photos: local files / GCS"]
+flowchart TD
+    Driver[Customer] --> LB[HTTPS application load balancer]
+    Reviewer[Adjuster] --> LB
+    LB --> C[Customer portal on Fargate]
+    LB --> A[Adjuster portal on Fargate]
+    C -. Sign-in .-> Auth[Amazon Cognito]
+    A -. Sign-in .-> Auth
+    C -->|Signed invocation| R[Amazon Bedrock AgentCore Runtime]
+    R --> W[Google ADK workflow]
+    W -->|LiteLLM| M[Mistral API]
+    R --> K[AWS Secrets Manager]
+    C --> D[(DynamoDB)]
+    A --> D
+    W --> D
+    C --> S[Amazon S3 photos]
+    A --> S
+    W --> S
 ```
+
+- **Compute.** Docker builds two images for Amazon ECR. Both ECS Fargate
+  services share the AMD64 portal image. One ARM64 AgentCore runtime hosts
+  all four agents. Only the customer service can invoke the runtime.
+- **Authentication and secrets.** Cognito uses separate app clients and groups
+  for customers and adjusters. The runtime reads the Mistral key from Secrets
+  Manager. Use synthetic records only. Review the [privacy findings](docs/demo/claims-test.md)
+  before considering real customer data.
+- **Execution history.** CloudWatch contains service and runtime logs. For
+  individual tool calls and handoffs, inspect the DynamoDB item with
+  `collection=adk_sessions` and `id` equal to the session ID. The saved
+  snapshot contains the ordered events.
+- **Deployment and cleanup.** CloudFormation defines the stacks. EventBridge
+  Scheduler starts a CodeBuild cleanup job after four hours for the demo.
+  Verify deletion and remove the independent execution role separately.
+
+Run `./deploy/aws/deploy.sh --demo` for an offline preview. The live deployment
+requires additional operator steps. Review the [AWS plan](docs/aws-deployment-plan.md)
+and [deployment and cleanup guide](deploy/aws/README.md) before provisioning.
+
+## Repository layout
 
 The root is a **uv workspace**, not an application package. Members share a
 lockfile and development environment, while the agent has its own deployment
@@ -27,9 +82,10 @@ dependencies.
 
 | Path | Purpose |
 | --- | --- |
-| [`agent/`](agent/README.md) | ADK workflow and Vertex deployment entry point |
+| [`agent/`](agent/README.md) | ADK agents, Mistral adapter and Vertex deployment entry point |
 | [`local_apps/`](local_apps/README.md) | Customer chat and adjuster queue |
 | [`packages/claims_core/`](packages/claims_core/README.md) | Shared claims rules, records, and evidence storage |
+| [`deploy/aws/`](deploy/aws/README.md) | AWS templates, preflight checks and teardown scripts |
 | [`data/seed/`](data/README.md) | Example records; runtime writes go elsewhere |
 | [`docs/`](docs/architecture.md) | Architecture, data, deployment, and claims policy |
 
@@ -84,7 +140,7 @@ Open <http://localhost:8002> for customer chat and <http://localhost:8001>
 for the adjuster queue. Local chat sessions are held in memory; claim records
 persist in the database. The portals have no login and are intended for localhost.
 
-## Use the deployed agent
+## Optional Vertex AI deployment
 
 Follow the [Vertex deployment guide](docs/deployment.md), then set
 `AGENT_BACKEND=vertex` and `AGENT_ENGINE_ID` in the local `.env`. Configure
