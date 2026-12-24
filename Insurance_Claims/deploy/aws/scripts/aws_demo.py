@@ -11,6 +11,8 @@ import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from application import preview
+from application_cleanup import TEMPLATES
 from cleanup import (
     destroy,
     discard_review,
@@ -55,27 +57,31 @@ def deadline(*, demo):
     return now().replace(microsecond=0) + timedelta(minutes=minutes)
 
 
-def package():
-    # Only these two source files. Never zip the workspace, .env or local inventory.
+def package(*, demo=False):
+    # Explicit allowlist only. Never zip the workspace, .env or local inventory.
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as bundle:
-        for file in ("cleanup.py", "inventory.py"):
+        files = [SCRIPTS / "cleanup.py", SCRIPTS / "inventory.py"]
+        if demo:
+            files.append(SCRIPTS / "application_cleanup.py")
+            files.extend(SCRIPTS.parent / "infrastructure" / (name + ".yaml") for name in TEMPLATES)
+        for path in files:
             bundle.writestr(
-                zipfile.ZipInfo(file),
-                (SCRIPTS / file).read_bytes(),
+                zipfile.ZipInfo(path.name),
+                path.read_bytes(),
                 zipfile.ZIP_DEFLATED,
             )
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-def buildspec():
+def buildspec(*, demo=False):
     return {
         "version": "0.2",
         "phases": {
             "install": {"runtime-versions": {"python": "3.12"}},
             "build": {
                 "commands": [
-                    "printf %s " + package() + " | base64 -d > runner.zip",
+                    "printf %s " + package(demo=demo) + " | base64 -d > runner.zip",
                     "python3 -m zipfile -e runner.zip .",
                     "python3 cleanup.py",
                 ]
@@ -84,10 +90,19 @@ def buildspec():
     }
 
 
-def template(kind):
+def template(kind, *, demo=False):
     body = (SCRIPTS.parent / "infrastructure" / (kind + ".yaml")).read_text()
     if kind == "cleanup":
-        spec = buildspec()
+        spec = buildspec(demo=demo)
+        if demo:
+            grants = (SCRIPTS.parent / "infrastructure/application-cleanup.inc").read_text()
+            for marker, value in {
+                "  # APPLICATION_CLEANUP_GRANTS": grants.rstrip(),
+                "  # APPLICATION_CLEANUP_MODE": "  ApplicationCleanup: {Type: String, AllowedValues: ['enabled']}",
+            }.items():
+                require(body.count(marker) == 1, "Missing demo cleanup marker")
+                body = body.replace(marker, value)
+            body += "\nOutputs:\n  ApplicationCleanupMode: {Value: !Ref ApplicationCleanup}\n"
         require(body.count("'RENDER_REQUIRED'") == 1, "Expected cleanup source marker")
         body = body.replace("'RENDER_REQUIRED'", json.dumps(json.dumps(spec)))
     require(len(body.encode()) <= 51200, "CloudFormation inline template too large")
@@ -118,7 +133,7 @@ def timer(aws, data):
     p = projects[0]
     require(
         p["source"]["type"] == "NO_SOURCE"
-        and json.loads(p["source"]["buildspec"]) == buildspec()
+        and json.loads(p["source"]["buildspec"]) == buildspec(demo="application_baseline" in data)
         and p["serviceRole"] == f"arn:aws:iam::{aws.account}:role/{n['CleanupRole']}",
         "Unexpected cleanup project or runner",
     )
@@ -138,10 +153,16 @@ def review(aws, data, kind, expires):
     run = data["run"]
     n = stack_name(kind, run)
     cf = aws("cloudformation")
-    body = template(kind)
+    demo = "application_baseline" in data
+    require(
+        not demo or (data.get("mode") == "demo" and kind != "workload"), "Mixed deployment modes"
+    )
+    body = template(kind, demo=demo)
     params = {"RunId": run}
     if kind == "cleanup":
         params["ExpiresAt"] = data["expires"]
+        if demo:
+            params["ApplicationCleanup"] = "enabled"
     require(not stack(aws, n), f"Existing stack: {n}")
     require(now() + REVIEW_MARGIN < expires, "Insufficient time before cleanup")
     response = cf.create_change_set(
@@ -353,8 +374,9 @@ def main(command, args):
         scope = parser.add_mutually_exclusive_group()
         scope.add_argument(
             "--rehearsal-removed",
+            "--workload-removed",
             action="store_true",
-            help="Check all ten are gone and the execution role remains",
+            help="Verify workload and controls are gone except the independent executor",
         )
         scope.add_argument("--destroyed", action="store_true")
         scope.add_argument("--cleanup-only", action="store_true", help="Check Step 4.3 alone")
@@ -383,7 +405,9 @@ def main(command, args):
         )
         print("The execution role stays until separately removed after cleanup verification.")
         for kind in kinds:
-            print(kind, "rendered bytes", len(template(kind).encode()))
+            print(kind, "rendered bytes", len(template(kind, demo=options.demo).encode()))
+        if options.demo:
+            preview(template)
         if not options.account:
             require(not apply, "Expected --account")
             print("Offline only. No AWS calls. No changes.")

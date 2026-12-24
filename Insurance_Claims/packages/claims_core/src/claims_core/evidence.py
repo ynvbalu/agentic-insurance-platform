@@ -29,12 +29,12 @@ def save_customer_photo(session_id: str, index: int | str, data: bytes, mime_typ
         if mime_type not in _EXTENSIONS:
             raise ValueError("Unsupported evidence image")
         key = "/".join(part for part in (evidence_prefix(), relative) if part)
+        # Honor the bucket encryption policy, including a customer-managed key.
         aws.client("s3").put_object(
             Bucket=bucket,
             Key=key,
             Body=data,
             ContentType=mime_type,
-            ServerSideEncryption="AES256",
         )
         return f"s3://{bucket}/{key}"
     if bucket:

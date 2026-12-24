@@ -137,6 +137,28 @@ def test_dynamo_query_merge_and_transaction_conflict(demo):
     assert demo.read("docs", "two") == {"seen": ["concurrent"]}
 
 
+def test_photo_honors_bucket_encryption(demo):
+    s3 = aws.client("s3")
+    key_id = "arn:aws:kms:us-east-2:" + "0" * 12 + ":key/" + "a" * 36
+    s3.put_bucket_encryption(
+        Bucket=BUCKET,
+        ServerSideEncryptionConfiguration={
+            "Rules": [
+                {
+                    "ApplyServerSideEncryptionByDefault": {
+                        "SSEAlgorithm": "aws:kms",
+                        "KMSMasterKeyID": key_id,
+                    }
+                }
+            ]
+        },
+    )
+    ref = save_customer_photo("sid", 0, b"photo", "image/webp")
+    obj = s3.head_object(Bucket=BUCKET, Key=s3_photo_key(ref, "sid"))
+    assert obj["ServerSideEncryption"] == "aws:kms"
+    assert obj["SSEKMSKeyId"] == key_id
+
+
 def test_restricted_photo_references(demo):
     ref = save_customer_photo("sid", 0, b"photo", "image/webp")
     assert load_photo(ref) == b"photo"

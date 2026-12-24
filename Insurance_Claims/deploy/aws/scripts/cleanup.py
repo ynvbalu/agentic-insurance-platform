@@ -84,7 +84,7 @@ def prepare(aws, data, items):
     """Confirm both CloudFormation ownership and service tags before removing contents."""
     expected = tags(data["run"], data["expires"])
     live = {}
-    for field in ("Evidence", "Images"):
+    for field in ("Evidence", "Images", "PortalImages", "RuntimeImages"):
         if field not in items:
             continue
         name = items[field]
@@ -110,8 +110,9 @@ def prepare(aws, data, items):
         live[field] = name
     if "Evidence" in live:
         empty_bucket(aws, live["Evidence"])
-    if "Images" in live:
-        empty_images(aws, live["Images"])
+    for field in ("Images", "PortalImages", "RuntimeImages"):
+        if field in live:
+            empty_images(aws, live[field])
 
 
 def stable(aws, stack_id, timeout=480):
@@ -134,7 +135,11 @@ def remaining(aws, data, *, final, keep_executor=False):
         pending += present(aws, run, current, "cleanup")
         if not keep_executor:
             pending += present(aws, run, current, "executor")
-    if "baseline" in data:
+    if "application_baseline" in data:
+        from application_cleanup import differences
+
+        pending.extend(differences(aws, data, current, final=final, keep_executor=keep_executor))
+    elif "baseline" in data:
         changes = delta(data["baseline"], current)
         if changes:
             pending.append(f"Inspect network changes (never auto-delete): {changes}")
@@ -153,14 +158,19 @@ def remaining(aws, data, *, final, keep_executor=False):
 
 
 def confirm_absent(aws, data, *, final, keep_executor=False):
-    for delay in (0, 2, 5, 10, 20):
+    delays = (0, 2, 5, 10, 20)
+    if "application_baseline" in data:
+        delays += (30,) * 10
+    for delay in delays:
         if delay:
             time.sleep(delay)
         pending = remaining(aws, data, final=final, keep_executor=keep_executor)
         if not pending:
             return
-    if not data.get("scheduled"):
-        data.update(state="inspection_required", remaining=pending)
+    data.update(state="inspection_required", remaining=pending)
+    if not final and "application_baseline" in data:
+        checkpoint(aws, data)
+    elif not data.get("scheduled"):
         write_local(data)
     raise Blocked("Inspect remaining resources: " + ", ".join(pending))
 
@@ -204,7 +214,7 @@ def verify_destroyed(aws, run, *, keep_executor=False):
     if keep_executor:
         verify_executor(aws, data)
         confirm_absent(aws, data, final=True, keep_executor=True)
-        print(f"Verified rehearsal absent. Separate execution role remains: {run}")
+        print(f"Verified workload and cleanup absent. Separate execution role remains: {run}")
         return
     require(not stack(aws, stack_name("executor", run)), "Execution role stack still exists")
     confirm_absent(aws, data, final=True)
@@ -265,7 +275,15 @@ def discard_review(aws, run, state, data, kind):
         "Pending change set was replaced",
     )
     require(not data.get(kind) or sid == data[kind], "Pending stack was replaced")
-    require(not members(aws, state, kind, run), "Review stack has unexpected resources")
+    if "application_baseline" in data and kind not in ("cleanup", "executor"):
+        from inventory import rows
+
+        require(
+            not rows(cf, "list_stack_resources", "StackResourceSummaries", StackName=sid),
+            "Application review already has resources",
+        )
+    else:
+        require(not members(aws, state, kind, run), "Review stack has unexpected resources")
     cf.delete_stack(StackName=sid)
     require(not stable(aws, sid), "Review stack removal incomplete")
 
@@ -298,6 +316,15 @@ def finish_executor(aws, run):
     verify_destroyed(aws, run)
 
 
+def complete_manual(aws, run):
+    # A full demo leaves its independent role for the separate final review.
+    data = local(aws, run)
+    if data and "application_baseline" in data and stack(aws, stack_name("executor", run)):
+        verify_destroyed(aws, run, keep_executor=True)
+        return
+    finish_executor(aws, run)
+
+
 def destroy(aws, run, scheduled_id=None):
     names(aws.account, run)
     scheduled = scheduled_id is not None
@@ -308,22 +335,27 @@ def destroy(aws, run, scheduled_id=None):
             "Missing control stack for an existing workload. Inspect before cleanup.",
         )
         if not scheduled:
-            finish_executor(aws, run)
+            complete_manual(aws, run)
         return
     if control["StackStatus"] == "REVIEW_IN_PROGRESS":
         data = local(aws, run) if not scheduled else None
         require(data and data.get("cleanup") == control["StackId"], "Unknown pending control stack")
         discard_review(aws, run, control, data, "cleanup")
-        finish_executor(aws, run)
+        complete_manual(aws, run)
         return
     check_stack(aws, control, run, "cleanup", scheduled_id)
     if control["StackStatus"].endswith("_IN_PROGRESS"):
         control = stable(aws, control["StackId"])
         if control is None:
             if not scheduled:
-                finish_executor(aws, run)
+                complete_manual(aws, run)
             return
     data = recover(aws, run, control, scheduled)
+    full = any(
+        p["ParameterKey"] == "ApplicationCleanup" and p["ParameterValue"] == "enabled"
+        for p in control["Parameters"]
+    )
+    require(full == ("application_baseline" in data), "Application cleanup inventory mismatch")
     if scheduled:
         require(now().strftime("%Y-%m-%dT%H:%M:%S") >= data["expires"], "Timer fired early")
     else:
@@ -334,6 +366,11 @@ def destroy(aws, run, scheduled_id=None):
             not any(present(aws, run, data["baseline"], kind) for kind in ("cleanup", "workload")),
             "Refusing to remove pre-existing resources",
         )
+    if full:
+        from application_cleanup import remove
+
+        require(not work and "baseline" in data, "Mixed or incomplete demo inventory")
+        remove(aws, data, stable, discard_review, prepare)
     if work and work["StackStatus"] == "REVIEW_IN_PROGRESS":
         discard_review(aws, run, work, data, "workload")
         work = None
@@ -350,7 +387,7 @@ def destroy(aws, run, scheduled_id=None):
     confirm_absent(aws, data, final=False)
     delete_stack(aws, data, "cleanup", scheduled=scheduled)
     if not scheduled:
-        finish_executor(aws, run)
+        complete_manual(aws, run)
 
 
 def fail(exc):

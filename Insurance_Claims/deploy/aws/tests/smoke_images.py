@@ -40,7 +40,7 @@ def docker(*args, check=True, timeout=60):
 
 def smoke(image, settings, path, status):
     platform = "linux/arm64" if image == RUNTIME else "linux/amd64"
-    start = ["run", "--network=none", "--rm", "--platform", platform]
+    start = ["run", "--pull=never", "--network=none", "--rm", "--platform", platform]
     missing = docker(*start, "-e", "PORTAL=client_portal", image, check=False)
     assert missing.returncode != 0 and "AWS_REGION is required" in missing.stderr, missing.stderr
     flags = [arg for k, v in {**SHARED, **settings}.items() for arg in ("-e", f"{k}={v}")]
