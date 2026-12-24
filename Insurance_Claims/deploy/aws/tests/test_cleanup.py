@@ -26,6 +26,7 @@ ACCOUNT = "0" * 12  # Synthetic account for the in-memory AWS tests.
 RUN = "0123456789abcdef"
 REGION = "us-east-2"
 TARGETS = inv.names(ACCOUNT, RUN)
+EXEC = inv.stack_name("executor", RUN)
 WORK = inv.stack_name("workload", RUN)
 BASE = {k: [] for k in inv.NETWORK | set(inv.KINDS.values())}
 BASE["sg"] = ["sg-existing"]
@@ -55,26 +56,16 @@ def stack_id(name):
 
 
 class Cloud:
-    """In-memory model of two stacks. Reject any deletion outside their exact IDs."""
+    """In-memory model of three stacks. Reject any deletion outside their exact IDs."""
 
     account = ACCOUNT
     identity = {"Arn": f"arn:aws:sts::{ACCOUNT}:assumed-role/MockRole/Session"}
 
     def __init__(self):
-        from botocore.session import Session
-
-        self.session = Mock()
-        self.session.get_credentials.return_value._expiry_time = inv.now() + timedelta(hours=6)
-        self.final = None
         self.services = {}
-        signer = Session().create_client(
-            "cloudformation",
-            region_name=REGION,
-            aws_access_key_id="offline",
-            aws_secret_access_key="offline",
-            aws_session_token="offline",
-        )
-        self("cloudformation").generate_presigned_url.side_effect = signer.generate_presigned_url
+        self("iam").get_role.return_value = {
+            "Role": {"Arn": inv.executor_arn(self, RUN), "RoleId": "mock-role"}
+        }
         self.stacks = {}
         self.resources = {}
         self.calls = []
@@ -89,9 +80,7 @@ class Cloud:
         self("cloudformation").execute_change_set.side_effect = self.execute
         self("cloudformation").delete_stack.side_effect = self.delete
         self("dynamodb").put_item.side_effect = self.put
-        self("dynamodb").get_item.side_effect = lambda **kw: {
-            "Item": self.final if kw["Key"]["RunId"]["S"].startswith("final-") else self.item
-        }
+        self("dynamodb").get_item.side_effect = lambda **kw: {"Item": self.item}
         self("s3").list_multipart_uploads.return_value = {}
         self("s3").list_object_versions.return_value = {}
         self("s3").list_objects_v2.return_value = {}
@@ -112,10 +101,6 @@ class Cloud:
         return self.services[name]
 
     def put(self, **kw):
-        if "Request" in kw["Item"]:
-            assert self.final is None
-            self.final = kw["Item"]
-            return
         if self.item:
             assert kw["ExpressionAttributeValues"][":previous"] == self.item["Revision"]
         self.item = kw["Item"]
@@ -143,7 +128,7 @@ class Cloud:
         name = kw.get("StackName", ChangeSetName)
         if "/" in name:
             name = name.split("/")[-2]
-        kind = "cleanup" if name == inv.CONTROL else "workload"
+        kind = "executor" if name == EXEC else "cleanup" if name == inv.CONTROL else "workload"
         return {
             "StackId": stack_id(name),
             "ExecutionStatus": "AVAILABLE",
@@ -161,7 +146,9 @@ class Cloud:
         kw = self.changes[name]
         s = self.stacks[name]
         s.update(StackStatus="CREATE_COMPLETE", Tags=kw["Tags"], Parameters=kw["Parameters"])
-        n = TARGETS["cleanup" if name == inv.CONTROL else "workload"]
+        n = TARGETS[
+            "executor" if name == EXEC else "cleanup" if name == inv.CONTROL else "workload"
+        ]
         self.resources[StackName] = [
             {"LogicalResourceId": k, "PhysicalResourceId": v, "ResourceStatus": "CREATE_COMPLETE"}
             for k, v in n.items()
@@ -170,6 +157,8 @@ class Cloud:
             self("s3").get_bucket_tagging.return_value = {"TagSet": list(s["Tags"])}
             self("ecr").list_tags_for_resource.return_value = {"tags": list(s["Tags"])}
         else:
+            if name == EXEC:
+                return
             # Use the rendered Scheduler input so the mock cannot mask a casing error.
             target_input = kw["TemplateBody"].split("Input: !Sub '", 1)[1].split("'", 1)[0]
             self("scheduler").get_schedule.return_value = {
@@ -203,8 +192,11 @@ class Cloud:
                 ]
             }
 
-    def delete(self, StackName):
-        assert StackName in (stack_id(inv.CONTROL), stack_id(WORK))
+    def delete(self, StackName, RoleARN=None):
+        assert StackName in (stack_id(inv.CONTROL), stack_id(WORK), stack_id(EXEC))
+        if RoleARN:
+            assert EXEC in self.stacks and RoleARN == inv.executor_arn(self, RUN)
+            assert StackName == stack_id(inv.CONTROL)
         name = StackName.split("/")[-2]
         self.calls.append("delete " + name)
         if name == WORK and self.fail_delete:
@@ -233,15 +225,6 @@ class Cloud:
 def cloud(monkeypatch):
     aws = Cloud()
 
-    def dispatch(request):
-        assert request.method == "GET"
-        assert request.url == aws.final["Request"]["S"]
-        aws.delete(stack_id(inv.CONTROL))
-        return Mock(status_code=200)
-
-    transport = Mock()
-    transport.return_value.send.side_effect = dispatch
-    monkeypatch.setattr(cleanup, "URLLib3Session", transport)
     monkeypatch.setattr(inv, "rows", aws.rows)
     monkeypatch.setattr(deploy, "confirm", lambda p: aws.calls.append(p.split()[0] + " approved"))
     monkeypatch.setattr(cleanup, "snapshot", lambda _: aws.snapshot())
@@ -283,8 +266,8 @@ def test_scheduler_requires_pascal_case_project_name(cloud, cli):
 
 def test_cleanup_only_never_reviews_workload(cloud, cli):
     deploy.main("deploy", [*APPLY, "--cleanup-only", "--minutes", "30"])
-    assert list(cloud.changes) == [inv.CONTROL]
-    assert list(cloud.stacks) == [inv.CONTROL]
+    assert list(cloud.changes) == [EXEC, inv.CONTROL]
+    assert list(cloud.stacks) == [EXEC, inv.CONTROL]
     record = inv.local(cloud, RUN)
     assert record["resources"] == TARGETS["cleanup"]
     assert record["state"] == "armed" and "workload" not in record
@@ -342,7 +325,7 @@ def test_resume_refuses_unsafe_workload(cloud, cli, monkeypatch, issue):
         )
     with pytest.raises(inv.Blocked):
         deploy.main("deploy", [*APPLY, "--resume-run", run])
-    assert list(cloud.changes) == [inv.CONTROL]
+    assert list(cloud.changes) == [EXEC, inv.CONTROL]
     assert inv.CONTROL in cloud.stacks
 
 
@@ -384,8 +367,8 @@ def test_cleanup_only_scheduled_without_laptop(cloud, cli, monkeypatch, tmp_path
     monkeypatch.setattr(inv, "STATE", tmp_path / "away")
     monkeypatch.setattr(cleanup, "now", lambda: cli + timedelta(minutes=30))
     cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
-    assert not cloud.stacks and not inv.STATE.exists()
-    assert cloud.snapshot() == BASE
+    assert list(cloud.stacks) == [EXEC] and not inv.STATE.exists()
+    assert cloud.snapshot()["role"] == BASE["role"] + [TARGETS["executor"]["ExecutionRole"]]
 
 
 def test_offline_timer_previews_and_incompatible_flags(capsys):
@@ -427,6 +410,7 @@ def test_demo_schedule_does_not_fire_during_three_hour_demo(cloud, cli, monkeypa
         "mode": "demo",
         "expires": expires.strftime("%Y-%m-%dT%H:%M:%S"),
     }
+    deploy.review(cloud, data, "executor", expires)
     deploy.review(cloud, data, "cleanup", expires)
     assert inv.stack_expiry(cloud.stacks[inv.CONTROL]) == data["expires"]
     with pytest.raises(inv.Blocked, match="rehearsal"):
@@ -437,12 +421,15 @@ def test_demo_schedule_does_not_fire_during_three_hour_demo(cloud, cli, monkeypa
             cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
     monkeypatch.setattr(cleanup, "now", lambda: expires)
     cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
-    assert not cloud.stacks
+    assert list(cloud.stacks) == [EXEC]
 
 
 def test_manual_cycle_and_repeat(cloud):
     start(cloud)
     assert cloud.calls == [
+        "review " + EXEC,
+        "execute approved",
+        "execute " + EXEC,
         "review " + inv.CONTROL,
         "execute approved",
         "execute " + inv.CONTROL,
@@ -457,7 +444,7 @@ def test_manual_cycle_and_repeat(cloud):
     cleanup.destroy(cloud, RUN)
     cleanup.destroy(cloud, RUN)
     assert cloud.snapshot() == BASE
-    assert cloud.calls[-2:] == ["delete " + WORK, "delete " + inv.CONTROL]
+    assert cloud.calls[-3:] == ["delete " + WORK, "delete " + inv.CONTROL, "delete " + EXEC]
     assert inv.local(cloud, RUN)["state"] == "destroyed"
 
 
@@ -471,7 +458,9 @@ def test_scheduled_recovery_no_laptop(cloud, monkeypatch, tmp_path):
         ctx.setattr(cleanup, "now", lambda: original + timedelta(minutes=31))
         cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
         assert not inv.STATE.exists()
-    assert not cloud.stacks
+    assert list(cloud.stacks) == [EXEC]
+    cleanup.verify_destroyed(cloud, RUN, keep_executor=True)
+    cleanup.finish_executor(cloud, RUN)
     cleanup.verify_destroyed(cloud, RUN)
 
 
@@ -656,7 +645,8 @@ def test_offline_defaults_and_bundle():
     for kind in TARGETS:
         body = deploy.template(kind)
         assert all(x in body for x in TARGETS[kind])
-        assert "AWS::DynamoDB::Table" in body
+        if kind != "executor":
+            assert "AWS::DynamoDB::Table" in body
         assert "SSESpecification:" not in body and "AWS::KMS::" not in body
         assert "AWS::EC2::Instance" not in body and "MISTRAL_API_KEY" not in body
 
@@ -668,7 +658,7 @@ def test_pending_workload_when_laptop_disconnects(cloud, monkeypatch):
         "StackName": WORK,
         "StackStatus": "REVIEW_IN_PROGRESS",
     }
-    cloud.resources.clear()
+    cloud.resources.pop(stack_id(WORK))
     cloud.resources[stack_id(inv.CONTROL)] = [
         {
             "LogicalResourceId": "Inventory",
@@ -678,7 +668,7 @@ def test_pending_workload_when_laptop_disconnects(cloud, monkeypatch):
     ]
     monkeypatch.setattr(cleanup, "now", lambda: inv.now() + timedelta(minutes=31))
     cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
-    assert not cloud.stacks
+    assert list(cloud.stacks) == [EXEC]
     assert not cloud("s3").get_bucket_tagging.called
 
 
@@ -702,7 +692,7 @@ def test_workload_failed_creation(cloud):
     cloud("cloudformation").execute_change_set.side_effect = failed
     with pytest.raises(inv.Blocked, match="Creation failed"):
         start(cloud)
-    assert cloud.calls[-2:] == ["delete " + WORK, "delete " + inv.CONTROL]
+    assert cloud.calls[-3:] == ["delete " + WORK, "delete " + inv.CONTROL, "delete " + EXEC]
     assert not cloud.stacks
 
 
@@ -807,45 +797,144 @@ def test_sdk_request_shapes_offline(cloud):
                 validate_parameters(kwargs, operations[name].input_shape)
 
 
-def test_expiring_credentials_prevent_creation(cloud):
-    cloud.session.get_credentials.return_value._expiry_time = inv.now() + timedelta(minutes=39)
-    with pytest.raises(inv.Blocked, match="coverage"):
-        start(cloud)
+def test_timed_cleanup_and_separate_completion(cloud, cli, monkeypatch, tmp_path):
+    deploy.main("deploy", APPLY)
+    cf = cloud("cloudformation")
+    cf.generate_presigned_url.assert_not_called()
+    assert len(cloud.changes) == 3 and sum(map(len, cloud.resources.values())) == 11
+    assert inv.tagmap(cloud.stacks[EXEC]["Tags"])["AutoDestroy"] == "false"
+    assert "Request" not in cloud.item
+    cloud.owned = inv.executor_arns(cloud, inv.local(cloud, RUN))
+    with pytest.raises(inv.Blocked, match="still exist"):
+        deploy.main("destroy", [*VERIFY, "--executor-only"])
+    cf.delete_stack.assert_not_called()
+    with monkeypatch.context() as ctx:
+        ctx.setattr(inv, "STATE", tmp_path / "away")
+        ctx.setattr(cleanup, "now", lambda: cli + timedelta(minutes=29, seconds=59))
+        with pytest.raises(inv.Blocked, match="early"):
+            cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
+        cf.delete_stack.assert_not_called()
+        ctx.setattr(cleanup, "now", lambda: cli + timedelta(minutes=30))
+        cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
+        assert not inv.STATE.exists()
+    assert [c.kwargs for c in cf.delete_stack.call_args_list] == [
+        {"StackName": stack_id(WORK)},
+        {"StackName": stack_id(inv.CONTROL), "RoleARN": inv.executor_arn(cloud, RUN)},
+    ]
+    assert list(cloud.stacks) == [EXEC]
+    deploy.main("verify", [*VERIFY, "--rehearsal-removed"])
+    with pytest.raises(inv.Blocked, match="role stack"):
+        deploy.main("verify", [*VERIFY, "--destroyed"])
+    cloud.owned.clear()
+    deploy.main("destroy", [*VERIFY, "--executor-only"])
+    deploy.main("destroy", [*VERIFY, "--executor-only"])
+    deploy.main("verify", [*VERIFY, "--destroyed"])
+    assert not cloud.stacks and cloud.snapshot() == BASE
+    assert cloud.calls.count("delete " + EXEC) == 1
+
+
+@pytest.mark.parametrize("issue", ["replacement", "new-role", "leftover", "tags", "preexisting"])
+def test_keep_executor_on_failed_check(cloud, cli, monkeypatch, issue):
+    deploy.main("deploy", APPLY)
+    monkeypatch.setattr(cleanup, "now", lambda: cli + timedelta(minutes=30))
+    cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
+    if issue == "replacement":
+        cloud.stacks[EXEC]["StackId"] += "other"
+    elif issue == "new-role":
+        cloud("iam").get_role.return_value["Role"]["RoleId"] = "replaced"
+    elif issue == "leftover":
+        cloud.extra.append(("table", TARGETS["cleanup"]["Inventory"]))
+    elif issue == "tags":
+        cloud.stacks[EXEC]["Tags"] = []
+    else:
+        data = inv.local(cloud, RUN)
+        data["baseline"]["role"].append(TARGETS["executor"]["ExecutionRole"])
+        inv.write_local(data)
+    with pytest.raises(inv.Blocked):
+        cleanup.finish_executor(cloud, RUN)
+    assert list(cloud.stacks) == [EXEC]
+
+
+def test_executor_policy_scope():
+    import yaml
+
+    executor = yaml.load(deploy.template("executor"), Loader=yaml.BaseLoader)["Resources"]
+    assert list(executor) == ["ExecutionRole"]
+    props = executor["ExecutionRole"]["Properties"]
+    trust = props["AssumeRolePolicyDocument"]["Statement"]
+    assert trust == [
+        dict(
+            Effect="Allow",
+            Principal={"Service": "cloudformation.amazonaws.com"},
+            Action="sts:AssumeRole",
+        )
+    ]
+    for st in props["Policies"][0]["PolicyDocument"]["Statement"]:
+        if st["Action"] == "logs:DescribeLogGroups":
+            assert st["Resource"] == "*"
+            continue
+        resources = st["Resource"]
+        for resource in resources if isinstance(resources, list) else [resources]:
+            assert "${RunId}" in resource and "-executor" not in resource
+            assert "*" not in resource.removesuffix(":*")
+        assert all(
+            a.split(":")[1].startswith(
+                ("List", "Get", "Describe", "Delete", "BatchGet", "TagRole", "UntagRole")
+            )
+            for a in st["Action"]
+        )
+    control = yaml.load(deploy.template("cleanup"), Loader=yaml.BaseLoader)["Resources"]
+    statements = control["CleanupRole"]["Properties"]["Policies"][0]["PolicyDocument"]["Statement"]
+    grants = [s for s in statements if s["Action"] == "iam:PassRole"]
+    assert len(grants) == 1
+    grant = grants[0]
+    assert grant["Resource"].endswith(":role/claims-demo-${RunId}-executor")
+    assert grant["Condition"] == {
+        "StringEquals": {"iam:PassedToService": "cloudformation.amazonaws.com"}
+    }
+    deletion = next(s for s in statements if s["Action"] == "cloudformation:DeleteStack")
+    assert deletion["Resource"] == "AWS::StackId"
+    assert deletion["Condition"]["ArnEquals"]["cloudformation:RoleArn"] == grant["Resource"]
+
+
+def test_previous_executor_blocks_fresh_rehearsal(cloud, cli, monkeypatch):
+    monkeypatch.setattr(
+        preflight,
+        "rows",
+        lambda *a, **kw: [
+            {"StackName": EXEC, "StackStatus": "CREATE_COMPLETE", "StackId": stack_id(EXEC)}
+        ],
+    )
+    with pytest.raises(inv.Blocked, match="previous execution role"):
+        deploy.main("deploy", APPLY)
     assert not cloud.changes
 
 
-def test_final_authorization_is_separate_and_scoped(cloud, monkeypatch):
-    start(cloud)
-    url = cloud.final["Request"]["S"]
-    assert url not in str(cloud.item) and url not in str(inv.local(cloud, RUN))
-    assert url not in str(cloud.changes)
-    monkeypatch.setattr(cleanup, "now", lambda: inv.now() + timedelta(minutes=31))
-    cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
-    cloud("cloudformation").delete_stack.assert_called_once_with(StackName=stack_id(WORK))
-    cleanup.URLLib3Session.return_value.send.assert_called_once()
-    assert not cloud.stacks
+def test_executor_review_interruption(cloud, cli, monkeypatch):
+    def cancel(phrase):
+        if phrase == "execute " + EXEC:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(deploy, "confirm", cancel)
+    with pytest.raises(KeyboardInterrupt):
+        deploy.main("deploy", APPLY)
+    assert not cloud.stacks and cloud.snapshot() == BASE
 
 
-@pytest.mark.parametrize("bad", ["host", "action", "scope", "missing", "expired"])
-def test_invalid_final_authorization_blocked(cloud, monkeypatch, bad):
-    start(cloud)
-    from urllib.parse import quote
+def test_final_submission_failure_never_falls_back_to_self_deletion(cloud, cli, monkeypatch):
+    deploy.main("deploy", APPLY)
 
-    item = cloud.final["Request"]
-    if bad == "missing":
-        cloud.final = None
-    elif bad == "expired":
-        monkeypatch.setattr(cleanup, "now", lambda: inv.now() + timedelta(minutes=46))
-    else:
-        before, after = {
-            "host": ("amazonaws.com", "example.invalid"),
-            "action": ("DeleteStack", "DescribeStacks"),
-            "scope": (quote(stack_id(inv.CONTROL), safe=""), "other"),
-        }[bad]
-        assert before in item["S"]
-        item["S"] = item["S"].replace(before, after)
-    with pytest.raises(inv.Blocked, match="authorization"):
-        cleanup.submit_final_delete(cloud, inv.local(cloud, RUN))
-    cleanup.URLLib3Session.return_value.send.assert_not_called()
+    def reject(**kwargs):
+        if kwargs.get("RoleARN"):
+            raise error()
+        cloud.delete(**kwargs)
+
+    cloud("cloudformation").delete_stack.side_effect = reject
+    monkeypatch.setattr(cleanup, "now", lambda: cli + timedelta(minutes=30))
+    with pytest.raises(ClientError):
+        cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
+    assert set(cloud.stacks) == {EXEC, inv.CONTROL}
+    with pytest.raises(inv.Blocked):
+        cleanup.finish_executor(cloud, RUN)
     cleanup.destroy(cloud, RUN)
-    assert not cloud.stacks
+    assert cloud.snapshot() == BASE

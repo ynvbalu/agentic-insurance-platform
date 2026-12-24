@@ -12,15 +12,14 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from cleanup import (
-    arm_final_delete,
-    check_session,
     destroy,
     discard_review,
     fail,
-    final_request,
+    finish_executor,
     remaining,
     stable,
     verify_destroyed,
+    verify_executor,
 )
 from inventory import (
     AWS,
@@ -153,7 +152,7 @@ def review(aws, data, kind, expires):
         TemplateBody=body,
         Capabilities=["CAPABILITY_NAMED_IAM"],
         Parameters=[{"ParameterKey": k, "ParameterValue": v} for k, v in params.items()],
-        Tags=[{"Key": k, "Value": v} for k, v in tags(run, data["expires"]).items()],
+        Tags=[{"Key": k, "Value": v} for k, v in tags(run, data["expires"], kind).items()],
     )
     change = response["Id"]
     sid = response["StackId"]
@@ -191,6 +190,8 @@ def review(aws, data, kind, expires):
         confirm("execute " + n)
         budget(aws, expires)
         require(now() + REVIEW_MARGIN < expires, "Insufficient time before cleanup")
+        if kind != "executor":
+            verify_executor(aws, data)
         if kind == "workload":
             timer(aws, data)
             require(
@@ -211,11 +212,14 @@ def review(aws, data, kind, expires):
     check_stack(aws, status, run, kind, sid)
     ids = members(aws, status, kind, run)
     require(ids == names(aws.account, run)[kind], f"Incomplete {kind} resources")
+    if kind == "executor":
+        data["executor_role_id"] = verify_executor(aws, data)
+        write_local(data)
+        return
     data.setdefault("resources", {}).update(ids)
     if kind == "cleanup":
         timer(aws, data)
         require(tagged(aws, run) <= control_arns(aws, data), "Unexpected tagged resources")
-        arm_final_delete(aws, data, expires)
         data["state"] = "armed"
     else:
         data["generated"] = sorted(tagged(aws, run) - control_arns(aws, data))
@@ -258,7 +262,7 @@ def verify(aws, run, *, cleanup_only=False):
             f"Inventory mismatch: {kind}",
         )
     timer(aws, data)
-    final_request(aws, data)
+    verify_executor(aws, data)
     require(data["expires"] > now().strftime("%Y-%m-%dT%H:%M:%S"), "Run has expired")
     write_local(data)
     scope = "cleanup stack" if cleanup_only else "both rehearsal stacks"
@@ -267,7 +271,6 @@ def verify(aws, run, *, cleanup_only=False):
 
 
 def deploy(aws, expires, baseline, run, *, cleanup_only=False):
-    check_session(aws, expires)
     data = {
         "account": aws.account,
         "region": REGION,
@@ -278,7 +281,7 @@ def deploy(aws, expires, baseline, run, *, cleanup_only=False):
         "mode": "rehearsal",
     }
     require(
-        not any(present(aws, run, baseline, k) for k in ("cleanup", "workload"))
+        not any(present(aws, run, baseline, k) for k in ("executor", "cleanup", "workload"))
         and not tagged(aws, run),
         "Run ID already in use",
     )
@@ -293,7 +296,7 @@ def resume(aws, run):
     require(data.get("mode") == "rehearsal", "Expected a Step 4 rehearsal")
     expires = datetime.fromisoformat(data["expires"] + "+00:00")
     require(now() + REVIEW_MARGIN < expires, "Insufficient time before cleanup")
-    check(aws, snapshot(aws), expires, armed_stack_id=data["cleanup"])
+    check(aws, snapshot(aws), expires, armed_stack_id=data["cleanup"], executor_id=data["executor"])
     confirm("continue " + run)
     # Recheck after the prompt, before even creating a workload review placeholder.
     timer(aws, data)
@@ -305,6 +308,7 @@ def apply_stacks(aws, data, expires, *, cleanup_only):
     starting = data["state"] == "starting"
     try:
         if starting:
+            review(aws, data, "executor", expires)
             review(aws, data, "cleanup", expires)
         if not cleanup_only:
             review(aws, data, "workload", expires)
@@ -312,7 +316,7 @@ def apply_stacks(aws, data, expires, *, cleanup_only):
     except (Exception, KeyboardInterrupt):
         # A competing resume may have won the CREATE race. Until this command
         # owns a change set, leave the other operator's run and timer intact.
-        if data.get("cleanup") and (starting or data.get("workload_change")):
+        if (starting and data.get("executor")) or data.get("workload_change"):
             print("Deployment interrupted. Cleaning up this run.", file=sys.stderr)
             destroy(aws, run)
         raise
@@ -331,12 +335,27 @@ def main(command, args):
             "--minutes", type=int, choices=[REHEARSAL_MINUTES], help="Step 4 is fixed at 30 minutes"
         )
         scope = parser.add_mutually_exclusive_group()
-        scope.add_argument("--cleanup-only", action="store_true", help="Stop after Step 4.3")
+        scope.add_argument(
+            "--cleanup-only",
+            action="store_true",
+            help="Create the separate execution role and six cleanup resources only",
+        )
         scope.add_argument(
             "--resume-run", metavar="RUN", help="Continue Step 4.4 with the original timer"
         )
+    if command == "destroy":
+        parser.add_argument(
+            "--executor-only",
+            action="store_true",
+            help="Remove only the separate role after verification",
+        )
     if command == "verify":
         scope = parser.add_mutually_exclusive_group()
+        scope.add_argument(
+            "--rehearsal-removed",
+            action="store_true",
+            help="Check all ten are gone and the execution role remains",
+        )
         scope.add_argument("--destroyed", action="store_true")
         scope.add_argument("--cleanup-only", action="store_true", help="Check Step 4.3 alone")
     options = parser.parse_args(args)
@@ -357,7 +376,12 @@ def main(command, args):
         label = "Step 5 demo preview" if options.demo else "Step 4 rehearsal"
         minutes = DEMO_MINUTES if options.demo else REHEARSAL_MINUTES
         print(f"{label}. Cleanup after {minutes} minutes at {expires.isoformat()}.")
-        kinds = ("cleanup",) if cleanup_only or options.demo else ("cleanup", "workload")
+        kinds = (
+            ("executor", "cleanup")
+            if cleanup_only or options.demo
+            else ("executor", "cleanup", "workload")
+        )
+        print("The execution role stays until separately removed after cleanup verification.")
         for kind in kinds:
             print(kind, "rendered bytes", len(template(kind).encode()))
         if not options.account:
@@ -369,7 +393,7 @@ def main(command, args):
         check(aws, baseline, expires)
         print("Read-only AWS preflight passed. Recheck Mistral separately before model use.")
         if apply:
-            target = "cleanup only" if cleanup_only else "both stacks"
+            target = "executor and cleanup" if cleanup_only else "all three stacks"
             confirm(f"rehearse {target} {aws.account}")
             deploy(aws, expires, baseline, secrets.token_hex(8), cleanup_only=cleanup_only)
         return
@@ -377,8 +401,14 @@ def main(command, args):
     aws = AWS(options.account)
     names(aws.account, options.run_id)
     if command == "destroy":
-        confirm("destroy " + options.run_id)
-        destroy(aws, options.run_id)
+        if options.executor_only:
+            confirm("remove executor " + options.run_id)
+            finish_executor(aws, options.run_id)
+        else:
+            confirm("destroy " + options.run_id)
+            destroy(aws, options.run_id)
+    elif options.rehearsal_removed:
+        verify_destroyed(aws, options.run_id, keep_executor=True)
     elif options.destroyed:
         verify_destroyed(aws, options.run_id)
     else:

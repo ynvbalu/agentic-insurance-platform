@@ -47,7 +47,7 @@ additional time. Run manual teardown as soon as the session ends.
    through expiry plus one hour, at least $1 of remaining credits, simulated
    permissions, network capacity, quotas and existing stacks. This allowance
    follows the Step 1 estimate. It cannot cap costs.
-2. A random run ID scopes a fixed `claims-demo-cleanup` stack and a
+2. Each run has an independent `claims-demo-executor-<run-id>` stack, a fixed `claims-demo-cleanup` stack and a
    `claims-demo-workload-<run-id>` stack. The fixed name prevents two active
    control stacks. Stack tags include project, environment, manager, run ID,
    automatic cleanup and UTC expiry. Keep the original run ID for recovery.
@@ -92,8 +92,8 @@ create billable resources after interactive confirmation and change-set review.
 ./deploy/aws/deploy.sh --account "$ACCOUNT" --apply-rehearsal --cleanup-only
 ```
 
-Keep `--cleanup-only` on the Step 4.3 command. It creates and verifies the
-six cleanup resources, checks the saved inventory and exits before requesting
+Keep `--cleanup-only` on the Step 4.3 command. It creates the independent
+execution role and six cleanup resources, checks the saved inventory and exits before requesting
 any workload change set. Set `RUN` to the printed run ID. Check it again with
 `./deploy/aws/verify.sh --account "$ACCOUNT" --run-id "$RUN" --cleanup-only`.
 
@@ -119,31 +119,56 @@ the result. These commands also work after Step 4.3 alone.
 ./deploy/aws/verify.sh --account "$ACCOUNT" --run-id "$RUN" --destroyed
 ```
 
-For the unattended test, start a separately approved fresh rehearsal with
-`./deploy/aws/deploy.sh --account "$ACCOUNT" --apply-rehearsal`. This requests
-**both** stacks in order with separate reviews. Save its new run ID. Let the
-timer fire without a local client, then verify with `--destroyed`.
+### Step 4.6 — Unattended deletion and operator verification
 
-### How scheduled cleanup finishes
+The first automatic rehearsal lost its permissions when it deleted its own
+build role. The replacement uses a [CloudFormation service role](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-iam-servicerole.html)
+in a separate stack. It requires no stored signed request or deployment session
+during scheduled cleanup. The operator needs temporary credentials for setup and
+can sign in again for verification and final removal.
 
-The build uses its own role for workload deletion and checks the original
-inventory. It then submits a short-lived CloudFormation DeleteStack request
-signed by the temporary deployment session. This keeps the authorization
-valid when CloudFormation removes the build role. The request is bound to
-the exact cleanup stack ARN. It expires 15 minutes after the timer deadline.
-A delayed or failed job may require manual cleanup.
+| Stack | Count | Removed by |
+| --- | ---: | --- |
+| Workload | 4 | CodeBuild requests stack deletion after storage cleanup. |
+| Cleanup | 6 | CodeBuild passes the independent role to CloudFormation after workload verification. |
+| Executor | 1 | An operator confirms removal after the ten resources are verified absent. |
 
-Treat this request as a bearer secret. Anyone with the request could delete
-the cleanup stack early. Keep it in the private encrypted inventory table,
-separate from the run checkpoint. Do not export table contents, enable SDK
-debug tracing or log request URLs. The build cannot overwrite this item.
-Use a fresh temporary session valid through the deadline plus 15 minutes.
-Deployment stops if it cannot verify this window. A four-hour demo would
-need credentials covering the longer window. Check this before Step 5.
+The execution role trusts CloudFormation. Its write permissions target only the
+six named cleanup resources. Listing log groups is read-only. The build role can
+pass only this execution role to CloudFormation for the cleanup stack. It cannot
+delete the executor stack. Its separate role stack has `AutoDestroy=false`.
 
-CloudFormation records the final deletion under the signing identity.
-Correlate the scheduler's StartBuild event, build result, workload deletion
-and both stack histories. Verify all ten resource deletions separately.
+Use this offline simulation first. It blocks network access and exercises the
+timer at 29:59 and 30:00 with the laptop checkpoint unavailable.
+
+```bash
+.venv/bin/python -m pytest -q deploy/aws/tests/test_cleanup.py -k timed_cleanup_and_separate_completion
+```
+
+After separate approval and fresh preflight, use
+`./deploy/aws/deploy.sh --account "$ACCOUNT" --apply-rehearsal`. Review the
+three change sets in creation order, executor, cleanup and workload. Save the
+run ID. Leave the timer alone. The fixed 30 minutes include setup and review.
+After the build exits, compare Scheduler, CodeBuild and stack events. Verify the
+two scheduled stacks reached DELETE_COMPLETE. A successful build alone only
+confirms that the deletion request was submitted.
+
+```bash
+./deploy/aws/verify.sh --account "$ACCOUNT" --run-id "$RUN" --rehearsal-removed
+```
+
+Only after this passes, remove the temporary role and verify the baseline.
+The role-only command refuses to proceed while either scheduled stack or
+any of the ten resources remains. It can be repeated safely.
+
+```bash
+./deploy/aws/destroy.sh --account "$ACCOUNT" --run-id "$RUN" --executor-only
+./deploy/aws/verify.sh --account "$ACCOUNT" --run-id "$RUN" --destroyed
+```
+
+The general destroy command remains available for manual recovery. It removes
+the execution role last. The next fresh rehearsal is blocked while an earlier
+executor stack remains.
 
 ### Recovery
 

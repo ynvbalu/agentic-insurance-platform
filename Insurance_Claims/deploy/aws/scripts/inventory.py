@@ -90,6 +90,7 @@ def names(account, run):
     require(re.fullmatch("[a-f0-9]{16}", run), "Invalid run ID")
     p = f"claims-demo-{run}"
     return {
+        "executor": {"ExecutionRole": f"{p}-executor"},
         "cleanup": {
             "Inventory": f"{p}-inventory",
             "CleanupBuild": f"{p}-cleanup",
@@ -108,16 +109,16 @@ def names(account, run):
 
 
 def stack_name(kind, run):
-    return CONTROL if kind == "cleanup" else f"claims-demo-workload-{run}"
+    return CONTROL if kind == "cleanup" else f"claims-demo-{kind}-{run}"
 
 
-def tags(run, expiry):
+def tags(run, expiry, kind=None):
     return {
         "Project": PROJECT,
         "Environment": "demo",
         "ManagedBy": "CloudFormation",
         "RunId": run,
-        "AutoDestroy": "true",
+        "AutoDestroy": "false" if kind == "executor" else "true",
         "ExpiresAt": expiry + "Z",
     }
 
@@ -137,7 +138,7 @@ def check_stack(aws, s, run, kind, expected_id=None):
     t = tagmap(s.get("Tags", []))
     require(
         t.get("ExpiresAt", "").endswith("Z")
-        and tags(run, t["ExpiresAt"][:-1]).items() <= t.items(),
+        and tags(run, t["ExpiresAt"][:-1], kind).items() <= t.items(),
         "Stack ownership mismatch",
     )
     if kind == "cleanup":
@@ -168,11 +169,26 @@ def members(aws, s, kind, run):
     return actual
 
 
+def executor_arn(aws, run):
+    role = names(aws.account, run)["executor"]["ExecutionRole"]
+    return f"arn:aws:iam::{aws.account}:role/{role}"
+
+
+def executor_arns(aws, data):
+    if not data.get("executor"):
+        return set()
+    run = data["run"]
+    prefix = f"arn:aws:cloudformation:{REGION}:{aws.account}:stack/{stack_name('executor', run)}/"
+    require(data["executor"].startswith(prefix), "Wrong executor stack ARN")
+    return {data["executor"], executor_arn(aws, run)}
+
+
 def control_arns(aws, data):
     # Do not trust a saved list of exceptions to the orphan check. Reconstruct exact IDs.
     n = names(aws.account, data["run"])["cleanup"]
     base = f"{REGION}:{aws.account}"
     return {
+        *executor_arns(aws, data),
         data["cleanup"],
         f"arn:aws:iam::{aws.account}:role/{n['CleanupRole']}",
         f"arn:aws:iam::{aws.account}:role/{n['TimerRole']}",
@@ -252,6 +268,7 @@ def tagged(aws, run):
 
 
 KINDS = {
+    "ExecutionRole": "role",
     "Evidence": "s3",
     "Images": "ecr",
     "Records": "table",

@@ -70,6 +70,18 @@ Resources:
                   - cloudformation:ListStackResources
                 Resource: !Ref AWS::StackId
               - Effect: Allow
+                Action: cloudformation:DeleteStack
+                Resource: !Ref AWS::StackId
+                Condition:
+                  ArnEquals:
+                    cloudformation:RoleArn: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/claims-demo-${RunId}-executor'
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/claims-demo-${RunId}-executor'
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: cloudformation.amazonaws.com
+              - Effect: Allow
                 Action:
                   - cloudformation:DescribeStacks
                   - cloudformation:ListStackResources

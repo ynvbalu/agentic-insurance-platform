@@ -170,7 +170,7 @@ def capacity(aws, baseline):
     )
 
 
-def check(aws, baseline, expires, *, armed_stack_id=None):
+def check(aws, baseline, expires, *, armed_stack_id=None, executor_id=None):
     control = stack(aws, CONTROL)
     if armed_stack_id is None:
         require(not control, "A cleanup stack already exists. Resume that run first.")
@@ -189,6 +189,15 @@ def check(aws, baseline, expires, *, armed_stack_id=None):
             for s in stacks
         ),
         "Existing demo workload",
+    )
+    require(
+        not any(
+            s["StackName"].startswith("claims-demo-executor-")
+            and s["StackStatus"] != "DELETE_COMPLETE"
+            and (not executor_id or s.get("StackId") != executor_id)
+            for s in stacks
+        ),
+        "Finish the previous execution role stack before starting a new run",
     )
     budget(aws, expires)
     network(aws)
