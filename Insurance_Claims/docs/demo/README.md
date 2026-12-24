@@ -2,6 +2,8 @@
 
 ## Read the evidence offline
 
+[View the $4,859 claim walkthrough (PDF)](Claims-Demo.pdf) for screenshots of the customer portal, adjuster review and agent timeline.
+
 Download [the execution timeline](agent-execution.html) and open it in a browser.
 It works by itself, without a login or AWS account. It shows 34 saved ADK events
 for the manual claim ending in 5730, including the three agent handoffs.
