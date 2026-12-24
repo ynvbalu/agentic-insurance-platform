@@ -8,6 +8,8 @@ The [AWS deployment plan](docs/aws-deployment-plan.md) covers the Fargate
 portals, AgentCore workflow, demo and teardown. [Step 3 checks](deploy/aws/README.md#step-3-local-application-checks)
 run locally without AWS credentials or a model call.
 
+[Cohort quick start and redacted demo reports](docs/demo/README.md)
+
 ## Architecture
 
 ```mermaid
