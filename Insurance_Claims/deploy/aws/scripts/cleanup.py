@@ -166,6 +166,12 @@ def confirm_absent(aws, data, *, final, keep_executor=False):
             time.sleep(delay)
         pending = remaining(aws, data, final=final, keep_executor=keep_executor)
         if not pending:
+            if "application_baseline" in data:
+                retained = data["retained_service_linked_roles"]
+                if retained:
+                    print("Retained shared AWS service-linked roles:", ", ".join(retained))
+                if not data.get("scheduled"):
+                    write_local(data)
             return
     data.update(state="inspection_required", remaining=pending)
     if not final and "application_baseline" in data:
