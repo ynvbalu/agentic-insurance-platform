@@ -22,7 +22,7 @@ import preflight  # noqa: E402
 
 sys.path.pop(0)
 
-ACCOUNT = "123456789012"
+ACCOUNT = "0" * 12  # Synthetic account for the in-memory AWS tests.
 RUN = "0123456789abcdef"
 REGION = "us-east-2"
 TARGETS = inv.names(ACCOUNT, RUN)
@@ -61,7 +61,20 @@ class Cloud:
     identity = {"Arn": f"arn:aws:sts::{ACCOUNT}:assumed-role/MockRole/Session"}
 
     def __init__(self):
+        from botocore.session import Session
+
+        self.session = Mock()
+        self.session.get_credentials.return_value._expiry_time = inv.now() + timedelta(hours=6)
+        self.final = None
         self.services = {}
+        signer = Session().create_client(
+            "cloudformation",
+            region_name=REGION,
+            aws_access_key_id="offline",
+            aws_secret_access_key="offline",
+            aws_session_token="offline",
+        )
+        self("cloudformation").generate_presigned_url.side_effect = signer.generate_presigned_url
         self.stacks = {}
         self.resources = {}
         self.calls = []
@@ -76,7 +89,9 @@ class Cloud:
         self("cloudformation").execute_change_set.side_effect = self.execute
         self("cloudformation").delete_stack.side_effect = self.delete
         self("dynamodb").put_item.side_effect = self.put
-        self("dynamodb").get_item.side_effect = lambda **kw: {"Item": self.item}
+        self("dynamodb").get_item.side_effect = lambda **kw: {
+            "Item": self.final if kw["Key"]["RunId"]["S"].startswith("final-") else self.item
+        }
         self("s3").list_multipart_uploads.return_value = {}
         self("s3").list_object_versions.return_value = {}
         self("s3").list_objects_v2.return_value = {}
@@ -97,6 +112,10 @@ class Cloud:
         return self.services[name]
 
     def put(self, **kw):
+        if "Request" in kw["Item"]:
+            assert self.final is None
+            self.final = kw["Item"]
+            return
         if self.item:
             assert kw["ExpressionAttributeValues"][":previous"] == self.item["Revision"]
         self.item = kw["Item"]
@@ -151,6 +170,8 @@ class Cloud:
             self("s3").get_bucket_tagging.return_value = {"TagSet": list(s["Tags"])}
             self("ecr").list_tags_for_resource.return_value = {"tags": list(s["Tags"])}
         else:
+            # Use the rendered Scheduler input so the mock cannot mask a casing error.
+            target_input = kw["TemplateBody"].split("Input: !Sub '", 1)[1].split("'", 1)[0]
             self("scheduler").get_schedule.return_value = {
                 "State": "ENABLED",
                 "ScheduleExpression": f"at({inv.stack_expiry(s)})",
@@ -158,7 +179,7 @@ class Cloud:
                 "FlexibleTimeWindow": {"Mode": "OFF"},
                 "Target": {
                     "Arn": "arn:aws:scheduler:::aws-sdk:codebuild:startBuild",
-                    "Input": json.dumps({"projectName": n["CleanupBuild"]}),
+                    "Input": target_input.replace("${CleanupBuild}", n["CleanupBuild"]),
                     "RoleArn": f"arn:aws:iam::{ACCOUNT}:role/{n['TimerRole']}",
                 },
             }
@@ -211,6 +232,16 @@ class Cloud:
 @pytest.fixture
 def cloud(monkeypatch):
     aws = Cloud()
+
+    def dispatch(request):
+        assert request.method == "GET"
+        assert request.url == aws.final["Request"]["S"]
+        aws.delete(stack_id(inv.CONTROL))
+        return Mock(status_code=200)
+
+    transport = Mock()
+    transport.return_value.send.side_effect = dispatch
+    monkeypatch.setattr(cleanup, "URLLib3Session", transport)
     monkeypatch.setattr(inv, "rows", aws.rows)
     monkeypatch.setattr(deploy, "confirm", lambda p: aws.calls.append(p.split()[0] + " approved"))
     monkeypatch.setattr(cleanup, "snapshot", lambda _: aws.snapshot())
@@ -238,6 +269,16 @@ def cli(cloud, monkeypatch):
 
 APPLY = ["--account", ACCOUNT, "--apply-rehearsal"]
 VERIFY = ["--account", ACCOUNT, "--run-id", RUN]
+
+
+def test_scheduler_requires_pascal_case_project_name(cloud, cli):
+    # EventBridge Scheduler validates the universal target before invoking CodeBuild.
+    deploy.main("deploy", [*APPLY, "--cleanup-only"])
+    target = cloud("scheduler").get_schedule.return_value["Target"]
+    assert json.loads(target["Input"]) == {"ProjectName": TARGETS["cleanup"]["CleanupBuild"]}
+    target["Input"] = json.dumps({"projectName": TARGETS["cleanup"]["CleanupBuild"]})
+    with pytest.raises(inv.Blocked, match="schedule"):
+        deploy.main("verify", [*VERIFY, "--cleanup-only"])
 
 
 def test_cleanup_only_never_reviews_workload(cloud, cli):
@@ -568,7 +609,7 @@ def test_leftovers_block_success_and_preserve_control(cloud):
         {"accountPlanStatus": "EXPIRED"},
         {"accountPlanRemainingCredits": {"amount": 0.01, "unit": "USD"}},
         {"accountPlanExpirationDate": inv.now() + timedelta(minutes=10)},
-        {"accountId": "987654321012"},
+        {"accountId": "1" * 12},
     ],
 )
 def test_plan_gate(cloud, change):
@@ -764,3 +805,47 @@ def test_sdk_request_shapes_offline(cloud):
         for name, _, kwargs in mock.mock_calls:
             if name in operations:
                 validate_parameters(kwargs, operations[name].input_shape)
+
+
+def test_expiring_credentials_prevent_creation(cloud):
+    cloud.session.get_credentials.return_value._expiry_time = inv.now() + timedelta(minutes=39)
+    with pytest.raises(inv.Blocked, match="coverage"):
+        start(cloud)
+    assert not cloud.changes
+
+
+def test_final_authorization_is_separate_and_scoped(cloud, monkeypatch):
+    start(cloud)
+    url = cloud.final["Request"]["S"]
+    assert url not in str(cloud.item) and url not in str(inv.local(cloud, RUN))
+    assert url not in str(cloud.changes)
+    monkeypatch.setattr(cleanup, "now", lambda: inv.now() + timedelta(minutes=31))
+    cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
+    cloud("cloudformation").delete_stack.assert_called_once_with(StackName=stack_id(WORK))
+    cleanup.URLLib3Session.return_value.send.assert_called_once()
+    assert not cloud.stacks
+
+
+@pytest.mark.parametrize("bad", ["host", "action", "scope", "missing", "expired"])
+def test_invalid_final_authorization_blocked(cloud, monkeypatch, bad):
+    start(cloud)
+    from urllib.parse import quote
+
+    item = cloud.final["Request"]
+    if bad == "missing":
+        cloud.final = None
+    elif bad == "expired":
+        monkeypatch.setattr(cleanup, "now", lambda: inv.now() + timedelta(minutes=46))
+    else:
+        before, after = {
+            "host": ("amazonaws.com", "example.invalid"),
+            "action": ("DeleteStack", "DescribeStacks"),
+            "scope": (quote(stack_id(inv.CONTROL), safe=""), "other"),
+        }[bad]
+        assert before in item["S"]
+        item["S"] = item["S"].replace(before, after)
+    with pytest.raises(inv.Blocked, match="authorization"):
+        cleanup.submit_final_delete(cloud, inv.local(cloud, RUN))
+    cleanup.URLLib3Session.return_value.send.assert_not_called()
+    cleanup.destroy(cloud, RUN)
+    assert not cloud.stacks

@@ -3,12 +3,17 @@
 import os
 import sys
 import time
+from datetime import UTC, datetime, timedelta
+from urllib.parse import parse_qs, urlsplit
 
+from botocore.awsrequest import AWSRequest
 from botocore.exceptions import BotoCoreError, ClientError
+from botocore.httpsession import URLLib3Session
 from inventory import (
     AWS,
     CHANGE,
     CONTROL,
+    REGION,
     Blocked,
     check_stack,
     checkpoint,
@@ -29,6 +34,86 @@ from inventory import (
     tags,
     write_local,
 )
+
+FINAL_MARGIN = timedelta(minutes=15)
+
+
+def check_session(aws, expires):
+    # Freeze first so supported login providers can refresh expiring credentials.
+    credentials = aws.session.get_credentials()
+    credentials.get_frozen_credentials()
+    end = getattr(credentials, "_expiry_time", None)
+    require(
+        end and end > expires + FINAL_MARGIN,
+        "Refresh temporary AWS sign-in before deployment. Insufficient cleanup coverage.",
+    )
+
+
+def final_item(aws, data):
+    return dict(
+        TableName=names(aws.account, data["run"])["cleanup"]["Inventory"],
+        Key={"RunId": {"S": "final-" + data["run"]}},
+    )
+
+
+def arm_final_delete(aws, data, expires):
+    # Only a stack-specific DeleteStack request goes into the encrypted table.
+    # Never include the request in a checkpoint, log, template or build environment.
+    check_session(aws, expires)
+    seconds = int((expires + FINAL_MARGIN - now()).total_seconds())
+    require(seconds > 0, "Final authorization already expired")
+    url = aws("cloudformation").generate_presigned_url(
+        "delete_stack",
+        Params={"StackName": data["cleanup"]},
+        ExpiresIn=seconds,
+        HttpMethod="GET",
+    )
+    item = final_item(aws, data)
+    aws("dynamodb").put_item(
+        TableName=item["TableName"],
+        Item={**item["Key"], "Request": {"S": url}},
+        ConditionExpression="attribute_not_exists(RunId)",
+    )
+    final_request(aws, data)
+
+
+def final_request(aws, data):
+    item = aws("dynamodb").get_item(**final_item(aws, data), ConsistentRead=True).get("Item") or {}
+    url = item.get("Request", {}).get("S", "")
+    parts = urlsplit(url)
+    fields = parse_qs(parts.query, keep_blank_values=True)
+    require(
+        parts.scheme == "https"
+        and parts.netloc == f"cloudformation.{REGION}.amazonaws.com"
+        and parts.path == "/"
+        and not parts.fragment
+        and fields.get("Action") == ["DeleteStack"]
+        and fields.get("StackName") == [data["cleanup"]]
+        and fields.get("X-Amz-Signature")
+        and all(k.startswith("X-Amz-") or k in {"Action", "Version", "StackName"} for k in fields),
+        "Missing or invalid final stack authorization",
+    )
+    signed = datetime.strptime(fields["X-Amz-Date"][0], "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+    end = signed + timedelta(seconds=int(fields["X-Amz-Expires"][0]))
+    deadline = datetime.fromisoformat(data["expires"]).replace(tzinfo=UTC)
+    require(
+        now() < end and deadline < end <= deadline + FINAL_MARGIN + timedelta(seconds=1),
+        "Final stack authorization outside cleanup window",
+    )
+    return url
+
+
+def submit_final_delete(aws, data):
+    # The CodeBuild role vanishes during deletion. CloudFormation must use the
+    # independent deployer's authorization through the last stabilization check.
+    url = final_request(aws, data)
+    try:
+        response = URLLib3Session(timeout=20).send(AWSRequest(method="GET", url=url).prepare())
+    except Exception:
+        raise Blocked("Final deletion transport failed. Check stack status.") from None
+    require(
+        response.status_code == 200, f"Final stack deletion failed (HTTP {response.status_code})"
+    )
 
 
 def empty_bucket(aws, bucket):
@@ -192,15 +277,15 @@ def delete_stack(aws, data, kind, *, scheduled=False):
             data["generated"] = sorted(tagged(aws, run) - control_arns(aws, data))
             checkpoint(aws, data)
             prepare(aws, data, actual)
+        if scheduled and kind == "cleanup":
+            submit_final_delete(aws, data)
+            print(f"Final stack deletion submitted. Verify independently: {run}")
+            return
         try:
             cf.delete_stack(StackName=stack_id)
         except ClientError as exc:
             if exc.response["Error"]["Code"] != "ValidationError" or stack(aws, stack_id):
                 raise
-            return
-        if scheduled and kind == "cleanup":
-            # This build is part of the stack being removed. Never claim success here.
-            print(f"Final stack deletion submitted. Verify independently: {run}")
             return
         if not stable(aws, stack_id):
             return

@@ -68,16 +68,25 @@ Resources:
                 Action:
                   - cloudformation:DescribeStacks
                   - cloudformation:ListStackResources
+                Resource: !Ref AWS::StackId
+              - Effect: Allow
+                Action:
+                  - cloudformation:DescribeStacks
+                  - cloudformation:ListStackResources
                   - cloudformation:DescribeChangeSet
                   - cloudformation:DeleteStack
                 Resource:
-                  - !Ref AWS::StackId
                   - !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/claims-demo-workload-${RunId}/*'
               - Effect: Allow
-                Action:
-                  - dynamodb:GetItem
-                  - dynamodb:PutItem
+                Action: dynamodb:GetItem
                 Resource: !GetAtt Inventory.Arn
+              - Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !GetAtt Inventory.Arn
+                Condition:
+                  ForAllValues:StringEquals:
+                    dynamodb:LeadingKeys:
+                      - !Ref RunId
               - Effect: Allow
                 Action:
                   - dynamodb:DescribeTable
@@ -86,7 +95,6 @@ Resources:
                   - dynamodb:ListTagsOfResource
                   - dynamodb:DeleteTable
                 Resource:
-                  - !GetAtt Inventory.Arn
                   - !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/claims-demo-${RunId}-records'
               - Effect: Allow
                 Action:
@@ -121,30 +129,8 @@ Resources:
                   - logs:ListTagsForResource
                   - logs:DeleteLogGroup
                 Resource:
-                  - !GetAtt CleanupLog.Arn
                   - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/claims-demo/${RunId}/workload:*'
                   - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/claims-demo/${RunId}/*'
-              - Effect: Allow
-                Action:
-                  - scheduler:GetSchedule
-                  - scheduler:DeleteSchedule
-                Resource: !Sub 'arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/claims-demo-${RunId}-expiry'
-              - Effect: Allow
-                Action:
-                  - codebuild:BatchGetProjects
-                  - codebuild:DeleteProject
-                Resource: !Sub 'arn:${AWS::Partition}:codebuild:${AWS::Region}:${AWS::AccountId}:project/claims-demo-${RunId}-cleanup'
-              - Effect: Allow
-                Action:
-                  - iam:GetRole
-                  - iam:GetRolePolicy
-                  - iam:ListRolePolicies
-                  - iam:ListAttachedRolePolicies
-                  - iam:DeleteRolePolicy
-                  - iam:DeleteRole
-                Resource:
-                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/claims-demo-${RunId}-timer'
-                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/claims-demo-${RunId}-cleanup'
   CleanupBuild:
     Type: AWS::CodeBuild::Project
     Properties:
@@ -210,7 +196,7 @@ Resources:
       Target:
         Arn: !Sub 'arn:${AWS::Partition}:scheduler:::aws-sdk:codebuild:startBuild'
         RoleArn: !GetAtt TimerRole.Arn
-        Input: !Sub '{"projectName":"${CleanupBuild}"}'
+        Input: !Sub '{"ProjectName":"${CleanupBuild}"}'
         RetryPolicy:
           MaximumEventAgeInSeconds: 3600
           MaximumRetryAttempts: 5
