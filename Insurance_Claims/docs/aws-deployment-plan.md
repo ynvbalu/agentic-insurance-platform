@@ -1,10 +1,9 @@
 # AWS deployment plan for the insurance claims demo
 
 **Status** — Prepared on `feature/aws-agentcore-deployment` from `main` at `b9aa930`.
-Steps 1–3 are complete locally. The [teardown rehearsal](../deploy/aws/README.md)
-and the application passed offline tests. No AWS resources were created.
-Steps 4.1 and 4.2 passed offline and read-only checks respectively.
-Step 4.3 and all later live changes still require separate approval.
+Steps 1–3 and the manual rehearsal through 4.5 are complete. The first
+scheduled cleanup required manual recovery. The [revised rehearsal](../deploy/aws/README.md)
+is being tested offline. Live repetition and Step 5 require separate approval.
 
 **Goal** — Open two authenticated HTTPS portals in Chrome, file Taylor Demo's claim,
 follow the four agents, approve $4,859 once, show the customer the decision, then
@@ -149,16 +148,18 @@ Both DynamoDB tables use default encryption with AWS-owned keys.
 - [x] 4.1 Validate the templates and run the offline checks.
 - [x] 4.2 Check account identity, Free Plan, credits, inventory, permissions and
       capacity with read-only calls. Refresh these checks before live changes.
-- [ ] 4.3 After approval, use `--cleanup-only` to create and verify the six
-      cleanup resources. Stop before preparing a workload change set.
-- [ ] 4.4 After separate approval, use `--resume-run` with the same run ID.
-      Verify the original timer and inventory before reviewing the test workload.
-      Keep the original deadline.
-- [ ] 4.5 Interrupt a partial deployment, verify rollback and run manual teardown
-      twice. Check the original inventory for changes.
-- [ ] 4.6 On a second disposable run, let Scheduler start CodeBuild unattended.
-      Verify the workload and cleanup resources disappear. Check that pre-existing
-      resources remain untouched. Stop if either cleanup test fails.
+- [x] 4.3 Verify the six cleanup resources and timer.
+- [x] 4.4 Create and verify the four test resources.
+- [x] 4.5 Run manual cleanup twice and check the baseline.
+- [x] 4.6.1 Separate final deletion from the build role.
+- [x] 4.6.2 Remove the presigned request and session lifetime requirement.
+- [x] 4.6.3 Add an independent CloudFormation role in its own stack.
+- [x] 4.6.4 Test the 30-minute timer and both removal stages offline.
+- [ ] 4.6.5 Recheck credits, account inventory, quotas and permissions.
+- [ ] 4.6.6 After approval, deploy the role, six cleanup and four test resources.
+- [ ] 4.6.7 Let Scheduler start the build without a local client.
+- [ ] 4.6.8 Verify ten automated deletions before removing the temporary role.
+- [ ] 4.6.9 Check the baseline and remaining credits. Stop before Step 5.
 
 ### Step 5 — Deploy the full application
 
@@ -200,7 +201,7 @@ Manual and scheduled cleanup must use the same removal logic.
 3. Check for generated target groups, load balancers, listeners, certificates,
    public IPs, network interfaces, security groups, log groups and roles. Never
    delete shared or unverified resources. Report ambiguous ownership.
-4. Remove the schedule, build project and cleanup stack last. Verify independently
+4. Remove the cleanup stack, verify its deletion, then remove the execution role. Verify independently
    after the build exits. Keep a local redacted report. Retry transient failures.
    Return a failure with exact remaining IDs and recovery steps if anything is
    blocked or cannot be verified. Re-run after fixing the blocker.
