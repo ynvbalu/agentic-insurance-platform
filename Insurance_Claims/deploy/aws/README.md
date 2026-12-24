@@ -124,6 +124,27 @@ For the unattended test, start a separately approved fresh rehearsal with
 **both** stacks in order with separate reviews. Save its new run ID. Let the
 timer fire without a local client, then verify with `--destroyed`.
 
+### How scheduled cleanup finishes
+
+The build uses its own role for workload deletion and checks the original
+inventory. It then submits a short-lived CloudFormation DeleteStack request
+signed by the temporary deployment session. This keeps the authorization
+valid when CloudFormation removes the build role. The request is bound to
+the exact cleanup stack ARN. It expires 15 minutes after the timer deadline.
+A delayed or failed job may require manual cleanup.
+
+Treat this request as a bearer secret. Anyone with the request could delete
+the cleanup stack early. Keep it in the private encrypted inventory table,
+separate from the run checkpoint. Do not export table contents, enable SDK
+debug tracing or log request URLs. The build cannot overwrite this item.
+Use a fresh temporary session valid through the deadline plus 15 minutes.
+Deployment stops if it cannot verify this window. A four-hour demo would
+need credentials covering the longer window. Check this before Step 5.
+
+CloudFormation records the final deletion under the signing identity.
+Correlate the scheduler's StartBuild event, build result, workload deletion
+and both stack histories. Verify all ten resource deletions separately.
+
 ### Recovery
 
 - Before the timer is armed, no workload may be created. If interrupted during

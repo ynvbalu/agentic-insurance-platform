@@ -11,7 +11,17 @@ import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from cleanup import destroy, discard_review, fail, remaining, stable, verify_destroyed
+from cleanup import (
+    arm_final_delete,
+    check_session,
+    destroy,
+    discard_review,
+    fail,
+    final_request,
+    remaining,
+    stable,
+    verify_destroyed,
+)
 from inventory import (
     AWS,
     CHANGE,
@@ -100,7 +110,7 @@ def timer(aws, data):
         and t["ScheduleExpressionTimezone"] == "UTC"
         and t["FlexibleTimeWindow"]["Mode"] == "OFF"
         and target["Arn"] == "arn:aws:scheduler:::aws-sdk:codebuild:startBuild"
-        and json.loads(target["Input"]) == {"projectName": n["CleanupBuild"]}
+        and json.loads(target["Input"]) == {"ProjectName": n["CleanupBuild"]}
         and target["RoleArn"] == f"arn:aws:iam::{aws.account}:role/{n['TimerRole']}",
         "Cleanup schedule disabled, missing or misdirected",
     )
@@ -205,6 +215,7 @@ def review(aws, data, kind, expires):
     if kind == "cleanup":
         timer(aws, data)
         require(tagged(aws, run) <= control_arns(aws, data), "Unexpected tagged resources")
+        arm_final_delete(aws, data, expires)
         data["state"] = "armed"
     else:
         data["generated"] = sorted(tagged(aws, run) - control_arns(aws, data))
@@ -247,6 +258,7 @@ def verify(aws, run, *, cleanup_only=False):
             f"Inventory mismatch: {kind}",
         )
     timer(aws, data)
+    final_request(aws, data)
     require(data["expires"] > now().strftime("%Y-%m-%dT%H:%M:%S"), "Run has expired")
     write_local(data)
     scope = "cleanup stack" if cleanup_only else "both rehearsal stacks"
@@ -255,6 +267,7 @@ def verify(aws, run, *, cleanup_only=False):
 
 
 def deploy(aws, expires, baseline, run, *, cleanup_only=False):
+    check_session(aws, expires)
     data = {
         "account": aws.account,
         "region": REGION,
