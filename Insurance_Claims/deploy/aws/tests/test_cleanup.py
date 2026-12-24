@@ -15,6 +15,8 @@ from botocore.exceptions import ClientError
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import application  # noqa: E402
+import application_cleanup as app_cleanup  # noqa: E402
 import aws_demo as deploy  # noqa: E402
 import cleanup  # noqa: E402
 import inventory as inv  # noqa: E402
@@ -938,3 +940,217 @@ def test_final_submission_failure_never_falls_back_to_self_deletion(cloud, cli, 
         cleanup.finish_executor(cloud, RUN)
     cleanup.destroy(cloud, RUN)
     assert cloud.snapshot() == BASE
+
+
+def test_demo_runner_is_separate():
+    source = deploy.template("cleanup", demo=True)
+    assert "ApplicationCleanupMode" in source and "ecs:DeleteExpressGatewayService" in source
+    assert "secretsmanager:GetSecretValue" not in source
+    assert "ecs:DeleteExpressGatewayService" not in deploy.template("cleanup")
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(deploy.package(demo=True)))) as bundle:
+        assert set(bundle.namelist()) == {
+            "inventory.py",
+            "cleanup.py",
+            "application_cleanup.py",
+            "application.yaml",
+            "portal.yaml",
+            "runtime.yaml",
+        }
+        for name in app_cleanup.TEMPLATES:
+            assert bundle.read(name + ".yaml").decode() == deploy.template(name)
+
+
+@pytest.mark.parametrize(
+    "scenario", ["manual", "scheduled", "replaced", "residual", "partial", "interrupted"]
+)
+def test_application_teardown_order(cloud, cli, monkeypatch, tmp_path, scenario):
+    scheduled = scenario == "scheduled"
+
+    def records(client, method, field, **kw):
+        if method == "list_stack_resources":
+            return cloud.rows(client, method, field, **kw)
+        return []
+
+    monkeypatch.setattr(app_cleanup, "snapshot", lambda aws: aws.snapshot())
+    monkeypatch.setattr(app_cleanup, "rows", records)
+    cloud("cognito-idp").describe_user_pool_domain.return_value = {}
+    expires = cli + timedelta(hours=4)
+    data = {
+        **app_cleanup.baseline(cloud),
+        "account": ACCOUNT,
+        "region": REGION,
+        "run": RUN,
+        "mode": "demo",
+        "expires": expires.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+    deploy.review(cloud, data, "executor", expires)
+    deploy.review(cloud, data, "cleanup", expires)
+    cf = cloud("cloudformation")
+    templates = {}
+    deleted = []
+    kinds = ("runtime", "application") if scenario == "partial" else app_cleanup.ORDER
+    for kind in kinds:
+        name = inv.stack_name(kind, RUN)
+        sid = stack_id(name)
+        data[kind] = sid
+        templates[sid] = app_cleanup.template_source(kind)
+        cloud.stacks[name] = {
+            "StackId": sid,
+            "StackName": name,
+            "StackStatus": "CREATE_COMPLETE",
+            "Tags": cloud.changes[inv.CONTROL]["Tags"],
+            "Parameters": [
+                {"ParameterKey": "RunId", "ParameterValue": RUN},
+                {"ParameterKey": "Portal", "ParameterValue": kind},
+            ],
+        }
+    if scenario == "partial":
+        cloud.stacks[inv.stack_name("runtime", RUN)]["StackStatus"] = "ROLLBACK_COMPLETE"
+    inv.checkpoint(cloud, data)
+    foundation = stack_id(inv.stack_name("application", RUN))
+    inventory = {
+        "Evidence": TARGETS["workload"]["Evidence"],
+        "PortalImages": f"claims-demo-{RUN}-portal",
+        "RuntimeImages": f"claims-demo-{RUN}-runtime",
+    }
+    for method in (cloud("s3").get_bucket_tagging, cloud("ecr").list_tags_for_resource):
+        method.return_value = dict.fromkeys(["TagSet", "tags"], cloud.changes[inv.CONTROL]["Tags"])
+    monkeypatch.setattr(inv, "KINDS", {**inv.KINDS, "PortalImages": "ecr", "RuntimeImages": "ecr"})
+    cloud.resources[foundation] = [
+        {"LogicalResourceId": key, "PhysicalResourceId": value, "ResourceStatus": "CREATE_COMPLETE"}
+        for key, value in inventory.items()
+    ]
+    cf.get_template.side_effect = lambda StackName, **kw: {"TemplateBody": templates[StackName]}
+
+    def delete(StackName, **kw):
+        if StackName not in templates:
+            return cloud.delete(StackName, **kw)
+        name = StackName.split("/")[-2]
+        deleted.append(name)
+        cloud.stacks.pop(name)
+        cloud.resources.pop(StackName, None)
+
+    cf.delete_stack.side_effect = delete
+    if scenario == "replaced":
+        cloud.stacks[inv.stack_name("customer", RUN)]["StackId"] += "-replacement"
+        with pytest.raises(inv.Blocked, match="Replacement stack"):
+            cleanup.destroy(cloud, RUN)
+        cf.delete_stack.assert_not_called()
+        return
+    if scenario == "residual":
+        cloud.extra.append(("sg", "sg-unknown"))
+        with pytest.raises(inv.Blocked, match="sg-unknown"):
+            cleanup.destroy(cloud, RUN)
+        assert inv.CONTROL in cloud.stacks and EXEC in cloud.stacks
+        cloud("ec2").delete_security_group.assert_not_called()
+        return
+    if scheduled:
+        with monkeypatch.context() as ctx:
+            ctx.setattr(inv, "STATE", tmp_path / "disconnected")
+            for elapsed in (timedelta(hours=3), timedelta(hours=4, seconds=-1)):
+                ctx.setattr(cleanup, "now", lambda: cli + elapsed)
+                with pytest.raises(inv.Blocked, match="early"):
+                    cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
+                cf.delete_stack.assert_not_called()
+            ctx.setattr(cleanup, "now", lambda: expires)
+            cleanup.destroy(cloud, RUN, stack_id(inv.CONTROL))
+            assert not inv.STATE.exists()
+    else:
+        if scenario == "interrupted":
+
+            def interrupt(StackName, **kw):
+                delete(StackName, **kw)
+                raise KeyboardInterrupt
+
+            cf.delete_stack.side_effect = interrupt
+            with pytest.raises(KeyboardInterrupt):
+                cleanup.destroy(cloud, RUN)
+            assert inv.CONTROL in cloud.stacks
+            cf.delete_stack.side_effect = delete
+        cleanup.destroy(cloud, RUN)
+        cleanup.destroy(cloud, RUN)
+    assert deleted == [inv.stack_name(k, RUN) for k in kinds]
+    assert {call.kwargs["repositoryName"] for call in cloud("ecr").list_images.call_args_list} == {
+        inventory["PortalImages"],
+        inventory["RuntimeImages"],
+    }
+    assert list(cloud.stacks) == [EXEC]
+    cleanup.finish_executor(cloud, RUN)
+    assert not cloud.stacks
+
+    cleanup.destroy(cloud, RUN)
+    cleanup.verify_destroyed(cloud, RUN)
+    assert cloud.snapshot() == BASE
+    assert cloud.calls.count("delete " + EXEC) == 1
+
+
+def test_demo_image_and_callback_inputs():
+    import yaml
+
+    def outputs(name):
+        spec = yaml.load(deploy.template(name), Loader=yaml.BaseLoader)
+        return {key: key for key in spec["Outputs"]}
+
+    foundation = outputs("application")
+    revision = "a" * 40
+    portal, runtime = application.image_builds(foundation, revision)
+    assert portal[4:7] == ["linux/amd64", "--target", "aws-portal"]
+    assert runtime[4:7] == ["linux/arm64", "--target", "agentcore"]
+    for args in (portal, runtime):
+        assert "--push" not in args and args[-2].endswith(":" + revision)
+    endpoints = {role: role + ".ecs.us-east-2.on.aws" for role in application.PORTALS}
+    for urls in (None, endpoints):
+        params = {
+            name: p
+            for name, _, p in application.stack_inputs(
+                RUN, revision, foundation, outputs("runtime"), ("A", "B"), urls
+            )
+        }
+        for role in application.PORTALS:
+            assert params[role]["ClientId"] == role.title() + "ClientId"
+            origin = params[role]["Origin"]
+            if urls:
+                assert origin == "https://" + urls[role]
+                assert params["application"][role.title() + "Origin"] == origin
+            else:
+                assert origin == application.BOOTSTRAP and params["application"] == {"RunId": RUN}
+    for invalid in (
+        "http://wrong",
+        "other.example.org",
+        endpoints["adjuster"],
+        "x.ecs.us-west-2.on.aws",
+    ):
+        with pytest.raises(inv.Blocked):
+            application.origins(dict(endpoints, customer=invalid))
+    assert set(application.pricing()) == {"parts_pricing"}
+
+
+def test_image_scanning_and_evidence_key_scope():
+    import yaml
+
+    for name in ("workload", "application"):
+        doc = yaml.load(deploy.template(name), Loader=yaml.BaseLoader)
+        assert doc["Parameters"]["EvidenceKeyArn"]["Default"] == ""
+        for item in doc["Resources"].values():
+            if item["Type"] == "AWS::ECR::Repository":
+                assert item["Properties"]["ImageScanningConfiguration"]["ScanOnPush"] == "true"
+            assert item["Type"] != "AWS::KMS::Key"
+        bucket = doc["Resources"]["Evidence"]["Properties"]
+        rules = bucket["BucketEncryption"]["ServerSideEncryptionConfiguration"]
+        assert rules[0]["ServerSideEncryptionByDefault"] == [
+            "UseEvidenceKey",
+            {"SSEAlgorithm": "aws:kms", "KMSMasterKeyID": "EvidenceKeyArn"},
+            {"SSEAlgorithm": "AES256"},
+        ]
+    key = "arn:aws:kms:us-east-2:" + ACCOUNT + ":key/mrk-" + "a" * 32
+    outputs = yaml.load(deploy.template("application"), Loader=yaml.BaseLoader)["Outputs"]
+    args = (RUN, "a" * 40, outputs, {"RuntimeArn": "runtime"}, ("A", "B"))
+    plans = list(application.stack_inputs(*args, evidence_key_arn=key))
+    assert len(plans) == 4 and all(p["EvidenceKeyArn"] == key for _, _, p in plans)
+    with pytest.raises(inv.Blocked):
+        list(application.stack_inputs(*args, evidence_key_arn=key.replace("east-2", "west-2")))
+    for name in ("portal", "runtime"):
+        body = deploy.template(name)
+        assert "kms:ViaService: s3.us-east-2.amazonaws.com" in body
+        assert "kms:EncryptionContext:aws:s3:arn" in body
+        assert "kms:ScheduleKeyDeletion" not in body

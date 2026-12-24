@@ -1,6 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: Claims demo independent cleanup, retained until the workload is verified gone
 Parameters:
+  # APPLICATION_CLEANUP_MODE
   RunId:
     Type: String
     AllowedPattern: '[a-f0-9]{16}'
@@ -143,6 +144,7 @@ Resources:
                 Resource:
                   - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/claims-demo/${RunId}/workload:*'
                   - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/claims-demo/${RunId}/*'
+  # APPLICATION_CLEANUP_GRANTS
   CleanupBuild:
     Type: AWS::CodeBuild::Project
     Properties:

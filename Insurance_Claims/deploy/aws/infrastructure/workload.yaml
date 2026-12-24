@@ -1,9 +1,16 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: Disposable claims teardown rehearsal in Ohio. No applications or public endpoints.
 Parameters:
+  EvidenceKeyArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|arn:aws:kms:us-east-2:[0-9]{12}:key/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|mrk-[0-9a-f]{32}))'
+    Description: Optional existing Ohio key for S3. Leave empty for SSE-S3.
   RunId:
     Type: String
     AllowedPattern: '[a-f0-9]{16}'
+Conditions:
+  UseEvidenceKey: !Not [!Equals [!Ref EvidenceKeyArn, '']]
 Resources:
   Evidence:
     Type: AWS::S3::Bucket
@@ -18,8 +25,10 @@ Resources:
           - ObjectOwnership: BucketOwnerEnforced
       BucketEncryption:
         ServerSideEncryptionConfiguration:
-          - ServerSideEncryptionByDefault:
-              SSEAlgorithm: AES256
+          - ServerSideEncryptionByDefault: !If
+              - UseEvidenceKey
+              - {SSEAlgorithm: 'aws:kms', KMSMasterKeyID: !Ref EvidenceKeyArn}
+              - {SSEAlgorithm: AES256}
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
@@ -32,6 +41,7 @@ Resources:
     Properties:
       RepositoryName: !Sub 'claims-demo-${RunId}-images'
       ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: {ScanOnPush: true}
       EmptyOnDelete: false
   Records:
     Type: AWS::DynamoDB::Table

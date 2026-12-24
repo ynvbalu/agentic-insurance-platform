@@ -1,0 +1,289 @@
+"""Run-scoped application teardown shared by the laptop and the demo build."""
+
+import time
+from pathlib import Path
+
+from botocore.exceptions import ClientError
+from inventory import (
+    REGION,
+    Blocked,
+    check_stack,
+    checkpoint,
+    names,
+    require,
+    rows,
+    snapshot,
+    stack,
+    stack_name,
+    tagmap,
+)
+
+ORDER = ("customer", "adjuster", "runtime", "application")
+PORTALS = ORDER[:2]
+TEMPLATES = ("application", "runtime", "portal")
+
+
+def application_snapshot(aws, core):
+    """Extra inventory, separate from the rehearsal snapshot. Store identifiers only."""
+    result = {}
+
+    def collect(key, service, operation, field, attr=None, **kwargs):
+        items = rows(aws(service), operation, field, **kwargs)
+        result[key] = sorted(x[attr] if attr else x for x in items)
+
+    # ACM otherwise defaults to a subset of certificate algorithms.
+    collect(
+        "certificates",
+        "acm",
+        "list_certificates",
+        "CertificateSummaryList",
+        "CertificateArn",
+        Includes={
+            "keyTypes": [
+                "RSA_1024",
+                "RSA_2048",
+                "RSA_3072",
+                "RSA_4096",
+                "EC_prime256v1",
+                "EC_secp384r1",
+                "EC_secp521r1",
+            ]
+        },
+    )
+    collect("cluster", "ecs", "list_clusters", "clusterArns")
+    for op, field in (("list_services", "serviceArns"), ("list_tasks", "taskArns")):
+        result[field] = sorted(
+            arn
+            for cluster in result["cluster"]
+            for arn in rows(aws("ecs"), op, field, cluster=cluster)
+        )
+    for state in ("ACTIVE", "INACTIVE", "DELETE_IN_PROGRESS"):
+        collect(state, "ecs", "list_task_definitions", "taskDefinitionArns", status=state)
+    collect("pool", "cognito-idp", "list_user_pools", "UserPools", "Id", MaxResults=60)
+    collect(
+        "secret", "secretsmanager", "list_secrets", "SecretList", "ARN", IncludePlannedDeletion=True
+    )
+    collect(
+        "runtime",
+        "bedrock-agentcore-control",
+        "list_agent_runtimes",
+        "agentRuntimes",
+        "agentRuntimeArn",
+    )
+    collect(
+        "identity",
+        "bedrock-agentcore-control",
+        "list_workload_identities",
+        "workloadIdentities",
+        "workloadIdentityArn",
+    )
+    collect("all-logs", "logs", "describe_log_groups", "logGroups", "logGroupName")
+    collect("alarms", "cloudwatch", "describe_alarms", "MetricAlarms", "AlarmArn")
+    collect(
+        "scaling",
+        "application-autoscaling",
+        "describe_scalable_targets",
+        "ScalableTargets",
+        "ScalableTargetARN",
+        ServiceNamespace="ecs",
+    )
+    collect(
+        "policies",
+        "application-autoscaling",
+        "describe_scaling_policies",
+        "ScalingPolicies",
+        "PolicyARN",
+        ServiceNamespace="ecs",
+    )
+    result["rules"] = sorted(
+        rule["RuleArn"]
+        for listener in core["listener"]
+        for rule in rows(aws("elbv2"), "describe_rules", "Rules", ListenerArn=listener)
+    )
+    return result
+
+
+def baseline(aws):
+    """Capture both halves before arming a future full demo."""
+    core = snapshot(aws)
+    return {"baseline": core, "application_baseline": application_snapshot(aws, core)}
+
+
+def differences(aws, data, core, *, final, keep_executor):
+    """A changed network or new untagged resource is evidence, never deletion authority."""
+    run = data["run"]
+    new = {**core, **application_snapshot(aws, core)}
+    before = {**data["baseline"], **data["application_baseline"]}
+    require(before.keys() == new.keys(), "Incomplete application baseline")
+    exceptions = {key: set() for key in new}
+    if not final:
+        control = names(aws.account, run)["cleanup"]
+        exceptions["role"].update([control["CleanupRole"], control["TimerRole"]])
+        exceptions["table"].add(control["Inventory"])
+        exceptions["logs"].add(control["CleanupLog"])
+        exceptions["all-logs"].add(control["CleanupLog"])
+        exceptions["schedule"].add(control["Expiry"])
+        exceptions["build"].add(control["CleanupBuild"])
+    if not final or keep_executor:
+        exceptions["role"].update(names(aws.account, run)["executor"].values())
+    pending = []
+    for key, values in new.items():
+        added = set(values) - set(before[key])
+        added -= exceptions[key]
+        pending.extend(f"{key}: {item}" for item in sorted(added))
+        pending.extend(f"Missing {key}: {item}" for item in sorted(set(before[key]) - set(values)))
+    for kind in ORDER:
+        current = stack(aws, stack_name(kind, run))
+        if current:
+            pending.append(current["StackId"])
+        elif data.get(kind) and stack(aws, data[kind]):
+            pending.append(data[kind])
+    domain = aws("cognito-idp").describe_user_pool_domain(Domain=f"claims-demo-{run}")
+    if domain.get("DomainDescription", {}).get("UserPoolId"):
+        pending.append(f"Cognito domain claims-demo-{run}")
+    return pending
+
+
+def template_source(kind):
+    folder = Path(__file__).resolve().parent
+    name = ("portal" if kind in PORTALS else kind) + ".yaml"
+    # The CodeBuild package contains the same three reviewed templates beside this module.
+    packaged = folder / name
+    return (packaged if packaged.exists() else folder.parent / "infrastructure" / name).read_text()
+
+
+def inspect_stack(aws, data, kind, state):
+    run = data["run"]
+    check_stack(aws, state, run, kind, data.get(kind))
+    params = {p["ParameterKey"]: p["ParameterValue"] for p in state["Parameters"]}
+    require(
+        params["RunId"] == run
+        and tagmap(state["Tags"])["ExpiresAt"] == data["expires"] + "Z"
+        and (kind not in PORTALS or params.get("Portal") == kind)
+        and not state.get("RoleARN"),
+        f"Unexpected application stack settings: {kind}",
+    )
+    sid = state["StackId"]
+    cf = aws("cloudformation")
+    original = cf.get_template(StackName=sid, TemplateStage="Original")["TemplateBody"]
+    require(original.strip() == template_source(kind).strip(), f"Unreviewed template: {kind}")
+    actual = {
+        item["LogicalResourceId"]: item["PhysicalResourceId"]
+        for item in rows(cf, "list_stack_resources", "StackResourceSummaries", StackName=sid)
+        if item.get("PhysicalResourceId") and item["ResourceStatus"] != "DELETE_COMPLETE"
+    }
+    # Refuse a stack that imported any pre-existing physical resource.
+    protected = set().union(*data["baseline"].values(), *data["application_baseline"].values())
+    for physical in actual.values():
+        require(physical not in protected, f"Baseline resource in {kind}: {physical}")
+    recorded = data.setdefault("application_resources", {}).setdefault(kind, {})
+    for logical, physical in actual.items():
+        require(recorded.get(logical, physical) == physical, f"Replaced resource: {kind}/{logical}")
+        recorded[logical] = physical
+    data[kind] = sid
+    if kind == "application":
+        expected = names(aws.account, run)["workload"]
+        before = data["baseline"]
+        for logical, value, key in (
+            ("Evidence", expected["Evidence"], "s3"),
+            ("Records", expected["Records"], "table"),
+            ("PortalImages", f"claims-demo-{run}-portal", "ecr"),
+            ("RuntimeImages", f"claims-demo-{run}-runtime", "ecr"),
+        ):
+            require(
+                value not in before[key] and actual.get(logical, value) == value,
+                f"Unsafe {logical}",
+            )
+        require(actual.get("Pool") not in data["application_baseline"]["pool"], "Pre-existing pool")
+        require(
+            actual.get("Mistral") not in data["application_baseline"]["secret"],
+            "Pre-existing secret",
+        )
+    if kind in PORTALS:
+        managed = data.setdefault("express", {}).setdefault(kind, {})
+        for output in state.get("Outputs", []):
+            key = output["OutputKey"]
+            if key.startswith("Managed"):
+                managed[key] = sorted(
+                    set(managed.get(key, [])) | set(output["OutputValue"].split(","))
+                )
+    return actual
+
+
+def clean_revisions(aws, data):
+    """Only purge inactive, unshared revisions from this run's portal image and roles."""
+    ecs = aws("ecs")
+    run = data["run"]
+    before = data["application_baseline"]
+    existing = set().union(*(before[k] for k in ("ACTIVE", "INACTIVE", "DELETE_IN_PROGRESS")))
+    prefix = f"claims-demo-{run}-"
+    for arn in rows(ecs, "list_task_definitions", "taskDefinitionArns", status="INACTIVE"):
+        if arn in existing or not arn.startswith(
+            f"arn:aws:ecs:{REGION}:{aws.account}:task-definition/{prefix}"
+        ):
+            continue
+        try:
+            task = ecs.describe_task_definition(taskDefinition=arn)["taskDefinition"]
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ClientException" and arn not in rows(
+                ecs, "list_task_definitions", "taskDefinitionArns", status="INACTIVE"
+            ):
+                continue
+            raise
+        image = f"{aws.account}.dkr.ecr.{REGION}.amazonaws.com/{prefix}portal:"
+        require(
+            task["status"] == "INACTIVE"
+            and task["taskDefinitionArn"] == arn
+            and len(task["containerDefinitions"]) == 1
+            and task["containerDefinitions"][0]["image"].startswith(image)
+            and any(
+                task["taskRoleArn"] == f"arn:aws:iam::{aws.account}:role/{prefix}{role}-task"
+                and task["executionRoleArn"]
+                == f"arn:aws:iam::{aws.account}:role/{prefix}{role}-execution"
+                and role in data.get("application_resources", {})
+                for role in PORTALS
+            ),
+            f"Unverified task revision: {arn}",
+        )
+        result = ecs.delete_task_definitions(taskDefinitions=[arn])
+        require(not result.get("failures"), f"Task revision retained: {arn}")
+
+
+def remove(aws, data, stable, discard_review, prepare):
+    """Delete consumers before providers. Leave the control stack on any uncertainty."""
+    run = data["run"]
+    require(data["mode"] == "demo" and data.get("application_baseline"), "Missing demo inventory")
+    current = baseline(aws)
+    require(
+        all(data[key].keys() == values.keys() for key, values in current.items()),
+        "Incomplete cleanup baseline",
+    )
+    data["state"] = "destroying"
+    checkpoint(aws, data)
+    for kind in ORDER:
+        name = stack_name(kind, run)
+        for attempt in range(3):
+            state = stack(aws, name)
+            if not state:
+                require(not data.get(kind) or not stack(aws, data[kind]), f"Still deleting {name}")
+                break
+            sid = state["StackId"]
+            require(sid == data.get(kind, sid), f"Replacement stack: {name}")
+            if state["StackStatus"] == "REVIEW_IN_PROGRESS":
+                discard_review(aws, run, state, data, kind)
+                break
+            require(data.get(kind) == sid, f"Untracked application stack: {name}")
+            state = stable(aws, sid, timeout=900)
+            if not state:
+                break
+            actual = inspect_stack(aws, data, kind, state)
+            checkpoint(aws, data)
+            if kind == "application":
+                prepare(aws, data, actual)
+            aws("cloudformation").delete_stack(StackName=sid)
+            if not stable(aws, sid, timeout=900):
+                break
+            time.sleep(2**attempt)
+        else:
+            raise Blocked(f"Deletion incomplete: {name}. Inspect stack events and retry")
+    clean_revisions(aws, data)
