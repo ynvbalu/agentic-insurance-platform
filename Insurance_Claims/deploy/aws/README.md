@@ -70,6 +70,18 @@ Both manual and scheduled cleanup follow the same sequence.
    Supply the same account and run ID to each command. Repeating manual cleanup
    preserves the separate executor until that explicit final step.
 
+On first use, AWS can create account-wide service-linked roles for
+[ECS](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using-service-linked-roles-for-clusters.html),
+[load balancing](https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/elb-service-linked-roles.html)
+and [ECS scaling](https://docs.aws.amazon.com/autoscaling/application/userguide/services-that-can-integrate-ecs.html).
+During full demo cleanup, fresh IAM listings must confirm each new role's exact
+name, path, account ARN and service trust. The run must have tracked the
+foundation stack and, for load balancing and scaling, a portal stack. Verified
+roles are preserved, printed and recorded in the local verification report as
+`retained_service_linked_roles`. The baseline stays unchanged. Missing baseline
+roles, unknown additions and remaining run-tagged resources still block cleanup.
+The rehearsal has no such exceptions.
+
 The scheduler triggers a build. It cannot guarantee successful deletion.
 A shared resource, changed template, missing permission or timed-out build
 can require manual review. Live IAM and AWS-managed deletion remain unverified.

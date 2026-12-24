@@ -960,13 +960,55 @@ def test_demo_runner_is_separate():
             assert bundle.read(name + ".yaml").decode() == deploy.template(name)
 
 
+def linked_role(name, service):
+    path = f"/aws-service-role/{service}/"
+    return {
+        "RoleName": name,
+        "Path": path,
+        "Arn": f"arn:aws:iam::{ACCOUNT}:role{path}{name}",
+        "AssumeRolePolicyDocument": {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": "sts:AssumeRole",
+                    "Principal": {"Service": service},
+                }
+            ]
+        },
+    }
+
+
+LINKED = {
+    "AWSServiceRoleForECS": "ecs.amazonaws.com",
+    "AWSServiceRoleForApplicationAutoScaling_ECSService": "ecs.application-autoscaling.amazonaws.com",
+    "AWSServiceRoleForElasticLoadBalancing": "elasticloadbalancing.amazonaws.com",
+}
+
+
 @pytest.mark.parametrize(
-    "scenario", ["manual", "scheduled", "replaced", "residual", "partial", "interrupted"]
+    "scenario",
+    [
+        "manual",
+        "scheduled",
+        "replaced",
+        "residual",
+        "partial",
+        "interrupted",
+        "first_manual",
+        "first_scheduled",
+        "unexpected",
+        "tagged_role",
+    ],
 )
 def test_application_teardown_order(cloud, cli, monkeypatch, tmp_path, scenario):
-    scheduled = scenario == "scheduled"
+    scheduled = scenario in ("scheduled", "first_scheduled")
+    first_use = scenario.startswith("first_") or scenario in ("unexpected", "tagged_role")
+    linked = [linked_role(k, v) for k, v in LINKED.items()] if first_use else []
 
     def records(client, method, field, **kw):
+        if method == "list_roles":
+            assert kw == {"PathPrefix": "/aws-service-role/"}
+            return linked
         if method == "list_stack_resources":
             return cloud.rows(client, method, field, **kw)
         return []
@@ -1031,6 +1073,16 @@ def test_application_teardown_order(cloud, cli, monkeypatch, tmp_path, scenario)
         cloud.resources.pop(StackName, None)
 
     cf.delete_stack.side_effect = delete
+    cloud.extra.extend(("role", role["RoleName"]) for role in linked)
+    if scenario in ("unexpected", "tagged_role"):
+        if scenario == "unexpected":
+            cloud.extra.append(("role", "AWSServiceRoleForUnrelated"))
+        else:
+            cloud.owned.add(linked[0]["Arn"])
+        with pytest.raises(inv.Blocked, match="AWSServiceRoleFor"):
+            cleanup.destroy(cloud, RUN)
+        assert inv.CONTROL in cloud.stacks and EXEC in cloud.stacks
+        return
     if scenario == "replaced":
         cloud.stacks[inv.stack_name("customer", RUN)]["StackId"] += "-replacement"
         with pytest.raises(inv.Blocked, match="Replacement stack"):
@@ -1080,7 +1132,12 @@ def test_application_teardown_order(cloud, cli, monkeypatch, tmp_path, scenario)
 
     cleanup.destroy(cloud, RUN)
     cleanup.verify_destroyed(cloud, RUN)
-    assert cloud.snapshot() == BASE
+    record = inv.local(cloud, RUN)
+    assert record["baseline"] == BASE
+    assert record["retained_service_linked_roles"] == (sorted(LINKED) if first_use else [])
+    assert cloud.snapshot() == {**BASE, "role": BASE["role"] + (list(LINKED) if first_use else [])}
+    cloud("iam").delete_role.assert_not_called()
+    cloud("iam").delete_service_linked_role.assert_not_called()
     assert cloud.calls.count("delete " + EXEC) == 1
 
 
@@ -1154,3 +1211,61 @@ def test_image_scanning_and_evidence_key_scope():
         assert "kms:ViaService: s3.us-east-2.amazonaws.com" in body
         assert "kms:EncryptionContext:aws:s3:arn" in body
         assert "kms:ScheduleKeyDeletion" not in body
+
+
+@pytest.mark.parametrize(
+    "issue",
+    ["path", "account", "trust", "extra", "missing", "unknown", "untracked", "rehearsal", "denied"],
+)
+def test_service_linked_roles_require_verified_identity(cloud, monkeypatch, issue):
+    name = "AWSServiceRoleForElasticLoadBalancing"
+    role = linked_role(name, LINKED[name])
+    data = dict(
+        run=RUN,
+        mode="demo",
+        application=stack_id(inv.stack_name("application", RUN)),
+        customer=stack_id(inv.stack_name("customer", RUN)),
+    )
+    listing = Mock(return_value=[role])
+    monkeypatch.setattr(app_cleanup, "rows", listing)
+    assert app_cleanup.shared_roles(cloud, data, {name}) == [name]
+    if issue == "path":
+        role["Path"] = "/"
+    elif issue == "account":
+        role["Arn"] = role["Arn"].replace(ACCOUNT, "1" * 12)
+    elif issue == "trust":
+        role["AssumeRolePolicyDocument"]["Statement"][0]["Principal"] = {
+            "Service": "ecs.amazonaws.com"
+        }
+    elif issue == "extra":
+        role["AssumeRolePolicyDocument"]["Statement"].append({"Effect": "Allow", "Principal": "*"})
+    elif issue == "missing":
+        listing.return_value = []
+    elif issue == "unknown":
+        name += "_other"
+    elif issue == "untracked":
+        del data["customer"]
+    elif issue == "rehearsal":
+        data["mode"] = "rehearsal"
+    elif issue == "denied":
+        listing.side_effect = error()
+        with pytest.raises(ClientError):
+            app_cleanup.shared_roles(cloud, data, {name})
+        return
+    assert app_cleanup.shared_roles(cloud, data, {name}) == []
+
+
+def test_missing_baseline_role_and_stale_exceptions_block_cleanup(cloud, monkeypatch):
+    monkeypatch.setattr(app_cleanup, "rows", lambda *a, **kw: [])
+    cloud("cognito-idp").describe_user_pool_domain.return_value = {}
+    name = "AWSServiceRoleForECS"
+    data = dict(
+        run=RUN,
+        mode="demo",
+        baseline={**BASE, "role": [name]},
+        application_baseline=app_cleanup.application_snapshot(cloud, BASE),
+        retained_service_linked_roles=["shared"],
+    )
+    result = app_cleanup.differences(cloud, data, BASE, final=True, keep_executor=False)
+    assert f"Missing role: {name}" in result and "role: shared" in result
+    assert data["retained_service_linked_roles"] == []

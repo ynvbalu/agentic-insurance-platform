@@ -109,6 +109,64 @@ def baseline(aws):
     return {"baseline": core, "application_baseline": application_snapshot(aws, core)}
 
 
+# These account-wide roles belong to AWS services and can outlive the demo.
+# Never grant deletion rights or infer ownership from a name prefix.
+LINKED_SERVICES = {
+    "AWSServiceRoleForECS": "ecs.amazonaws.com",
+    "AWSServiceRoleForElasticLoadBalancing": "elasticloadbalancing.amazonaws.com",
+    "AWSServiceRoleForApplicationAutoScaling_ECSService": "ecs.application-autoscaling.amazonaws.com",
+}
+
+
+def shared_roles(aws, data, added):
+    """Classify only new roles for services reached by this run, using fresh IAM metadata."""
+    candidates = added.intersection(LINKED_SERVICES)
+    if not candidates or data.get("mode") != "demo":
+        return []
+
+    def tracked(kind):
+        prefix = (
+            f"arn:aws:cloudformation:{REGION}:{aws.account}:stack/{stack_name(kind, data['run'])}/"
+        )
+        return data.get(kind, "").startswith(prefix)
+
+    if not tracked("application"):
+        return []
+    if not any(tracked(kind) for kind in PORTALS):
+        candidates.intersection_update({"AWSServiceRoleForECS"})
+    if not candidates:
+        return []
+
+    verified = []
+    for role in rows(aws("iam"), "list_roles", "Roles", PathPrefix="/aws-service-role/"):
+        name = role["RoleName"]
+        if name not in candidates:
+            continue
+        service = LINKED_SERVICES[name]
+        path = f"/aws-service-role/{service}/"
+        if (
+            role.get("Path") != path
+            or role.get("Arn") != f"arn:aws:iam::{aws.account}:role{path}{name}"
+        ):
+            continue
+        policy = role.get("AssumeRolePolicyDocument") or {}
+        statements = policy.get("Statement", []) if isinstance(policy, dict) else []
+        if isinstance(statements, dict):
+            statements = [statements]
+        if not isinstance(statements, list) or len(statements) != 1:
+            continue
+        rule = statements[0]
+        if (
+            isinstance(rule, dict)
+            and rule.get("Effect") == "Allow"
+            and rule.get("Action") in ("sts:AssumeRole", ["sts:AssumeRole"])
+            and rule.get("Principal") in ({"Service": service}, {"Service": [service]})
+            and not {"NotPrincipal", "NotAction"}.intersection(rule)
+        ):
+            verified.append(name)
+    return sorted(verified)
+
+
 def differences(aws, data, core, *, final, keep_executor):
     """A changed network or new untagged resource is evidence, never deletion authority."""
     run = data["run"]
@@ -126,6 +184,10 @@ def differences(aws, data, core, *, final, keep_executor):
         exceptions["build"].add(control["CleanupBuild"])
     if not final or keep_executor:
         exceptions["role"].update(names(aws.account, run)["executor"].values())
+    # Revalidate on every pass. A previous checkpoint never authorizes an exception.
+    shared = shared_roles(aws, data, set(new["role"]) - set(before["role"]))
+    data["retained_service_linked_roles"] = shared
+    exceptions["role"].update(shared)
     pending = []
     for key, values in new.items():
         added = set(values) - set(before[key])
