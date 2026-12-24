@@ -1,7 +1,48 @@
-# Shipping Agents
+# Agentic Insurance Platform
 
-Start with the [Google ADK tutorial](ADK%20Tutorial/README.md), then run the
-[insurance claims agent](Insurance_Claims/README.md) with its customer and adjuster portals.
+A customer reports a collision, uploads photos and follows the claim through
+review. An adjuster sees the evidence, checks the repair estimate and records
+a decision. This demo uses **Google Agent Development Kit (ADK)** to coordinate
+four agents, the **Mistral API** for text and image analysis, and **AWS** for
+the cloud deployment.
+
+[Run locally](Insurance_Claims/README.md#local-setup) · [Explore the AWS architecture](Insurance_Claims/README.md#aws-deployment) · [View the demo reports](Insurance_Claims/docs/demo/README.md)
+
+## How the four agents work together
+
+All four agents use the same Mistral model, `mistral-small-latest` by default.
+Each gets its own instructions and tools. ADK passes the claim ID and the
+information gathered so far to the next agent.
+
+| Agent | Job | What it produces |
+| --- | --- | --- |
+| 1. Intake | Ask the driver what happened, look up the policy and collect photos. | A claim ID, incident details and evidence |
+| 2. Assessment | Check coverage and claim history, then price the damage. | Coverage findings, risk signals and a repair estimate |
+| 3. Escalation | Apply the demo rules and decide whether an adjuster must review the claim. | Priority, a recommendation and a review record |
+| 4. Reply | Explain the current status to the customer. | A customer-facing message that keeps internal notes private |
+
+**Example from the AWS demo.** The repair estimate was $4,770–$6,625.
+The upper end exceeded the $5,000 policy limit, so the claim went to an
+adjuster. The adjuster approved $4,859. The application rejected a duplicate
+approval. [Read the test results](Insurance_Claims/docs/demo/claims-test.md).
+
+## Technology stack
+
+| Layer | Technology |
+| --- | --- |
+| Agent workflow | Google ADK, Python 3.12 and LiteLLM for Mistral API calls |
+| Customer and adjuster portals | FastAPI, Uvicorn, HTML, CSS and JavaScript |
+| Local development | uv, SQLite and local photo storage |
+| AWS compute | Amazon Bedrock AgentCore Runtime for the four agents and Amazon ECS on AWS Fargate for both portals |
+| AWS identity and data | Amazon Cognito, DynamoDB, S3 and AWS Secrets Manager |
+| Deployment and operations | Docker, Amazon ECR, AWS CloudFormation, CloudWatch, EventBridge Scheduler and CodeBuild |
+
+**Start with synthetic data.** The local demo needs a Mistral API key for live
+inference. It sends claim text and photos to Mistral. The offline tests and AWS
+preview run without cloud credentials. Live AWS deployment still requires
+operator steps and can incur charges.
+
+## Projects
 
 | Project | Where to start |
 | --- | --- |
