@@ -8,6 +8,8 @@ The local workflow needs no Google API key.
 
 [Cohort quick start and demo reports](docs/demo/README.md) · [Local setup](#local-setup) · [AWS deployment](#aws-deployment)
 
+[View the $4,859 claim walkthrough (PDF)](docs/demo/Claims-Demo.pdf) for screenshots of the customer portal, adjuster review and agent timeline.
+
 ## How the agents communicate
 
 The [ADK workflow](agent/insurance_claim_agent/agent.py) runs the agents in

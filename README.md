@@ -8,6 +8,8 @@ the cloud deployment.
 
 [Run locally](Insurance_Claims/README.md#local-setup) · [Explore the AWS architecture](Insurance_Claims/README.md#aws-deployment) · [View the demo reports](Insurance_Claims/docs/demo/README.md)
 
+[View the $4,859 claim walkthrough (PDF)](Insurance_Claims/docs/demo/Claims-Demo.pdf) for screenshots of the customer portal, adjuster review and agent timeline.
+
 ## How the four agents work together
 
 All four agents use the same Mistral model, `mistral-small-latest` by default.
