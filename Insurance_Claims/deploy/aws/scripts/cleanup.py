@@ -153,6 +153,12 @@ def remaining(aws, data, *, final, keep_executor=False):
         active -= control_arns(aws, data)
     if keep_executor:
         active -= executor_arns(aws, data)
+    if "application_baseline" in data:
+        from application_cleanup import stale_tags
+
+        stale = stale_tags(aws, data, active)
+        data["verified_stale_tags"] = sorted(stale)
+        active -= stale
     pending.extend(sorted(active))
     return pending
 
@@ -376,7 +382,17 @@ def destroy(aws, run, scheduled_id=None):
         from application_cleanup import remove
 
         require(not work and "baseline" in data, "Mixed or incomplete demo inventory")
-        remove(aws, data, stable, discard_review, prepare)
+        # A failed bootstrap can roll back the inventory table before the first write.
+        if control["StackStatus"] == "ROLLBACK_COMPLETE" and not data.get("revision"):
+            from application_cleanup import ORDER
+
+            require(
+                not members(aws, control, "cleanup", run)
+                and not any(data.get(k) or stack(aws, stack_name(k, run)) for k in ORDER),
+                "Inspect incomplete control rollback",
+            )
+        else:
+            remove(aws, data, stable, discard_review, prepare)
     if work and work["StackStatus"] == "REVIEW_IN_PROGRESS":
         discard_review(aws, run, work, data, "workload")
         work = None

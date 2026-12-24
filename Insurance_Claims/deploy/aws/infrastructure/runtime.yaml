@@ -78,10 +78,7 @@ Resources:
         CLAIMS_EVIDENCE_BUCKET: !Ref BucketName
         MISTRAL_SECRET_ARN: !Ref SecretArn
         MISTRAL_MODEL: mistral-small-latest
-  RuntimeLogs:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub '/aws/bedrock-agentcore/runtimes/${Runtime.AgentRuntimeId}-DEFAULT'
-      RetentionInDays: 1
+# AgentCore creates the DEFAULT group. Apply retention to it after creation.
 Outputs:
+  RuntimeLogGroup: {Value: !Sub '/aws/bedrock-agentcore/runtimes/${Runtime.AgentRuntimeId}-DEFAULT'}
   RuntimeArn: {Value: !GetAtt Runtime.AgentRuntimeArn}
