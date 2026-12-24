@@ -20,6 +20,7 @@
                   - cloudformation:DescribeStacks
                   - cloudformation:ListStackResources
                   - cloudformation:DescribeChangeSet
+                  - cloudformation:DescribeStackEvents
                   - cloudformation:GetTemplate
                   - cloudformation:DeleteStack
                 Resource:
@@ -48,9 +49,12 @@
               - Effect: Allow
                 Action: [secretsmanager:DescribeSecret, secretsmanager:DeleteSecret]
                 Resource: !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:claims-demo/${RunId}/mistral-??????'
+              # Deleted pools have no RunId tag. Keep all mutations tag-scoped.
+              - Effect: Allow
+                Action: cognito-idp:DescribeUserPool
+                Resource: !Sub 'arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*'
               - Effect: Allow
                 Action:
-                  - cognito-idp:DescribeUserPool
                   - cognito-idp:DeleteUserPool
                   - cognito-idp:DeleteUserPoolDomain
                   - cognito-idp:DeleteUserPoolClient

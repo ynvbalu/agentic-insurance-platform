@@ -1,7 +1,8 @@
-"""CLI for offline planning and a separately approved, disposable Step 4 rehearsal."""
+"""Offline plans, live rehearsals and the separately approved four-hour cleanup controls."""
 
 import argparse
 import base64
+import gzip
 import hashlib
 import io
 import json
@@ -12,7 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from application import preview
-from application_cleanup import TEMPLATES
+from application_cleanup import TEMPLATES, application_snapshot
 from cleanup import (
     destroy,
     discard_review,
@@ -37,6 +38,7 @@ from inventory import (
     present,
     recover,
     require,
+    rows,
     snapshot,
     stack,
     stack_name,
@@ -69,19 +71,22 @@ def package(*, demo=False):
             bundle.writestr(
                 zipfile.ZipInfo(path.name),
                 path.read_bytes(),
-                zipfile.ZIP_DEFLATED,
+                zipfile.ZIP_STORED if demo else zipfile.ZIP_DEFLATED,
             )
-    return base64.b64encode(buf.getvalue()).decode("ascii")
+    # Compress the demo as one stream so repeated template text shares a dictionary.
+    raw = gzip.compress(buf.getvalue(), mtime=0) if demo else buf.getvalue()
+    return base64.b64encode(raw).decode("ascii")
 
 
 def buildspec(*, demo=False):
+    unpack = " | gzip -dc" if demo else ""
     return {
         "version": "0.2",
         "phases": {
             "install": {"runtime-versions": {"python": "3.12"}},
             "build": {
                 "commands": [
-                    "printf %s " + package(demo=demo) + " | base64 -d > runner.zip",
+                    "printf %s " + package(demo=demo) + " | base64 -d" + unpack + " > runner.zip",
                     "python3 -m zipfile -e runner.zip .",
                     "python3 cleanup.py",
                 ]
@@ -94,6 +99,7 @@ def template(kind, *, demo=False):
     body = (SCRIPTS.parent / "infrastructure" / (kind + ".yaml")).read_text()
     if kind == "cleanup":
         spec = buildspec(demo=demo)
+        require(len(json.dumps(spec).encode()) <= 25600, "CodeBuild buildspec exceeds 25600 bytes")
         if demo:
             grants = (SCRIPTS.parent / "infrastructure/application-cleanup.inc").read_text()
             for marker, value in {
@@ -201,15 +207,38 @@ def review(aws, data, kind, expires):
             proposed == dict.fromkeys(names(aws.account, run)[kind], "Add"),
             "Unexpected change set. Refusing execution.",
         )
+        if demo:
+            expected_types = {
+                "ExecutionRole": "AWS::IAM::Role",
+                "Inventory": "AWS::DynamoDB::Table",
+                "CleanupLog": "AWS::Logs::LogGroup",
+                "CleanupBuild": "AWS::CodeBuild::Project",
+                "CleanupRole": "AWS::IAM::Role",
+                "TimerRole": "AWS::IAM::Role",
+                "Expiry": "AWS::Scheduler::Schedule",
+            }
+            require(
+                len(plan["Changes"]) == len(proposed)
+                and all(
+                    c["ResourceChange"]["ResourceType"]
+                    == expected_types[c["ResourceChange"]["LogicalResourceId"]]
+                    for c in plan["Changes"]
+                ),
+                "Unexpected cleanup resource types",
+            )
         print(
             "Review",
-            change,
+            n,
             "template SHA256",
             hashlib.sha256(body.encode()).hexdigest(),
         )
-        print(json.dumps(plan["Changes"], indent=2, default=str))
+        if demo:
+            for logical in proposed:
+                print("Add", logical, expected_types[logical])
+        else:
+            print(json.dumps(plan["Changes"], indent=2, default=str))
         confirm("execute " + n)
-        budget(aws, expires)
+        budget(aws, expires, minimum=2 if demo else 1)
         require(now() + REVIEW_MARGIN < expires, "Insufficient time before cleanup")
         if kind != "executor":
             verify_executor(aws, data)
@@ -312,6 +341,42 @@ def deploy(aws, expires, baseline, run, *, cleanup_only=False):
     apply_stacks(aws, data, expires, cleanup_only=cleanup_only)
 
 
+def arm_demo_cleanup(aws, expires):
+    """Step 5.5 stops after the two control stacks and their durable checkpoint."""
+    budget(aws, expires, minimum=2)
+    core = snapshot(aws)
+    check(aws, core, expires)
+    require(
+        not any(
+            s["StackName"].startswith("claims-demo-") and s["StackStatus"] != "DELETE_COMPLETE"
+            for s in rows(aws("cloudformation"), "list_stacks", "StackSummaries")
+        ),
+        "Existing demo stack",
+    )
+    run = secrets.token_hex(8)
+    require(
+        not tagged(aws, run)
+        and not any(present(aws, run, core, kind) for kind in ("executor", "cleanup", "workload")),
+        "Run ID already in use",
+    )
+    data = {
+        "account": aws.account,
+        "region": REGION,
+        "run": run,
+        "mode": "demo",
+        "state": "starting",
+        "baseline": core,
+        "application_baseline": application_snapshot(aws, core),
+        "expires": expires.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+    print(
+        f"Step 5.5 only. Seven controls in {REGION}. Run {run}. Cleanup at {expires.isoformat()}."
+    )
+    confirm("arm cleanup " + run)
+    write_local(data)
+    apply_stacks(aws, data, expires, cleanup_only=True)
+
+
 def resume(aws, run):
     data = verify(aws, run, cleanup_only=True)
     require(data.get("mode") == "rehearsal", "Expected a Step 4 rehearsal")
@@ -351,6 +416,11 @@ def main(command, args):
     if command in ("deploy", "preflight"):
         parser.add_argument("--demo", action="store_true", help="Step 5 four-hour preview only")
     if command == "deploy":
+        parser.add_argument(
+            "--arm-demo-cleanup",
+            action="store_true",
+            help="Step 5.5 only, seven controls for four hours",
+        )
         parser.add_argument("--apply-rehearsal", action="store_true", help="Live Step 4 only")
         parser.add_argument(
             "--minutes", type=int, choices=[REHEARSAL_MINUTES], help="Step 4 is fixed at 30 minutes"
@@ -379,11 +449,28 @@ def main(command, args):
             help="Verify workload and controls are gone except the independent executor",
         )
         scope.add_argument("--destroyed", action="store_true")
-        scope.add_argument("--cleanup-only", action="store_true", help="Check Step 4.3 alone")
+        scope.add_argument(
+            "--cleanup-only", action="store_true", help="Check the control stacks only"
+        )
     options = parser.parse_args(args)
     if command in ("deploy", "preflight"):
         apply = command == "deploy" and options.apply_rehearsal
         cleanup_only = command == "deploy" and options.cleanup_only
+        if command == "deploy" and options.arm_demo_cleanup:
+            require(
+                options.account
+                and not (
+                    apply
+                    or options.demo
+                    or cleanup_only
+                    or options.resume_run is not None
+                    or options.minutes is not None
+                ),
+                "Use --arm-demo-cleanup only with --account",
+            )
+            expires = deadline(demo=True)
+            arm_demo_cleanup(AWS(options.account), expires)
+            return
         if command == "deploy" and options.demo:
             require(
                 not (apply or cleanup_only or options.resume_run or options.minutes is not None),

@@ -7,25 +7,25 @@ from inventory import CONTROL, REGION, now, require, rows, stack
 
 ACTIONS = {
     "iam": "CreateRole DeleteRole GetRole PassRole PutRolePolicy DeleteRolePolicy AttachRolePolicy DetachRolePolicy TagRole CreateServiceLinkedRole",
-    "cloudformation": "CreateChangeSet DescribeChangeSet ExecuteChangeSet DeleteChangeSet CreateStack DeleteStack DescribeStacks ListStackResources",
-    "ecs": "CreateCluster DeleteCluster CreateService DeleteService AssociateGatewayWithCluster CreateExpressGatewayService DeleteExpressGatewayService RegisterTaskDefinition DeregisterTaskDefinition",
+    "cloudformation": "CreateChangeSet DescribeChangeSet ExecuteChangeSet DeleteChangeSet CreateStack DeleteStack DescribeStacks DescribeStackEvents ListStackResources",
+    "ecs": "CreateCluster DescribeClusters DeleteCluster CreateService DeleteService AssociateGatewayWithCluster CreateExpressGatewayService DeleteExpressGatewayService RegisterTaskDefinition DeregisterTaskDefinition",
     "ec2": "CreateSecurityGroup DeleteSecurityGroup AuthorizeSecurityGroupIngress RevokeSecurityGroupIngress",
     "elasticloadbalancing": "CreateLoadBalancer DeleteLoadBalancer CreateTargetGroup DeleteTargetGroup CreateListener DeleteListener CreateRule DeleteRule",
     "acm": "RequestCertificate DeleteCertificate",
-    "bedrock-agentcore": "CreateAgentRuntime DeleteAgentRuntime InvokeAgentRuntime",
+    "bedrock-agentcore": "CreateAgentRuntime GetAgentRuntime DeleteAgentRuntime InvokeAgentRuntime",
     "ecr": "CreateRepository DeleteRepository PutImage BatchDeleteImage ListTagsForResource ListImages TagResource",
     "s3": "CreateBucket DeleteBucket PutObject DeleteObject DeleteObjectVersion ListBucketVersions ListBucketMultipartUploads AbortMultipartUpload PutBucketTagging GetBucketTagging PutBucketVersioning PutBucketPublicAccessBlock PutBucketOwnershipControls PutEncryptionConfiguration",
     "dynamodb": "CreateTable DeleteTable GetItem PutItem UpdateItem TagResource",
-    "logs": "CreateLogGroup DeleteLogGroup TagResource PutRetentionPolicy",
+    "logs": "CreateLogGroup DescribeLogGroups ListTagsForResource DeleteLogGroup TagResource PutRetentionPolicy",
     "scheduler": "CreateSchedule GetSchedule DeleteSchedule",
     "codebuild": "CreateProject DeleteProject StartBuild StopBuild BatchGetProjects",
-    "cognito-idp": "CreateUserPool DeleteUserPool CreateUserPoolClient DeleteUserPoolClient CreateUserPoolDomain DeleteUserPoolDomain",
+    "cognito-idp": "CreateUserPool DescribeUserPool DeleteUserPool CreateUserPoolClient DeleteUserPoolClient CreateUserPoolDomain DeleteUserPoolDomain",
     "secretsmanager": "CreateSecret DeleteSecret",
     "tag": "GetResources",
 }
 
 
-def budget(aws, expires):
+def budget(aws, expires, *, minimum=1):
     plan = aws("freetier").get_account_plan_state()
     require(plan["accountId"] == aws.account, "Free Plan account mismatch")
     require(
@@ -34,7 +34,7 @@ def budget(aws, expires):
     )
     credits = plan["accountPlanRemainingCredits"]
     require(
-        credits["unit"] == "USD" and float(credits["amount"]) >= 1,
+        credits["unit"] == "USD" and float(credits["amount"]) >= minimum,
         "Insufficient AWS credit headroom",
     )
     require(

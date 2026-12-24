@@ -1,6 +1,7 @@
 """Offline contract tests. Block both network access and SDK credential discovery."""
 
 import base64
+import gzip
 import io
 import json
 import socket
@@ -137,7 +138,19 @@ class Cloud:
             "Tags": self.changes[name]["Tags"],
             "ChangeSetId": name,
             "Changes": [
-                {"ResourceChange": {"Action": "Add", "LogicalResourceId": k}} for k in TARGETS[kind]
+                {
+                    "ResourceChange": {
+                        "Action": "Add",
+                        "LogicalResourceId": k,
+                        "ResourceType": {
+                            "Inventory": "AWS::DynamoDB::Table",
+                            "CleanupLog": "AWS::Logs::LogGroup",
+                            "CleanupBuild": "AWS::CodeBuild::Project",
+                            "Expiry": "AWS::Scheduler::Schedule",
+                        }.get(k, "AWS::IAM::Role"),
+                    }
+                }
+                for k in TARGETS[kind]
             ],
         }
 
@@ -212,6 +225,8 @@ class Cloud:
         result = {k: list(v) for k, v in BASE.items()}
         for values in self.resources.values():
             for entry in values:
+                if entry["LogicalResourceId"] == "Runtime":
+                    continue  # Listed separately by AgentCore.
                 result[inv.KINDS[entry["LogicalResourceId"]]].append(entry["PhysicalResourceId"])
         for k, value in self.extra:
             result[k].append(value)
@@ -947,7 +962,12 @@ def test_demo_runner_is_separate():
     assert "ApplicationCleanupMode" in source and "ecs:DeleteExpressGatewayService" in source
     assert "secretsmanager:GetSecretValue" not in source
     assert "ecs:DeleteExpressGatewayService" not in deploy.template("cleanup")
-    with zipfile.ZipFile(io.BytesIO(base64.b64decode(deploy.package(demo=True)))) as bundle:
+    spec = deploy.buildspec(demo=True)
+    assert len(json.dumps(spec).encode()) <= 25600
+    assert "gzip -dc" in spec["phases"]["build"]["commands"][0]
+    with zipfile.ZipFile(
+        io.BytesIO(gzip.decompress(base64.b64decode(deploy.package(demo=True))))
+    ) as bundle:
         assert set(bundle.namelist()) == {
             "inventory.py",
             "cleanup.py",
@@ -979,6 +999,7 @@ def linked_role(name, service):
 
 
 LINKED = {
+    "AWSServiceRoleForBedrockAgentCoreRuntimeIdentity": "runtime-identity.bedrock-agentcore.amazonaws.com",
     "AWSServiceRoleForECS": "ecs.amazonaws.com",
     "AWSServiceRoleForApplicationAutoScaling_ECSService": "ecs.application-autoscaling.amazonaws.com",
     "AWSServiceRoleForElasticLoadBalancing": "elasticloadbalancing.amazonaws.com",
@@ -1005,7 +1026,32 @@ def test_application_teardown_order(cloud, cli, monkeypatch, tmp_path, scenario)
     first_use = scenario.startswith("first_") or scenario in ("unexpected", "tagged_role")
     linked = [linked_role(k, v) for k, v in LINKED.items()] if first_use else []
 
+    rid = "claims_" + RUN + "-Test123456"
+    group = f"/aws/bedrock-agentcore/runtimes/{rid}-DEFAULT"
+    logs = cloud("logs")
+    logs.list_tags_for_resource.return_value = {"tags": {}}
+    cloud("bedrock-agentcore-control").get_agent_runtime.side_effect = error(
+        "ResourceNotFoundException"
+    )
+
     def records(client, method, field, **kw):
+        if method == "list_agent_runtimes":
+            return [
+                {"agentRuntimeArn": f"arn:aws:bedrock-agentcore:{REGION}:{ACCOUNT}:runtime/{rid}"}
+                for resources in cloud.resources.values()
+                for item in resources
+                if item["LogicalResourceId"] == "Runtime"
+            ]
+        if method == "describe_stack_events":
+            return [
+                dict(
+                    LogicalResourceId="Runtime",
+                    ResourceType="AWS::BedrockAgentCore::Runtime",
+                    PhysicalResourceId=rid,
+                )
+            ]
+        if method == "describe_log_groups" and kw.get("logGroupNamePrefix") == group:
+            return [dict(logGroupName=group, creationTime=int(cli.timestamp() * 1000))]
         if method == "list_roles":
             assert kw == {"PathPrefix": "/aws-service-role/"}
             return linked
@@ -1046,6 +1092,16 @@ def test_application_teardown_order(cloud, cli, monkeypatch, tmp_path, scenario)
                 {"ParameterKey": "Portal", "ParameterValue": kind},
             ],
         }
+    runtime = inv.stack_name("runtime", RUN)
+    cloud.stacks[runtime]["CreationTime"] = cli
+    if scenario != "partial":
+        cloud.resources[stack_id(runtime)] = [
+            dict(
+                LogicalResourceId="Runtime",
+                PhysicalResourceId=rid,
+                ResourceStatus="CREATE_COMPLETE",
+            )
+        ]
     if scenario == "partial":
         cloud.stacks[inv.stack_name("runtime", RUN)]["StackStatus"] = "ROLLBACK_COMPLETE"
     inv.checkpoint(cloud, data)
@@ -1063,6 +1119,24 @@ def test_application_teardown_order(cloud, cli, monkeypatch, tmp_path, scenario)
         for key, value in inventory.items()
     ]
     cf.get_template.side_effect = lambda StackName, **kw: {"TemplateBody": templates[StackName]}
+
+    if scenario == "first_scheduled":
+        # The disconnected runner must handle tags remaining after service deletion.
+        app_cleanup.inspect_stack(cloud, data, "runtime", cloud.stacks[runtime])
+        logs.put_retention_policy.assert_called_once_with(logGroupName=group, retentionInDays=1)
+        logs.reset_mock()
+        data["application_resources"]["application"] = {
+            "Pool": "test",
+            "Cluster": f"claims-demo-{RUN}",
+        }
+        inv.checkpoint(cloud, data)
+        cloud("cognito-idp").describe_user_pool.side_effect = error("ResourceNotFoundException")
+        cluster = f"arn:aws:ecs:{REGION}:{ACCOUNT}:cluster/claims-demo-{RUN}"
+        cloud("ecs").describe_clusters.return_value = {
+            "clusters": [],
+            "failures": [{"arn": cluster, "reason": "MISSING"}],
+        }
+        cloud.owned.update({cluster, f"arn:aws:cognito-idp:{REGION}:{ACCOUNT}:userpool/test"})
 
     def delete(StackName, **kw):
         if StackName not in templates:
@@ -1121,6 +1195,8 @@ def test_application_teardown_order(cloud, cli, monkeypatch, tmp_path, scenario)
             cf.delete_stack.side_effect = delete
         cleanup.destroy(cloud, RUN)
         cleanup.destroy(cloud, RUN)
+    logs.delete_log_group.assert_called_with(logGroupName=group)
+    logs.put_retention_policy.assert_not_called()
     assert deleted == [inv.stack_name(k, RUN) for k in kinds]
     assert {call.kwargs["repositoryName"] for call in cloud("ecr").list_images.call_args_list} == {
         inventory["PortalImages"],
@@ -1269,3 +1345,132 @@ def test_missing_baseline_role_and_stale_exceptions_block_cleanup(cloud, monkeyp
     result = app_cleanup.differences(cloud, data, BASE, final=True, keep_executor=False)
     assert f"Missing role: {name}" in result and "role: shared" in result
     assert data["retained_service_linked_roles"] == []
+
+
+def test_arm_full_demo_controls_only(cloud, cli, monkeypatch):
+    monkeypatch.setattr(app_cleanup, "rows", lambda *a, **kw: [])
+    monkeypatch.setattr(deploy, "rows", lambda *a, **kw: [])
+    cloud("cognito-idp").describe_user_pool_domain.return_value = {}
+    deploy.main("deploy", ["--account", ACCOUNT, "--arm-demo-cleanup"])
+    assert list(cloud.changes) == [EXEC, inv.CONTROL]
+    assert sum(map(len, cloud.resources.values())) == 7
+    data = deploy.verify(cloud, RUN, cleanup_only=True)
+    assert data["mode"] == "demo" and data["application_baseline"]
+    assert data["expires"] == (cli + timedelta(hours=4)).strftime("%Y-%m-%dT%H:%M:%S")
+    assert "ApplicationCleanupMode" in cloud.changes[inv.CONTROL]["TemplateBody"]
+
+
+def test_arm_demo_guards(cloud, cli):
+    for extras in (
+        ["--demo"],
+        ["--apply-rehearsal"],
+        ["--minutes", "30"],
+        ["--resume-run", RUN],
+        ["--cleanup-only"],
+    ):
+        with pytest.raises(inv.Blocked):
+            deploy.main("deploy", ["--arm-demo-cleanup", "--account", ACCOUNT, *extras])
+    with pytest.raises(inv.Blocked):
+        deploy.main("deploy", ["--arm-demo-cleanup"])
+    cloud("freetier").get_account_plan_state.return_value["accountPlanRemainingCredits"][
+        "amount"
+    ] = 1.99
+    with pytest.raises(inv.Blocked, match="credit"):
+        deploy.main("deploy", ["--arm-demo-cleanup", "--account", ACCOUNT])
+    assert not cloud.changes
+
+
+def test_codebuild_size_limit(monkeypatch):
+    monkeypatch.setattr(deploy, "package", lambda **kw: "x" * 25600)
+    with pytest.raises(inv.Blocked, match="CodeBuild"):
+        deploy.template("cleanup", demo=True)
+
+
+def test_identity_role_requires_runtime(cloud, monkeypatch):
+    name = app_cleanup.IDENTITY_ROLE
+    role = linked_role(name, LINKED[name])
+    monkeypatch.setattr(app_cleanup, "rows", lambda *a, **kw: [role])
+    data = dict(run=RUN, mode="demo", application=stack_id(inv.stack_name("application", RUN)))
+    assert app_cleanup.shared_roles(cloud, data, {name}) == []
+    data["runtime"] = stack_id(inv.stack_name("runtime", RUN))
+    assert app_cleanup.shared_roles(cloud, data, {name}) == [name]
+    role["Path"] = "/"
+    assert app_cleanup.shared_roles(cloud, data, {name}) == []
+
+
+@pytest.mark.parametrize(
+    "case", ["inactive", "missing", "active", "busy", "other", "denied", "live"]
+)
+def test_deleted_service_tags(cloud, case):
+    name = f"claims-demo-{RUN}"
+    arn = f"arn:aws:ecs:{REGION}:{ACCOUNT}:cluster/{name}"
+    pool = f"arn:aws:cognito-idp:{REGION}:{ACCOUNT}:userpool/test"
+    data = dict(
+        run=RUN,
+        mode="demo",
+        application=stack_id(inv.stack_name("application", RUN)),
+        application_resources={"application": {"Cluster": name, "Pool": "test"}},
+        application_baseline={"pool": [], "cluster": []},
+    )
+    active = {arn, pool, arn + "-other", pool + "2"}
+    cluster = dict(
+        clusterArn=arn,
+        status="INACTIVE",
+        runningTasksCount=0,
+        pendingTasksCount=0,
+        activeServicesCount=0,
+        registeredContainerInstancesCount=0,
+    )
+    result = {"clusters": [cluster]}
+    cloud("ecs").describe_clusters.return_value = result
+    describe = cloud("cognito-idp").describe_user_pool
+    describe.side_effect = error("ResourceNotFoundException")
+    if case == "missing":
+        result.update(clusters=[], failures=[dict(arn=arn, reason="MISSING")])
+    if case == "active":
+        cluster["status"] = "ACTIVE"
+    if case == "busy":
+        cluster["runningTasksCount"] = 1
+    if case == "other":
+        cluster["clusterArn"] += "-other"
+    if case == "live":
+        describe.side_effect = None
+    if case == "denied":
+        describe.side_effect = error()
+        with pytest.raises(ClientError):
+            app_cleanup.stale_tags(cloud, data, active)
+        return
+    expected = set() if case == "live" else {pool}
+    if case in ("inactive", "missing", "live"):
+        expected.add(arn)
+    assert app_cleanup.stale_tags(cloud, data, active) == expected
+
+
+def test_runtime_log_retention_and_replacement(cloud, monkeypatch):
+    assert "AWS::Logs::LogGroup" not in deploy.template("runtime")
+    rid = f"claims_{RUN}-Ab12345678"
+    name = f"/aws/bedrock-agentcore/runtimes/{rid}-DEFAULT"
+    data = dict(
+        run=RUN,
+        runtime=stack_id(inv.stack_name("runtime", RUN)),
+        runtime_start_ms=10,
+        application_resources={"runtime": {"Runtime": rid}},
+        baseline={"logs": []},
+        application_baseline={"all-logs": []},
+    )
+    group = dict(logGroupName=name, creationTime=11)
+    monkeypatch.setattr(app_cleanup, "rows", lambda *a, **kw: [group])
+    logs = cloud("logs")
+    logs.list_tags_for_resource.return_value = {"tags": {}}
+    app_cleanup.configure_runtime_logs(cloud, data)
+    logs.put_retention_policy.assert_called_once_with(logGroupName=name, retentionInDays=1)
+    logs.create_log_group.assert_not_called()
+    with pytest.raises(inv.Blocked, match="still present"):
+        app_cleanup.remove_runtime_logs(cloud, data)
+    group["creationTime"] = 12
+    with pytest.raises(inv.Blocked, match="Replaced"):
+        app_cleanup.remove_runtime_logs(cloud, data)
+    data["application_baseline"]["all-logs"].append(name)
+    with pytest.raises(inv.Blocked, match="Pre-existing"):
+        app_cleanup.remove_runtime_logs(cloud, data)
+    logs.delete_log_group.assert_not_called()

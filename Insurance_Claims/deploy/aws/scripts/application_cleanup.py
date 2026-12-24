@@ -1,5 +1,6 @@
 """Run-scoped application teardown shared by the laptop and the demo build."""
 
+import re
 import time
 from pathlib import Path
 
@@ -111,7 +112,9 @@ def baseline(aws):
 
 # These account-wide roles belong to AWS services and can outlive the demo.
 # Never grant deletion rights or infer ownership from a name prefix.
+IDENTITY_ROLE = "AWSServiceRoleForBedrockAgentCoreRuntimeIdentity"
 LINKED_SERVICES = {
+    IDENTITY_ROLE: "runtime-identity.bedrock-agentcore.amazonaws.com",
     "AWSServiceRoleForECS": "ecs.amazonaws.com",
     "AWSServiceRoleForElasticLoadBalancing": "elasticloadbalancing.amazonaws.com",
     "AWSServiceRoleForApplicationAutoScaling_ECSService": "ecs.application-autoscaling.amazonaws.com",
@@ -132,8 +135,10 @@ def shared_roles(aws, data, added):
 
     if not tracked("application"):
         return []
+    if not tracked("runtime"):
+        candidates.discard(IDENTITY_ROLE)
     if not any(tracked(kind) for kind in PORTALS):
-        candidates.intersection_update({"AWSServiceRoleForECS"})
+        candidates.intersection_update({"AWSServiceRoleForECS", IDENTITY_ROLE})
     if not candidates:
         return []
 
@@ -165,6 +170,55 @@ def shared_roles(aws, data, added):
         ):
             verified.append(name)
     return sorted(verified)
+
+
+def stale_tags(aws, data, active):
+    """Recheck only exact recorded IDs after the foundation has disappeared."""
+    items = data.get("application_resources", {}).get("application", {})
+    run = data["run"]
+    sid = data.get("application", "")
+    prefix = (
+        f"arn:aws:cloudformation:{REGION}:{aws.account}:stack/{stack_name('application', run)}/"
+    )
+    if data.get("mode") != "demo" or not items or not sid.startswith(prefix) or stack(aws, sid):
+        return set()
+    stale = set()
+    pool = items.get("Pool")
+    pool_arn = f"arn:aws:cognito-idp:{REGION}:{aws.account}:userpool/{pool}"
+    if pool and pool_arn in active and pool not in data["application_baseline"]["pool"]:
+        try:
+            aws("cognito-idp").describe_user_pool(UserPoolId=pool)
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] != "ResourceNotFoundException":
+                raise
+            stale.add(pool_arn)
+    name = f"claims-demo-{run}"
+    arn = f"arn:aws:ecs:{REGION}:{aws.account}:cluster/{name}"
+    if (
+        items.get("Cluster") in (name, arn)
+        and arn in active
+        and arn not in data["application_baseline"]["cluster"]
+    ):
+        result = aws("ecs").describe_clusters(clusters=[arn])
+        clusters, failures = result["clusters"], result.get("failures", [])
+        counts = (
+            "runningTasksCount",
+            "pendingTasksCount",
+            "activeServicesCount",
+            "registeredContainerInstancesCount",
+        )
+        if len(clusters) == 1 and not failures:
+            c = clusters[0]
+            if (
+                c.get("clusterArn") == arn
+                and c.get("status") == "INACTIVE"
+                and all(c.get(k) == 0 for k in counts)
+            ):
+                stale.add(arn)
+        elif not clusters and len(failures) == 1:
+            if failures[0].get("arn") == arn and failures[0].get("reason") == "MISSING":
+                stale.add(arn)
+    return stale
 
 
 def differences(aws, data, core, *, final, keep_executor):
@@ -243,6 +297,24 @@ def inspect_stack(aws, data, kind, state):
         require(recorded.get(logical, physical) == physical, f"Replaced resource: {kind}/{logical}")
         recorded[logical] = physical
     data[kind] = sid
+    if kind == "runtime":
+        rid = recorded.get("Runtime")
+        if not rid and state["StackStatus"] == "ROLLBACK_COMPLETE":
+            # A rolled-back resource can survive only in stack event history.
+            ids = {
+                e["PhysicalResourceId"]
+                for e in rows(cf, "describe_stack_events", "StackEvents", StackName=sid)
+                if e["LogicalResourceId"] == "Runtime"
+                and e.get("PhysicalResourceId")
+                and e["ResourceType"] == "AWS::BedrockAgentCore::Runtime"
+            }
+            require(len(ids) <= 1, "Ambiguous runtime history")
+            if ids:
+                rid = recorded["Runtime"] = ids.pop()
+        if rid:
+            data.setdefault("runtime_start_ms", int(state["CreationTime"].timestamp() * 1000))
+            if state["StackStatus"] == "CREATE_COMPLETE" and data.get("state") != "destroying":
+                configure_runtime_logs(aws, data)
     if kind == "application":
         expected = names(aws.account, run)["workload"]
         before = data["baseline"]
@@ -270,6 +342,70 @@ def inspect_stack(aws, data, kind, state):
                     set(managed.get(key, [])) | set(output["OutputValue"].split(","))
                 )
     return actual
+
+
+def runtime_group(aws, data):
+    """Only the service-created DEFAULT group of this exact runtime is eligible."""
+    rid = data.get("application_resources", {}).get("runtime", {}).get("Runtime")
+    if not rid:
+        return None
+    run = data["run"]
+    require(re.fullmatch(f"claims_{run}-[a-zA-Z0-9]+", rid), "Invalid runtime ID")
+    name = f"/aws/bedrock-agentcore/runtimes/{rid}-DEFAULT"
+    require(
+        name not in data["application_baseline"]["all-logs"]
+        and name not in data["baseline"]["logs"],
+        "Pre-existing runtime logs",
+    )
+    logs = aws("logs")
+    for group in rows(logs, "describe_log_groups", "logGroups", logGroupNamePrefix=name):
+        if group["logGroupName"] != name:
+            continue
+        created = group["creationTime"]
+        require(
+            created >= data["runtime_start_ms"]
+            and created == data.get("runtime_log_created", created),
+            "Replaced runtime logs",
+        )
+        arn = f"arn:aws:logs:{REGION}:{aws.account}:log-group:{name}"
+        tags = logs.list_tags_for_resource(resourceArn=arn)["tags"]
+        require(
+            tags.get("RunId", run) == run
+            and tags.get("aws:cloudformation:stack-id", data["runtime"]) == data["runtime"],
+            "Foreign runtime logs",
+        )
+        data["runtime_log_created"] = created
+        return group
+    return None
+
+
+def configure_runtime_logs(aws, data):
+    for delay in (0, 2, 4, 8, 16):
+        if delay:
+            time.sleep(delay)
+        group = runtime_group(aws, data)
+        if group:
+            if group.get("retentionInDays") != 1:
+                aws("logs").put_retention_policy(
+                    logGroupName=group["logGroupName"], retentionInDays=1
+                )
+            return
+    raise Blocked("AgentCore DEFAULT log group unavailable")
+
+
+def remove_runtime_logs(aws, data):
+    group = runtime_group(aws, data)
+    if group:
+        require(not stack(aws, data["runtime"]), "Runtime stack still present")
+        rid = data["application_resources"]["runtime"]["Runtime"]
+        try:
+            aws("bedrock-agentcore-control").get_agent_runtime(agentRuntimeId=rid)
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] != "ResourceNotFoundException":
+                raise
+        else:
+            raise Blocked("Runtime still present")
+        aws("logs").delete_log_group(logGroupName=group["logGroupName"])
 
 
 def clean_revisions(aws, data):
@@ -339,6 +475,8 @@ def remove(aws, data, stable, discard_review, prepare):
             if not state:
                 break
             actual = inspect_stack(aws, data, kind, state)
+            if kind == "runtime":
+                runtime_group(aws, data)
             checkpoint(aws, data)
             if kind == "application":
                 prepare(aws, data, actual)
@@ -348,4 +486,6 @@ def remove(aws, data, stable, discard_review, prepare):
             time.sleep(2**attempt)
         else:
             raise Blocked(f"Deletion incomplete: {name}. Inspect stack events and retry")
+        if kind == "runtime":
+            remove_runtime_logs(aws, data)
     clean_revisions(aws, data)
