@@ -41,6 +41,7 @@ def budget(aws, expires, *, minimum=1):
         plan["accountPlanExpirationDate"] > expires + timedelta(hours=1),
         "Free Plan expires before the cleanup window ends",
     )
+    return credits["amount"], plan["accountPlanExpirationDate"]
 
 
 def network(aws):
@@ -89,14 +90,16 @@ def network(aws):
         ):
             zones.add(subnet["AvailabilityZone"])
     require(len(zones) >= 2, "Two suitable public subnets in distinct zones required")
+    return len(zones)
 
 
-def permissions(aws):
+def permissions(aws, *, extra=()):
     match = re.fullmatch(r"arn:aws:sts::[0-9]{12}:assumed-role/([^/]+)/[^/]+", aws.identity["Arn"])
     require(match, "Expected an assumed project role")
     iam = aws("iam")
     role = iam.get_role(RoleName=match[1])["Role"]["Arn"]
     actions = [f"{svc}:{item}" for svc, names in ACTIONS.items() for item in names.split()]
+    actions.extend(extra)
     for start in range(0, len(actions), 80):
         wanted = actions[start : start + 80]
         decisions = rows(
@@ -168,6 +171,7 @@ def capacity(aws, baseline):
         and limits["target-groups"] - len(baseline["target"]) >= 2,
         "Insufficient load balancer quota",
     )
+    return cpu, max((p["Maximum"] for p in points), default=0)
 
 
 def check(aws, baseline, expires, *, armed_stack_id=None, executor_id=None):

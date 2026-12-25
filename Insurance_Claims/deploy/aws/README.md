@@ -370,3 +370,39 @@ The local tests exercise the [HTTP contract](https://docs.aws.amazon.com/bedrock
 [session header](https://docs.aws.amazon.com/bedrock-agentcore/latest/APIReference/API_InvokeAgentRuntime.html)
 and [Cognito authorization flow](https://docs.aws.amazon.com/cognito/latest/developerguide/authorization-endpoint.html).
 Live sign-in, access policies and provider connectivity require separate verification.
+
+## Read-only account validation
+
+From the repository root, after local setup, choose a temporary AWS profile
+for the expected account, start Docker and set the private `ACCOUNT` variable.
+With permission for read-only AWS and Mistral checks, run
+
+```sh
+./demo aws preflight --account "$ACCOUNT"
+```
+
+Missing or invalid rate limits produce a warning. Mistral access, chat, tool
+calling, vision and a valid context limit remain required. To include rate
+limits confirmed in Mistral Studio, run
+
+```sh
+./demo aws preflight --account "$ACCOUNT" --mistral-tpm "$TPM" --mistral-rps "$RPS"
+```
+
+The command reads the Mistral model catalog with the configured key. It sends
+no claims or inference requests. Studio limits are operator supplied. A nonzero
+exit blocks deployment. Fix the reported issue and rerun under the same role.
+IAM simulation and regional AgentCore inventory access cannot prove that a
+future deployment will succeed.
+
+The Ohio estimate uses the Step 5.4 planning rates for four hours, two half-vCPU
+tasks with 2 GiB each, one load balancer, four public addresses, light AgentCore
+usage and cleanup. Allow about $0.63 to $1.00 before credits. Require an active
+Free Plan with at least $2 and more than five hours remaining. Prices and
+usage can change. Mistral billing is separate. There is no spending cap.
+
+The first complete inventory with no active demo stack is saved under
+`Insurance_Claims/.local/aws-preflight/` in an owner-only file. Reruns compare
+the original identity and inventory. Keep this directory private. Investigate
+drift or use the cleanup guide for an existing run. The command never arms
+a timer, provisions resources or grants deployment approval.
