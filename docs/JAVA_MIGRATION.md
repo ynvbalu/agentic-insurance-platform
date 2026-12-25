@@ -1,9 +1,9 @@
 # Java migration plan
 
-**Steps 1.1–1.4 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
+**Steps 1.1–1.5 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
 and five module boundaries are in place on `feature/java-agentcore-deployment`.
 The Python application at `4bc31d4` (v1.0.0) remains the reference for the
-quick start. Step 1.5 and later steps are pending. This plan grants no
+quick start. Step 1.6 and later steps are pending. This plan grants no
 permission to use a live model, provision AWS resources or publish a release.
 
 ### Verify Step 1.1 locally
@@ -112,6 +112,35 @@ with each request. Confirm two tests ran with no skips.
 ```sh
 CLAIMS_MISTRAL_TOOLS_LIVE=true mvn -o -f Insurance_Claims_Java/pom.xml \
   -pl claims-agents -am -Dtest=PolicyToolLiveIT -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+### Step 1.5 — Four-agent orchestration verified
+
+[ClaimsWorkflow](../Insurance_Claims_Java/claims-agents/src/main/java/io/github/ynvbalu/claims/agents/ClaimsWorkflow.java)
+runs four Google ADK Java function nodes in order. Intake checks the
+submitted fields and calls the scoped policy tools directly. Missing details,
+missing evidence or an unknown policy trigger an ADK input request before
+any model call. Each edge carries the preceding agent's summary and the
+same typed claim, evidence references, coverage flag and limit.
+
+The offline reactor passed 35 tests. The workflow tests compared each
+downstream model input with the preceding ADK output, checked both waiting
+paths and verified that an empty assessment stops the graph.
+
+The live test paused for missing evidence. A separate run with the completed
+synthetic claim produced three handoffs from Intake to Assessment to
+Escalation to Reply. Mistral Small handled the three text roles. Only
+Assessment sent the three sample WebP photos to Mistral Medium, which
+identified the hood. Reply mentioned review. No approval or payment occurs.
+Runs are in memory. Restoring a waiting claim is part of Step 1.6.
+
+With a cached build, explicit approval and a private `MISTRAL_API_KEY`,
+run this opt-in test from the repository root. It uses Mistral quota for
+four requests. Confirm one test ran with no skips.
+
+```sh
+CLAIMS_MISTRAL_WORKFLOW_LIVE=true mvn -o -f Insurance_Claims_Java/pom.xml \
+  -pl claims-agents -am -Dtest=ClaimsWorkflowLiveIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 ## Scope and reuse
