@@ -1,9 +1,9 @@
 # Phase 6 — Self-contained AI-assisted deployment
 
-**Status** — Planning only. Continue on `feature/aws-agentcore-deployment` and
-keep the pull request in draft until Step 6.12 passes. All `./demo` commands
-and new files below are proposed. For instructions that work today, use the
-[cohort guide](demo/README.md) and [AWS deployment guide](../deploy/aws/README.md).
+**Status** — Step 6.11 local validation. Keep the pull request in draft until
+Step 6.12 passes. The table below records the Phase 5 starting point.
+Use the [current quick start](../../README.md#quick-start) and
+[shared workflow](../../docs/AI_GUIDE.md) for executable instructions.
 
 ## Starting point after Phase 5
 
