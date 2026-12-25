@@ -69,7 +69,12 @@ Resources:
                 Action:
                   - cloudformation:DescribeStacks
                   - cloudformation:ListStackResources
-                Resource: !Ref AWS::StackId
+                Resource:
+                  - !Ref AWS::StackId
+                  - !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/claims-demo-executor-${RunId}/*'
+              - Effect: Allow
+                Action: iam:GetRole
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/claims-demo-${RunId}-executor'
               - Effect: Allow
                 Action: cloudformation:DeleteStack
                 Resource: !Ref AWS::StackId

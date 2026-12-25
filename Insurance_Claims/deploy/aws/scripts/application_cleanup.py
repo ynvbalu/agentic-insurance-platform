@@ -218,6 +218,68 @@ def stale_tags(aws, data, active):
         elif not clusters and len(failures) == 1:
             if failures[0].get("arn") == arn and failures[0].get("reason") == "MISSING":
                 stale.add(arn)
+    for item in active:
+        rule = f"arn:aws:ec2:{REGION}:{aws.account}:security-group-rule/"
+        if item.startswith(rule) and re.fullmatch("sgr-[a-f0-9]+", item[len(rule) :]):
+            try:
+                aws("ec2").describe_security_group_rules(SecurityGroupRuleIds=[item[len(rule) :]])
+            except ClientError as exc:
+                if exc.response["Error"]["Code"] != "InvalidSecurityGroupRuleId.NotFound":
+                    raise
+                stale.add(item)
+            continue
+        if (
+            items.get("Cluster") not in (name, arn)
+            or arn in data["application_baseline"]["cluster"]
+        ):
+            continue
+        base = f"arn:aws:ecs:{REGION}:{aws.account}:"
+        if item in {
+            base + f"service/{name}/{name}-{k}"
+            for k in PORTALS
+            if item
+            in (
+                data["application_resources"].get(k, {}).get("Service"),
+                data["application_resources"].get(k, {}).get("ServiceArn"),
+            )
+        }:
+            kind = "services"
+        elif re.fullmatch(base + f"task/{name}/[0-9a-f]{{32}}", item):
+            kind = "tasks"
+        else:
+            continue
+        if item in data["application_baseline"][kind[:-1] + "Arns"]:
+            continue
+        try:
+            reply = getattr(aws("ecs"), "describe_" + kind)(cluster=arn, **{kind: [item]})
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ClusterNotFoundException" and (
+                arn in stale or (arn not in active and arn in stale_tags(aws, data, {arn}))
+            ):
+                stale.add(item)
+                continue
+            raise
+        found, errors = reply[kind], reply.get("failures", [])
+        if (
+            not found
+            and len(errors) == 1
+            and errors[0].get("arn") == item
+            and errors[0].get("reason") == "MISSING"
+        ):
+            stale.add(item)
+        if len(found) != 1 or errors:
+            continue
+        obj = found[0]
+        if obj.get("clusterArn") != arn or obj.get(kind[:-1] + "Arn") != item:
+            continue
+        if kind == "tasks" and obj.get("lastStatus") == obj.get("desiredStatus") == "STOPPED":
+            stale.add(item)
+        if (
+            kind == "services"
+            and obj.get("status") == "INACTIVE"
+            and all(obj.get(k) == 0 for k in ("runningCount", "pendingCount", "desiredCount"))
+        ):
+            stale.add(item)
     return stale
 
 
@@ -334,9 +396,13 @@ def inspect_stack(aws, data, kind, state):
             "Pre-existing secret",
         )
     if kind in PORTALS:
+        if params.get("Revision"):
+            data.setdefault("portal_revisions", {})[kind] = params["Revision"]
         managed = data.setdefault("express", {}).setdefault(kind, {})
         for output in state.get("Outputs", []):
             key = output["OutputKey"]
+            if key == "ServiceArn":
+                recorded["ServiceArn"] = output["OutputValue"]
             if key.startswith("Managed"):
                 managed[key] = sorted(
                     set(managed.get(key, [])) | set(output["OutputValue"].split(","))
@@ -409,42 +475,65 @@ def remove_runtime_logs(aws, data):
 
 
 def clean_revisions(aws, data):
-    """Only purge inactive, unshared revisions from this run's portal image and roles."""
-    ecs = aws("ecs")
-    run = data["run"]
-    before = data["application_baseline"]
-    existing = set().union(*(before[k] for k in ("ACTIVE", "INACTIVE", "DELETE_IN_PROGRESS")))
+    """Validate the entire batch before deregistering any revision."""
+    ecs, run = aws("ecs"), data["run"]
+    states = ("ACTIVE", "INACTIVE", "DELETE_IN_PROGRESS")
+    existing = set().union(*(data["application_baseline"][k] for k in states))
     prefix = f"claims-demo-{run}-"
-    for arn in rows(ecs, "list_task_definitions", "taskDefinitionArns", status="INACTIVE"):
-        if arn in existing or not arn.startswith(
-            f"arn:aws:ecs:{REGION}:{aws.account}:task-definition/{prefix}"
-        ):
-            continue
-        try:
-            task = ecs.describe_task_definition(taskDefinition=arn)["taskDefinition"]
-        except ClientError as exc:
-            if exc.response["Error"]["Code"] == "ClientException" and arn not in rows(
-                ecs, "list_task_definitions", "taskDefinitionArns", status="INACTIVE"
-            ):
+    base = f"arn:aws:ecs:{REGION}:{aws.account}:task-definition/{prefix}"
+    image = f"{aws.account}.dkr.ecr.{REGION}.amazonaws.com/{prefix}portal:"
+    roles = f"arn:aws:iam::{aws.account}:role/{prefix}"
+    batch = {}
+    for status in states:
+        for arn in rows(ecs, "list_task_definitions", "taskDefinitionArns", status=status):
+            if arn in existing or not arn.startswith(base):
                 continue
-            raise
-        image = f"{aws.account}.dkr.ecr.{REGION}.amazonaws.com/{prefix}portal:"
-        require(
-            task["status"] == "INACTIVE"
-            and task["taskDefinitionArn"] == arn
-            and len(task["containerDefinitions"]) == 1
-            and task["containerDefinitions"][0]["image"].startswith(image)
-            and any(
-                task["taskRoleArn"] == f"arn:aws:iam::{aws.account}:role/{prefix}{role}-task"
-                and task["executionRoleArn"]
-                == f"arn:aws:iam::{aws.account}:role/{prefix}{role}-execution"
-                and role in data.get("application_resources", {})
-                for role in PORTALS
-            ),
-            f"Unverified task revision: {arn}",
-        )
+            if status == "DELETE_IN_PROGRESS":
+                batch[arn] = status
+                continue
+            task = ecs.describe_task_definition(taskDefinition=arn)["taskDefinition"]
+            containers = task["containerDefinitions"]
+            require(
+                task["taskDefinitionArn"] == arn
+                and task["status"] == status
+                and len(containers) == 1
+                and arn not in batch,
+                "Unexpected ECS revision state",
+            )
+            uri = containers[0]["image"]
+            tag = uri[len(image) :]
+            require(
+                uri.startswith(image)
+                and re.fullmatch("[a-f0-9]{40}", tag)
+                and any(
+                    arn.startswith(base + role)
+                    and role in data.get("application_resources", {})
+                    and data.get("portal_revisions", {}).get(role, tag) == tag
+                    and task["taskRoleArn"] == roles + role + "-task"
+                    and task["executionRoleArn"] == roles + role + "-execution"
+                    for role in PORTALS
+                ),
+                "Unverified task revision",
+            )
+            batch[arn] = status
+    if batch or data.get("pending_revisions"):
+        data.update(state="ecs_pending", pending_revisions=sorted(batch))
+        checkpoint(aws, data)
+    for arn, status in batch.items():
+        if status == "DELETE_IN_PROGRESS":
+            continue
+        if status == "ACTIVE":
+            result = ecs.deregister_task_definition(taskDefinition=arn)["taskDefinition"]
+            require(
+                result["taskDefinitionArn"] == arn and result["status"] == "INACTIVE",
+                "Deregistration incomplete",
+            )
         result = ecs.delete_task_definitions(taskDefinitions=[arn])
-        require(not result.get("failures"), f"Task revision retained: {arn}")
+        require(
+            not result.get("failures")
+            and [t["taskDefinitionArn"] for t in result["taskDefinitions"]] == [arn],
+            "Task revision retained",
+        )
 
 
 def remove(aws, data, stable, discard_review, prepare):

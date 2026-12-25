@@ -63,7 +63,7 @@ Both manual and scheduled cleanup follow the same sequence.
 2. Remove customer and adjuster stacks, then the runtime. Let Express Mode
    handle its managed infrastructure. Record its reported identifiers before
    removing the services. Never delete network resources based on a name or
-   inventory difference. Purge only verified, inactive demo task revisions.
+   inventory difference. Verify the image, roles and baseline before deregistering active portal revisions and deleting inactive revisions.
 3. Verify ownership before emptying both repositories and all S3 versions,
    delete markers and multipart uploads. CloudFormation removes the foundation,
    including the users, pool, secret copy, table, cluster and remaining roles.
@@ -71,9 +71,13 @@ Both manual and scheduled cleanup follow the same sequence.
    scaling, certificates, interfaces, addresses, identities and logs. Retry
    delayed deletion. A mismatch blocks control removal. Review the reported
    identifiers and retry the same run after resolving the cause.
-5. After either path, independently verify with `verify.sh --workload-removed`.
+5. From the root, follow the [operator commands](../../../docs/TROUBLESHOOTING.md#teardown-and-verification)
+   to check progress and finish the independent executor. Pending ECS deletions
+   require a later status check and resume. Both paths use the verified
+   CloudFormation execution role for control deletion.
+   With the older low-level scripts, independently verify with `verify.sh --workload-removed`.
    Only then use `destroy.sh --executor-only` and `verify.sh --destroyed`.
-   Supply the same account and run ID to each command. Repeating manual cleanup
+   Supply the same account and run ID to each command. Repeating the low-level demo destroy script
    preserves the separate executor until that explicit final step.
 
 On first use, AWS can create account-wide service-linked roles for
@@ -89,7 +93,7 @@ roles are preserved, printed and recorded in the local verification report as
 roles, unknown additions and remaining run-tagged resources still block cleanup.
 The rehearsal has no such exceptions.
 
-After the foundation disappears, a stale tag can be excluded only for the
+After the foundation disappears, verify missing EC2 security group rules, stopped ECS tasks and inactive zero-count services by exact ID. Also check the
 recorded pool when Cognito reports it missing, or for the exact ECS cluster
 when missing or inactive with zero tasks, services and registered instances.
 Each verification repeats these lookups and records `verified_stale_tags`.

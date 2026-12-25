@@ -310,6 +310,12 @@ def write_local(data):
     os.replace(f.name, path)
 
 
+def operator(aws):
+    arn = aws.identity["Arn"]
+    principal = arn.rsplit("/", 1)[0] if ":assumed-role/" in arn else arn
+    return principal + "#" + aws.identity.get("UserId", "").split(":")[0]
+
+
 def local(aws, run):
     names(aws.account, run)
     path = STATE / (run + ".json")
@@ -367,6 +373,16 @@ def recover(aws, run, control, scheduled, *, require_checkpoint=False):
                 raise
     if require_checkpoint:
         require(source, "Missing DynamoDB checkpoint")
+    if source and cache:
+        for key in (
+            "baseline",
+            "application_baseline",
+            "executor",
+            "executor_role_id",
+            "expires",
+            "operator",
+        ):
+            require(source.get(key) == cache.get(key), "Changed pre-existing inventory or identity")
     data = source or cache
     if not data:
         # An interruption before the first checkpoint cannot own any workload.
