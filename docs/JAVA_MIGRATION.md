@@ -1,9 +1,9 @@
 # Java migration plan
 
-**Steps 1.1 and 1.2 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
+**Steps 1.1 and 1.2 complete. Step 1.3 photo transport verified, live damage classification failed.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
 and five module boundaries are in place on `feature/java-agentcore-deployment`.
 The Python application at `4bc31d4` (v1.0.0) remains the reference for the
-quick start. Step 1.3 and all later steps are pending. This plan grants no
+quick start. Step 1.4 and later steps are pending. This plan grants no
 permission to use a live model, provision AWS resources or publish a release.
 
 ### Verify Step 1.1 locally
@@ -34,7 +34,7 @@ The offline build above passed 11 tests. A loopback stub verified one
 authenticated POST to `/v1/chat/completions` with model `mistral-small-latest`
 and one user text part containing “Reply with only the word READY.”
 The approved live check returned **READY** using the same ADK request.
-This check covers text only. Photos and tool calls remain pending.
+This check covers text only.
 
 Normal builds skip the live check. To repeat it after approval, first build
 the reactor and privately supply `MISTRAL_API_KEY` in the process environment.
@@ -46,6 +46,38 @@ The test itself sends the synthetic prompt to Mistral.
 ```sh
 CLAIMS_MISTRAL_LIVE=true mvn -o -f Insurance_Claims_Java/pom.xml \
   -pl claims-agents -am -Dtest=MistralLiveIT -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+### Step 1.3 — Photo handling and live findings
+
+[PhotoRequest](../Insurance_Claims_Java/claims-agents/src/main/java/io/github/ynvbalu/claims/agents/PhotoRequest.java)
+keeps the last occurrence of each evidence reference in turn order. The
+caller supplies a resolver scoped to the claim. Only the outbound copy
+contains bytes. The Mistral connector in 1.23.0 defaults raw base64 to
+JPEG, so the adapter builds data URIs with the actual declared media type.
+
+The offline suite passed 14 tests. A loopback server checked two replays
+against the [three WebP fixtures](../Insurance_Claims/data/seed/photos/CLM-93776584/).
+Each request contained the three original files once each in order.
+The serialized ADK input stayed reference-only. Captured logs and test
+reports contained no photo payloads or key. Durable session persistence
+will be tested separately in Step 1.6.
+
+**Live result — mixed.** Six requests explored prompts on the same samples.
+Initial descriptions incorrectly reported rear damage. In the final check,
+the three scene details matched in order, but the model chose ROOF for the
+crumpled panel visible in both close-ups. The expected answer is HOOD.
+The opt-in test retains this failing assertion. Do not use the model's
+damage descriptions as verified facts. Review this limitation before 1.4.
+
+Only repeat with approval and a privately supplied `MISTRAL_API_KEY`.
+This sends the sample photos to Mistral and uses quota. From the repository
+root after the offline build, run the following and check for one test run
+with no skips.
+
+```sh
+CLAIMS_MISTRAL_VISION_LIVE=true mvn -o -f Insurance_Claims_Java/pom.xml \
+  -pl claims-agents -am -Dtest=MistralVisionLiveIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 ## Scope and reuse
