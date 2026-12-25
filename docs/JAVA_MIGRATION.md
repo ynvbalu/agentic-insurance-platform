@@ -1,9 +1,9 @@
 # Java migration plan
 
-**Steps 1.1–1.7 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
+**Steps 1.1–1.8 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
 and five module boundaries are in place on `feature/java-agentcore-deployment`.
 The Python application at `4bc31d4` (v1.0.0) remains the reference for the
-quick start. Step 1.8 and later steps are pending. This plan grants no
+quick start. Phase 2 and later phases are pending. This plan grants no
 permission to use a live model, provision AWS resources or publish a release.
 
 ### Verify Step 1.1 locally
@@ -215,7 +215,56 @@ All 50 offline tests passed. The HTTP tests used real loopback requests,
 temporary sessions and a simulated model for the four-agent path. They
 covered startup, health, intake, completion, retries, conflicts, malformed
 input, invalid evidence, owner checks, timeouts, throttling and model failure.
-No live model or cloud account was needed. Step 1.8 remains pending.
+No live model or cloud account was needed.
+
+### Step 1.8 — Local Linux ARM64 runtime verified
+
+The [Dockerfile](../Insurance_Claims_Java/agentcore-runtime/Dockerfile)
+packages only the executable Spring Boot JAR on a digest-pinned Temurin
+21 JRE. The image runs as UID/GID 10001 and stores checkpoints in
+`/data`. Inside Docker it listens on port 8080 on all container interfaces.
+Keep this trusted-caller PoC isolated. The smoke test disables networking
+outside the container and publishes no ports.
+
+From the repository root, use Java 21, Maven, Python 3, Bash, Docker with
+ARM64 support and Buildx. The first build needs Maven dependencies and the
+public Temurin base image. Use Maven's `-o` option after caching dependencies.
+
+```sh
+cd Insurance_Claims_Java
+mvn -B -ntp clean verify
+bash agentcore-runtime/smoke-arm64.sh
+trivy image --image-src docker --scanners secret --image-config-scanners secret \
+  --offline-scan --skip-db-update --skip-java-db-update --exit-code 1 claims-java-runtime:step-1.8
+```
+
+The [smoke test](../Insurance_Claims_Java/agentcore-runtime/smoke-arm64.sh)
+keeps the local image and removes its two temporary containers, test volume
+and staging directory. The test client and three WebP files are copied into
+the disposable container filesystem after the build.
+
+1. The packaged service answers `/ping` and saves an incomplete
+   `/invocations` turn with three evidence references.
+2. A fresh JVM in a second container restores the claim, supplies the
+   incident, decodes all three WebPs and runs the four ADK roles. Only this
+   phase injects a test model. The runtime validates WebP pixels with
+   TwelveMonkeys ImageIO 3.12.0 and limits decoded WebP dimensions to
+   25 million pixels to bound memory use.
+3. The original service restarts and replays the completed and waiting
+   turns from the shared volume without a model key.
+
+**Phase 1 decision.** Retain Java ADK 2.0.1, LangChain4j Mistral 1.23.0 and
+Spring Boot 3.5.16. The ARM64 run used Temurin 21.0.13.1, Maven 3.9.6,
+Docker 29.5.2 and Buildx 0.39.1. All 50 offline tests and the three
+container checks passed. Live Mistral was verified in earlier JVM checks.
+The container test used no live provider or AWS services. Production
+deployment and Phase 2 business rules remain untested here.
+
+The archive check found a sample private key in Google HTTP Client 2.1.0's
+test fixtures during development. Packaging now excludes that testing
+package and retains the runtime classes. The rebuilt archive passed the
+nested scan and the final Trivy image and configuration secret scan
+reported zero findings. Vulnerability assessment is outside this step.
 
 ## Scope and reuse
 
