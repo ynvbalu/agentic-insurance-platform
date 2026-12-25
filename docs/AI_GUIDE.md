@@ -155,12 +155,14 @@ limitation before offering a live run. Never arm a timer for a preview.
 **Authorized read-only checks.** Use the user's temporary AWS session.
 Keep `ACCOUNT` as the privately verified expected account number and `RUN`
 as the exact run ID from the matching inventory. Check the caller and
-`us-east-2` region. Use `./deploy/aws/preflight.sh --account "$ACCOUNT"`
-for the existing checks. Separately confirm demo-specific prerequisites
-including Free Plan status, credits, permissions, Fargate quotas, AgentCore,
-two public subnets in different availability zones, Docker Buildx support
-for both architectures and Mistral availability. Identify any checks still
-unverified. Stop before provisioning if required checks fail.
+`us-east-2` region. From the repository root, run
+`./demo aws preflight --account "$ACCOUNT"` with the selected temporary
+profile. Add `--mistral-tpm "$TPM" --mistral-rps "$RPS"` only for current
+limits confirmed by the operator in Studio. Unverified rate limits trigger a warning.
+Mistral access and required model capabilities remain mandatory.
+Use the [preflight guide](../Insurance_Claims/deploy/aws/README.md#read-only-account-validation)
+to investigate failures. Never proceed on a nonzero exit or replace the private
+baseline to bypass a discrepancy.
 
 **Approval boundary.** Present the proposed resources, cost estimate,
 credit limits, timing, teardown scope and remaining manual steps. Credits

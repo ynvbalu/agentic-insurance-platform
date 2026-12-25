@@ -16,6 +16,7 @@ from botocore.exceptions import ClientError
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import account_check  # noqa: E402
 import application  # noqa: E402
 import application_cleanup as app_cleanup  # noqa: E402
 import aws_demo as deploy  # noqa: E402
@@ -1731,3 +1732,123 @@ def test_verify_missing_baseline_is_read_only(cloud, monkeypatch, capsys):
     assert operator_cli.operate("verify-cleanup", ACCOUNT, RUN) == 1
     assert "Missing baseline s3" in capsys.readouterr().out
     cloud("cloudformation").delete_stack.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "none",
+        "identity",
+        "credit",
+        "stack",
+        "agentcore",
+        "iam",
+        "network",
+        "quota",
+        "docker",
+        "mistral_access",
+    ],
+)
+def test_account_preflight(cloud, monkeypatch, tmp_path, failure, capsys):
+    cloud.session = Mock()
+    monkeypatch.setattr(account_check, "STORE", tmp_path / "baseline")
+
+    def result(name, value=None):
+        def run(*args, **kwargs):
+            if name == failure:
+                raise inv.Blocked("Review " + name)
+            return value
+
+        return run
+
+    monkeypatch.setattr(inv, "AWS", result("identity", cloud))
+    monkeypatch.setattr(inv, "snapshot", lambda _: BASE)
+    monkeypatch.setattr(
+        inv,
+        "rows",
+        lambda *a, **kw: (
+            [{"StackName": "claims-demo-runtime-test", "StackStatus": "DELETE_FAILED"}]
+            if failure == "stack"
+            else []
+        ),
+    )
+    monkeypatch.setattr(preflight, "network", result("network", 2))
+    monkeypatch.setattr(preflight, "capacity", result("quota", (2, 0)))
+    monkeypatch.setattr(preflight, "permissions", result("iam"))
+    cloud("iam").get_policy.side_effect = lambda PolicyArn: {
+        "Policy": {"Arn": PolicyArn, "IsAttachable": True}
+    }
+    monkeypatch.setattr(
+        app_cleanup, "application_snapshot", result("agentcore", {"runtime": [], "cluster": []})
+    )
+    monkeypatch.setattr(account_check, "docker", result("docker"))
+    monkeypatch.setattr(account_check, "mistral", result("mistral_access"))
+    if failure == "credit":
+        cloud("freetier").get_account_plan_state.return_value["accountPlanRemainingCredits"][
+            "amount"
+        ] = 1.99
+    assert account_check.main(["--account", ACCOUNT]) == int(failure != "none")
+    output = capsys.readouterr().out
+    assert ACCOUNT not in output
+    assert not cloud.calls
+    if failure in ("identity", "stack", "agentcore"):
+        assert not account_check.STORE.exists()
+    if failure == "none":
+        (path,) = account_check.STORE.glob("*.json")
+        assert path.stat().st_mode & 0o777 == 0o600
+        before = path.read_bytes()
+        assert account_check.main(["--account", ACCOUNT]) == 0
+        monkeypatch.setattr(inv, "snapshot", lambda _: {**BASE, "role": ["changed"]})
+        assert account_check.main(["--account", ACCOUNT]) == 1
+        assert before == path.read_bytes()
+
+
+def test_guard_and_buildx(monkeypatch):
+    for operation in (
+        "DeleteStack",
+        "CreateBucket",
+        "PutSecretValue",
+        "StartBuild",
+        "InvokeAgentRuntime",
+    ):
+        with pytest.raises(inv.Blocked):
+            account_check.protect(type("Model", (), {"name": operation}))
+    response = Mock(stdout="Name: demo\nStatus: running\nPlatforms: linux/amd64, linux/arm64")
+    monkeypatch.setattr(account_check.subprocess, "run", lambda *a, **kw: response)
+    account_check.docker()
+    response.stdout = "Name: demo\nStatus: running\nPlatforms: linux/amd64"
+    with pytest.raises(inv.Blocked):
+        account_check.docker()
+
+
+def test_mistral_limits_no_inference(monkeypatch, capsys):
+    monkeypatch.setattr(account_check, "dotenv_values", lambda *a, **kw: {})
+    monkeypatch.setenv("MISTRAL_API_KEY", "synthetic-test-value")
+    monkeypatch.delenv("MISTRAL_MODEL", raising=False)
+    item = dict(
+        id="mistral-small-latest",
+        capabilities=dict(completion_chat=True, vision=True, function_calling=True),
+        max_context_length=100,
+    )
+    response = Mock(status_code=200)
+    response.json.return_value = {"data": [item]}
+    get = Mock(return_value=response)
+    monkeypatch.setattr(account_check.httpx, "get", get)
+    account_check.mistral(1000, 1)
+    assert get.call_args.args == ("https://api.mistral.ai/v1/models",)
+    assert not get.call_args.kwargs["follow_redirects"]
+    output = capsys.readouterr().out
+    assert "Operator-confirmed limits" in output and "WARNING" not in output
+    for limits in ((None, None), (1, None), (None, 1), (1, 0), (10, float("nan"))):
+        account_check.mistral(*limits)
+        output = capsys.readouterr().out
+        assert "WARNING Mistral rate limits unverified" in output
+        assert "synthetic-test-value" not in output
+    response.status_code = 401
+    with pytest.raises(inv.Blocked, match="HTTP 401"):
+        account_check.mistral(None, None)
+    response.status_code = 200
+    item["capabilities"]["vision"] = False
+    with pytest.raises(inv.Blocked):
+        account_check.mistral(1000, 1)
+    assert "synthetic-test-value" not in capsys.readouterr().out

@@ -7,6 +7,10 @@ app="$root/Insurance_Claims"
 if [[ ${1:-} == aws ]]; then
     cd "$app" || exit 1
     shift
+    if [[ ${1:-} == preflight ]]; then
+        shift
+        exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B deploy/aws/scripts/account_check.py "$@"
+    fi
     exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B deploy/aws/scripts/cleanup_operator.py "$@"
 fi
 if [[ ${1:-} == report ]]; then
@@ -36,7 +40,7 @@ if [[ $# == 2 && $1 == local && $2 =~ ^(setup|start|status|stop|walkthrough)$ ]]
     exec .venv/bin/python -B scripts/local_demo.py "$2"
 fi
 if [[ $# != 1 || $1 != doctor ]]; then
-    echo 'Usage: ./demo aws {destroy|cleanup-status|resume-cleanup|verify-cleanup} [--dry-run] | ./demo doctor | ./demo report [--claim ID] | ./demo local {setup|start|status|stop|walkthrough}' >&2
+    echo 'Usage: ./demo aws {preflight|destroy|cleanup-status|resume-cleanup|verify-cleanup} [--dry-run] | ./demo doctor | ./demo report [--claim ID] | ./demo local {setup|start|status|stop|walkthrough}' >&2
     exit 2
 fi
 
