@@ -19,7 +19,7 @@ public final class MistralModel {
     private MistralModel() {}
 
     private static MistralAiChatModel.MistralAiChatModelBuilder clientBuilder() {
-        return MistralAiChatModel.builder().baseUrl("https://api.mistral.ai/v1");
+        return MistralAiChatModel.builder().baseUrl("https://api.mistral.ai/v1").timeout(Duration.ofSeconds(60));
     }
 
     public static BaseLlm create(String apiKey) {
@@ -59,7 +59,6 @@ public final class MistralModel {
         }
         var client = builder.apiKey(apiKey.strip())
                 .modelName(modelName)
-                .timeout(Duration.ofSeconds(60))
                 .maxRetries(0)
                 .logRequests(false)
                 .logResponses(false)

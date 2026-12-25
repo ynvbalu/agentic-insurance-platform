@@ -1,9 +1,9 @@
 # Java migration plan
 
-**Steps 1.1–1.3 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
+**Steps 1.1–1.4 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
 and five module boundaries are in place on `feature/java-agentcore-deployment`.
 The Python application at `4bc31d4` (v1.0.0) remains the reference for the
-quick start. Step 1.4 and later steps are pending. This plan grants no
+quick start. Step 1.5 and later steps are pending. This plan grants no
 permission to use a live model, provision AWS resources or publish a release.
 
 ### Verify Step 1.1 locally
@@ -82,6 +82,36 @@ with no skips.
 ```sh
 CLAIMS_MISTRAL_VISION_LIVE=true mvn -o -f Insurance_Claims_Java/pom.xml \
   -pl claims-agents -am -Dtest=MistralVisionLiveIT -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+### Step 1.4 — Policy tool calling verified
+
+[PolicyToolTurn](../Insurance_Claims_Java/claims-agents/src/main/java/io/github/ynvbalu/claims/agents/PolicyToolTurn.java)
+offers one ADK function at a time. The model requests `identify_policy`,
+receives its result and, for a found policy, requests `verify_coverage`.
+Each result carries the original call ID. The final request has no tools.
+The caller supplies a customer-scoped lookup. The synthetic fixture checks
+active status and incident type only. Full coverage rules belong to Phase 2.
+
+The offline reactor passed 31 tests. The loopback tests checked image
+retention, tool order and IDs, missing policies, invalid arguments, duplicate
+calls and batches. A timeout or HTTP 429 retries the affected model request
+once after one second. The lookup executes once even during recovery.
+
+Live Small (text) and Medium (three photos) each completed both calls
+and reported the synthetic $4,873 limit supplied only by the coverage tool.
+Medium initially failed the visual check. Asking for a separate observation
+with the Step 1.3 panel choices produced the expected HOOD on retest.
+This is a tool integration check on one fixture. No claim was approved.
+
+After a cached build, repeat only with approval and a private
+`MISTRAL_API_KEY`. The following two tests use quota. Each successful turn
+normally calls Mistral three times. The vision turn sends the sample photos
+with each request. Confirm two tests ran with no skips.
+
+```sh
+CLAIMS_MISTRAL_TOOLS_LIVE=true mvn -o -f Insurance_Claims_Java/pom.xml \
+  -pl claims-agents -am -Dtest=PolicyToolLiveIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 ## Scope and reuse

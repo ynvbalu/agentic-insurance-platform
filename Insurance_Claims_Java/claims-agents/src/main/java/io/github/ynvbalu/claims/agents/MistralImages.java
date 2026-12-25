@@ -21,7 +21,14 @@ record MistralImages(ChatModel delegate) implements ChatModel {
     @Override
     public ChatResponse chat(ChatRequest request) {
         var messages = request.messages().stream().map(MistralImages::encode).toList();
-        return delegate.chat(request.toBuilder().messages(messages).build());
+        var response = delegate.chat(request.toBuilder().messages(messages).build());
+        // ADK otherwise invents an ID for a missing provider ID.
+        for (var call : response.aiMessage().toolExecutionRequests()) {
+            if (call.id() == null || call.id().isBlank()) {
+                throw new IllegalArgumentException("Missing Mistral tool call ID");
+            }
+        }
+        return response;
     }
 
     private static ChatMessage encode(ChatMessage message) {
