@@ -262,3 +262,69 @@ def test_photo_validation_does_not_require_image_math(monkeypatch, fmt):
     for module in ("PIL.ImageMath", "PIL._imagingmath"):
         monkeypatch.setitem(sys.modules, module, None)
     validate_photo(data.getvalue(), "image/" + fmt.lower())
+
+
+def test_adjuster_only_reads_matching_vin(local_store):
+    pending_claim(local_store)
+    local_store.collection("escalations").document("CLM-1").set(
+        {"policy": {"policyholder_id": "owner"}, "evidence": {"vin": "REPORTED"}}, merge=True
+    )
+    record = local_store.collection("policies").document("POL-1")
+    record.set({"policyholder_id": "other", "vin": "UNRELATED"})
+    staff = TestClient(adjuster_app)
+    path = "/api/claims/CLM-1"
+    assert "UNRELATED" not in staff.get(path).text
+    record.set({"policyholder_id": "owner", "vin": "STORED"})
+    detail = staff.get(path).json()
+    assert detail["policy"]["vin"] == "STORED"
+    assert detail["evidence"]["vin"] == "REPORTED"
+    assert "STORED" not in staff.get("/api/queue").text
+    assert "STORED" not in str(local_store.read("escalations", "CLM-1"))
+    assert TestClient(client_app).get(path).status_code == 404
+
+
+def test_replies_and_saved_history_do_not_repeat_vin(local_store, monkeypatch):
+    vin = "5YJSA1E26HF000789"
+    monkeypatch.setattr(runner_service, "start_session", AsyncMock(return_value="sid"))
+    monkeypatch.setattr(
+        runner_service,
+        "send_turn",
+        AsyncMock(
+            return_value=runner_service._empty_result()
+            | {"reply_text": f"VIN (**{vin}**) and demo123"}
+        ),
+    )
+    c = TestClient(client_app)
+    c.post("/api/session", json={}).raise_for_status()
+    text = f"My VIN is {vin}. VIN DEMO123"
+    reply = c.post("/api/session/sid/message", data={"text": text}).json()["reply_text"]
+    assert vin not in reply and "demo123" not in reply
+    transcript = c.get("/api/session/sid/history").json()["transcript"]
+    assert all(vin not in row["text"] for row in transcript if row["role"] == "assistant")
+    assert any(row["text"] == text for row in transcript if row["role"] == "customer")
+
+
+def test_relative_time_handles_offsets():
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is needed to exercise the browser formatter")
+    source = (Path(__file__).parents[1] / "adjuster_portal/static/js/format.js").read_text()
+    subprocess.run(
+        [
+            node,
+            "-e",
+            source
+            + """
+const assert=require('node:assert/strict');
+Date.now=()=>Date.parse('2026-12-01T12:00:00Z');
+for (const value of ['2026-12-01T11:45:00.000000+00:00','2026-12-01T11:45:00Z',
+                     '2026-12-01T06:45:00-05:00','2026-12-01T11:45:00'])
+  assert.equal(relativeTime(value),'15m ago');
+for (const invalid of ['',null,'not a date']) assert.equal(relativeTime(invalid),'—');
+""",
+        ],
+        check=True,
+    )

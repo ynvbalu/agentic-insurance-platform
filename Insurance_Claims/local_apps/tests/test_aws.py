@@ -320,7 +320,7 @@ def test_claim_across_restart_and_lost_response(demo, sign, monkeypatch):
                 "estimate_repair_cost",
                 dict(
                     photo_confirmed_parts=["front_bumper", "hood", "headlight", "fender"],
-                    claimed_only_parts=["suspension"],
+                    claimed_only_parts=["radiator", "airbag_system"],
                 ),
             ),
             "Assessment complete",
@@ -421,6 +421,12 @@ def test_claim_across_restart_and_lost_response(demo, sign, monkeypatch):
     assert list(dict.fromkeys(stages)) == ["intake", "assessment", "escalation", "reply"]
     assert [p.read_bytes() for p in photos] in observed_photos
     assert len(demo.collection("escalations").list_all()) == 1
+    detail = staff.get(f"/api/claims/{claim}").json()
+    assert detail["policy"]["vin"] == "DEMO123"
+    assert "vin" not in demo.read("escalations", claim)["policy"]
+    provenance = detail["cost_estimate"]["part_provenance"]
+    assert provenance["suspension"]["provenance"] == "claimed_only"
+    assert not {"airbag_system", "radiator", "fender"}.intersection(provenance)
     checkpoint = demo.read("adk_sessions", sid)["snapshot"]
     assert "s3://" in checkpoint and "inline_data" not in checkpoint
     history = client.get(path + "/history").json()

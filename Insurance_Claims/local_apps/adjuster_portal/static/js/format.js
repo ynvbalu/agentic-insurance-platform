@@ -1,7 +1,10 @@
 function relativeTime(isoString) {
-  if (!isoString) return "—";
-  const then = new Date(isoString + (isoString.endsWith("Z") ? "" : "Z"));
-  const diffMs = Date.now() - then.getTime();
+  if (typeof isoString !== "string" || !isoString.trim()) return "—";
+  const value = isoString.trim();
+  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);
+  const then = Date.parse(hasZone ? value : value + "Z");
+  if (!Number.isFinite(then)) return "—";
+  const diffMs = Date.now() - then;
   const mins = Math.round(diffMs / 60000);
   if (mins < 1) return "just now";
   if (mins < 60) return `${mins}m ago`;

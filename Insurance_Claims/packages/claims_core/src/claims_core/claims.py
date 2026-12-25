@@ -319,6 +319,57 @@ def check_claim_history(state: ClaimState) -> dict:
     return result
 
 
+# Match model proposals against the original source for each category.
+_PART_ALIASES = {
+    "headlight": r"head\s*(?:light|lamp)",
+    "taillight": r"tail\s*(?:light|lamp)",
+    "airbag_system": r"air\s*bag(?: system)?",
+    "hood": r"hood|bonnet",
+    "engine": r"engine(?! mount)",
+    "radiator": r"radiator(?! support)",
+}
+
+
+def _mentioned(part: str, sources: list[str]) -> bool:
+    if not re.fullmatch(r"[a-z][a-z_]{0,63}", part):
+        return False
+    name = _PART_ALIASES.get(part, part.replace("_", " "))
+    match_part = re.compile(rf"\b(?:{name})s?\b")
+    for source in sources:
+        text = re.sub(r"[-_ \t]+", " ", source.lower())
+        for clause in re.split(r"[.!?;,\n]|\b(?:but|however)\b", text):
+            if not match_part.search(clause):
+                continue
+            if re.search(
+                r"\b(?:no|not|never|without|undamaged|intact|unbroken|unaffected|unharmed|fine|unsure|unclear|unconfirmed|unknown)\b|n't\b",
+                clause,
+            ):
+                continue
+            return True
+    return False
+
+
+def supported_parts(photo_parts, reported_parts, descriptions, messages):
+    """Allow only named evidence. Never map suspension noise to other assemblies."""
+    visible = [p for p in photo_parts if _mentioned(p, descriptions)]
+    reported = [
+        p
+        for p in dict.fromkeys([*reported_parts, *photo_parts])
+        if p not in visible and _mentioned(p, messages)
+    ]
+    # Keep an explicitly reported suspension symptom even if assessment omitted it.
+    if "suspension" not in visible + reported and _mentioned(
+        "suspension",
+        [
+            m
+            for m in messages
+            if re.search(r"\b(?:grinding|noise|noisy|broken|damaged|rattling|bent)\b", m, re.I)
+        ],
+    ):
+        reported.append("suspension")
+    return visible, reported
+
+
 def estimate_repair_cost(
     photo_confirmed_parts: list[str], claimed_only_parts: list[str], state: ClaimState
 ) -> dict:
@@ -400,6 +451,8 @@ def classify_claim_priority(state: ClaimState) -> dict:
     high_threshold = policy_limit * HIGH_PRIORITY_LIMIT_PCT if policy_limit else None
     low_threshold = policy_limit * LOW_PRIORITY_LIMIT_PCT if policy_limit else None
     high_reasons = []
+    if cost.get("priced_parts") == []:
+        high_reasons.append("Incomplete pricing requires adjuster review.")
     if coverage["status"] != "covered":
         high_reasons.append(f"coverage status is '{coverage['status']}'")
     if risk["risk_flag"] != "clean":

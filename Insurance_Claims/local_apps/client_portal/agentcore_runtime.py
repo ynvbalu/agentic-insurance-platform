@@ -98,6 +98,10 @@ def _finish(tx, turn, key, fingerprint, lease, result=None, snapshot=None):
                 {"role": "customer", "text": turn.text, "photo_count": len(turn.images)}
             )
         state["photo_count"] += len(turn.images)
+        result["reply_text"] = runner.safe_reply(
+            result["reply_text"],
+            [row["text"] for row in state["transcript"] if row["role"] == "customer"],
+        )
         if result["reply_text"]:
             state["transcript"].append({"role": "assistant", "text": result["reply_text"]})
         state["claim_id"] = result["claim_id"] or state["claim_id"]
@@ -154,17 +158,6 @@ async def _run(turn, checkpoint):
         snapshot = session.model_dump_json(exclude_none=True)
         if '"inline_data":' in snapshot or '"inlineData":' in snapshot:
             raise ValueError("Inline images cannot be checkpointed")
-        if result["outcome"]:
-            allowed = {
-                "status",
-                "claim_id",
-                "auto_approved",
-                "auto_denied",
-                "approved_amount",
-                "deductible",
-                "denial_reason",
-            }
-            result["outcome"] = {k: v for k, v in result["outcome"].items() if k in allowed}
         return result, snapshot
     finally:
         await workflow.close()

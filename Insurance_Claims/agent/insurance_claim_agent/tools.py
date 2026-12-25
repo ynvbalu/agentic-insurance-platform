@@ -155,9 +155,12 @@ def estimate_repair_cost(
             in photos. Include hidden damage; put each part in only one list.
         tool_context: Injected session context.
     """
-    return claims.estimate_repair_cost(
-        photo_confirmed_parts, claimed_only_parts, tool_context.state
+    _, messages = _customer_input(tool_context)
+    evidence = tool_context.state.get("evidence") or {}
+    visible, reported = claims.supported_parts(
+        photo_confirmed_parts, claimed_only_parts, evidence.get("photo_descriptions", []), messages
     )
+    return claims.estimate_repair_cost(visible, reported, tool_context.state)
 
 
 def classify_claim_priority(tool_context: ToolContext) -> dict:

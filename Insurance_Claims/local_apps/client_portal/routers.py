@@ -165,6 +165,10 @@ def get_history(request: Request, session_id: str):
                 }
             elif decision == "denied":
                 state["outcome"] = {"status": "denied"}
+    messages = [row["text"] for row in state["transcript"] if row["role"] == "customer"]
+    for row in state["transcript"]:
+        if row["role"] == "assistant":
+            row["text"] = runner_service.safe_reply(row["text"], messages)
     visible = {"policy_number", "claim_id", "transcript", "outcome", "photo_count"}
     return {k: v for k, v in state.items() if k in visible}
 
@@ -225,6 +229,10 @@ async def post_message(
     if result["rate_limited"]:
         return result
 
+    result["reply_text"] = runner_service.safe_reply(
+        result["reply_text"],
+        [row["text"] for row in state["transcript"] if row["role"] == "customer"],
+    )
     if result["claim_id"]:
         state["claim_id"] = result["claim_id"]
     if result["outcome"]:
