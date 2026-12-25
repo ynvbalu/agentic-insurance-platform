@@ -36,6 +36,9 @@ USER 65532:65532
 EXPOSE 8080
 
 FROM aws-base AS aws-portal
+# Pillow's native extension needs the target platform's zlib in the minimal image.
+COPY --from=tools /usr/lib/*-linux-gnu/libz.so.1.* /usr/lib/libz.so.1
+RUN ["python", "-c", "from PIL import Image"]
 HEALTHCHECK --timeout=5s --start-period=60s CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.getenv('PORT', '8080') + '/healthz', timeout=3)"]
 CMD ["python", "-c", "import os, uvicorn; app = {'client_portal':'client_portal.app:app', 'adjuster_portal':'adjuster_portal.app:app'}[os.environ['PORTAL']]; uvicorn.run(app, host='0.0.0.0', port=int(os.getenv('PORT', '8080')), access_log=False)"]
 
