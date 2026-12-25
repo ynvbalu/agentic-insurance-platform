@@ -192,3 +192,17 @@ checks. Use `./demo aws destroy` or `./demo aws resume-cleanup` only for the
 authorized run. Append `--account "$ACCOUNT" --run-id "$RUN"` for live use
 or `--dry-run` alone for an offline preview. Keep pending items open until
 verification succeeds. Preserve the 30-minute rehearsal and four-hour demo timers.
+
+### Cloud validation and demonstration
+
+See the [Step 6.9 guide](../Insurance_Claims/deploy/aws/README.md#step-69--check-and-demonstrate-a-deployed-run).
+Use only `--dry-run` for offline previews of `./demo aws status`,
+`./demo aws walkthrough` and `./demo aws test`. For approved live checks use
+`--account "$ACCOUNT" --run-id "$RUN"` and start with status. Check remaining
+time and credits. The walkthrough uses Chrome and requires a human decision.
+The API test needs explicit authorization for a fresh synthetic claim, one
+$4,859 approval and rejection checks. It uses separate Cognito sessions.
+Never claim the automated test verified a screen. Run
+`./demo report --aws-run "$RUN" --mode browser` or `--mode api` for the latest
+successful observation in that mode. Do not present earlier evidence as a
+new result. Verify the deadline and follow the approved cleanup scope.

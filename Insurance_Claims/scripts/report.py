@@ -1,4 +1,4 @@
-"""Read one local claim and produce two offline views of the same allowlisted facts."""
+"""Render a local claim or a saved AWS observation without contacting the cloud."""
 
 import argparse
 import json
@@ -9,7 +9,17 @@ from contextlib import closing
 from datetime import UTC, datetime
 from html import escape
 
-from demo_evidence import ACTIONS, AGENTS, APP, HANDOFFS, TOOLS, complete_trace, data_dir, validate
+from demo_evidence import (
+    ACTIONS,
+    AGENTS,
+    APP,
+    HANDOFFS,
+    TOOLS,
+    complete_trace,
+    data_dir,
+    source_label,
+    validate,
+)
 
 
 def money(value):
@@ -50,6 +60,10 @@ def read_run(db, selected):
             (cid,),
         )
     }
+    return summarize(cid, records)
+
+
+def summarize(cid, records, mode="local"):
     claim = records.get("escalations")
     if not claim:
         raise SystemExit("Assessment is incomplete. Finish the current walkthrough first.")
@@ -96,7 +110,11 @@ def read_run(db, selected):
         if cost
         else "Unavailable"
     )
-    photos = len((claim.get("evidence") or {}).get("photo_refs", []))
+    photos = (
+        len((claim.get("evidence") or {}).get("photo_refs", []))
+        if mode == "local"
+        else claim["verified_photos"]
+    )
     checks = [
         (
             "Evidence",
@@ -115,6 +133,11 @@ def read_run(db, selected):
             "Approval confirmed on screen" if confirmed else "No saved confirmation",
         ),
     ]
+    if mode == "browser":
+        checks[3] = ("Adjuster queue", "Removal confirmed by operator")
+    if mode == "api":
+        checks[-1] = ("Customer API", "Approval verified / screen untested")
+        checks[2] = ("Decision API", "One approval / $5,001 and duplicate rejected")
     if events:
         calls = sum(row[2] == "call" for row in events)
         returns = sum(row[2] == "return" for row in events)
@@ -157,6 +180,7 @@ def read_run(db, selected):
     if resolved and events:
         timeline.append((stamp(log["logged_at"]).split()[-2], "Adjuster", title))
     return dict(
+        mode=mode,
         suffix=cid[-4:],
         title=title,
         assessment=assessment,
@@ -192,7 +216,8 @@ def notes(run, first):
             yield "No saved ADK trace. Individual calls and handoffs cannot be replayed."
         yield "Review package   /   " + run["queued"]
         if run["decided"]:
-            yield "Human decision   /   " + run["decided"]
+            prefix = "Scripted decision" if run.get("mode") == "api" else "Human decision"
+            yield prefix + "   /   " + run["decided"]
     else:
         yield "Tool results summarize saved claim facts. Private messages and arguments are omitted."
     yield "Synthetic demonstration. No money moved."
@@ -201,15 +226,16 @@ def notes(run, first):
 def html_report(run):
     from report_style import CSS
 
+    source = source_label(run)
     html = [
         '<!doctype html><html lang="en"><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width,initial-scale=1">',
         """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">""",
-        "<title>Local claim walkthrough</title><style>" + CSS + "</style><main>",
+        f"<title>{source} claim walkthrough</title><style>" + CSS + "</style><main>",
     ]
     for n, (title, subtitle, sections) in enumerate(pages(run)):
         html.append(
-            f"<article><header>LOCAL CLAIMS &nbsp; / &nbsp; DEMO <span>ENDING {run['suffix']}</span></header>"
+            f"<article><header>{source} CLAIMS &nbsp; / &nbsp; DEMO <span>ENDING {run['suffix']}</span></header>"
         )
         html.append(f"<h1>{escape(title)}</h1><strong>{escape(subtitle)}</strong>")
         for heading, rows in sections:
@@ -233,10 +259,14 @@ def main():
     parser.add_argument(
         "--claim", help="Exact local claim ID (default: most recently started local claim)"
     )
+    parser.add_argument("--aws-run", help="Run ID of previously verified AWS evidence")
+    parser.add_argument("--mode", choices=("api", "browser"))
     args = parser.parse_args()
+    if bool(args.aws_run) != bool(args.mode) or (args.aws_run and args.claim):
+        parser.error("Use --aws-run RUN --mode api|browser separately from --claim")
     os.umask(0o077)
-    database = data_dir() / "claims.sqlite3"
-    if not database.is_file():
+    database = None if args.aws_run else data_dir() / "claims.sqlite3"
+    if database and not database.is_file():
         raise SystemExit(
             "No local database. Check CLAIMS_DATA_DIR or complete a local walkthrough."
         )
@@ -247,18 +277,24 @@ def main():
             "Sync report dependencies from Insurance_Claims with uv sync --locked --all-packages --extra local-agent."
         ) from None
     try:
-        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
-            run = read_run(db, args.claim)
+        if args.aws_run:
+            from cloud_evidence import read
+
+            run = read(args.aws_run, args.mode)
+        else:
+            with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
+                run = read_run(db, args.claim)
         html = html_report(run)
         pdf = pdf_report(run, list(pages(run)), notes)
         directory = APP / ".local/reports"
         directory.mkdir(parents=True, exist_ok=True)
-        base = directory / ("claim-" + run["suffix"])
+        prefix = f"aws-{args.mode}-" if args.aws_run else ""
+        base = directory / (prefix + "claim-" + run["suffix"])
         base.with_suffix(".html").write_text(html, encoding="utf-8")
         base.with_suffix(".pdf").write_bytes(pdf)
     except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, AttributeError):
         raise SystemExit(
-            "Could not verify or write this report. Check the local records and permissions."
+            "Could not verify or write this report. Check the selected records and permissions."
         ) from None
     print(f"Saved .local/reports/{base.name}.html and .pdf under Insurance_Claims.")
     if not run["timeline"]:

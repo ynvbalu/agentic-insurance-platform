@@ -2,6 +2,7 @@
 
 from io import BytesIO
 
+from demo_evidence import source_label
 from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen.canvas import Canvas
@@ -27,7 +28,8 @@ td,th{font-size:10pt;padding:5px}tr{break-inside:avoid}}
 def pdf_report(run, pages, notes):
     buffer = BytesIO()
     pdf = Canvas(buffer, pagesize=A4)
-    pdf.setTitle("Local claim walkthrough")
+    source = source_label(run)
+    pdf.setTitle(source + " claim walkthrough")
     pdf.setAuthor("Claims demo")
     width, height = A4
     navy, teal, muted = "#16324a", "#08675f", "#405870"
@@ -40,7 +42,7 @@ def pdf_report(run, pages, notes):
     for page, (title, subtitle, sections) in enumerate(pages, 1):
         pdf.setFillColor(HexColor(teal))
         pdf.rect(0, height - 7, width, 7, fill=1, stroke=0)
-        label(42, 46, "LOCAL CLAIMS    /    DEMO", 10, teal, True)
+        label(42, 46, source + " CLAIMS    /    DEMO", 10, teal, True)
         label(width - 132, 46, "ENDING  " + run["suffix"], 10, teal, True)
         label(42, 95, title, 29, navy, True)
         label(42, 125, subtitle, 17, teal, True)
@@ -69,7 +71,9 @@ def pdf_report(run, pages, notes):
             label(42, y, line, 10, muted)
         pdf.setStrokeColor(HexColor("#dae6ec"))
         pdf.line(42, 55, width - 42, 55)
-        label(42, height - 34, "INSURANCE CLAIMS     /     LOCAL WALKTHROUGH", 9, muted, True)
+        label(
+            42, height - 34, "INSURANCE CLAIMS     /     " + source + " WALKTHROUGH", 9, muted, True
+        )
         label(width - 84, height - 34, f"{page:02d}  /  {len(pages):02d}", 9, teal, True)
         pdf.showPage()
     pdf.save()

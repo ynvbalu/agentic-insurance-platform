@@ -137,3 +137,7 @@ def save(cid, rows, confirmed):
     store.collection("demo_evidence").document(cid).set(
         {"claim_id": cid, "events": rows, "confirmed": confirmed}
     )
+
+
+def source_label(run):
+    return {"local": "LOCAL", "api": "AWS API", "browser": "AWS BROWSER"}[run.get("mode", "local")]

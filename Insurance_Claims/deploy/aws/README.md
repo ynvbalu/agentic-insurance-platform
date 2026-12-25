@@ -455,3 +455,95 @@ The first complete inventory with no active demo stack is saved under
 the original identity and inventory. Keep this directory private. Investigate
 drift or use the cleanup guide for an existing run. The command never arms
 a timer, provisions resources or grants deployment approval.
+
+## Step 6.9 — Check and demonstrate a deployed run
+
+Use the repository root. These previews require no login and make no requests.
+
+```sh
+./demo aws status --dry-run
+./demo aws walkthrough --dry-run
+./demo aws test --dry-run
+```
+
+For live use, select the original temporary AWS profile in Ohio. Keep the
+expected account in `ACCOUNT` and the exact deployment ID in `RUN`. Keep the
+private inventory from deployment. Never paste credentials into chat.
+Check the deadline before each demonstration. No command extends the timer.
+
+```sh
+./demo aws status --account "$ACCOUNT" --run-id "$RUN"
+```
+
+Status reads the remaining credits, schedule, stack state and deployment
+checkpoint. For a ready run it also checks AgentCore, ECS task health,
+anonymous API denial and the two sign-in redirects. An absent or incomplete
+deployment cannot run the claim checks. Use cleanup-status for teardown.
+
+### Guided browser demonstration
+
+After approval, run the following in an interactive terminal.
+
+```sh
+./demo aws walkthrough --account "$ACCOUNT" --run-id "$RUN"
+```
+
+1. The customer portal opens in Chrome. Sign in as `taylor-demo`. Select
+   **Start a claim** and send the printed incident for the seeded Taylor Demo
+   policy. Send the three bundled photos with the printed damage description.
+   Check the facts before answering follow-up questions. Live inference sends
+   synthetic data to Mistral and consumes quota.
+2. Wait for pending review. Return to Terminal for the four agent checks.
+   The script reads the new claim for this policy, compares S3 bytes with the
+   originals and verifies the recorded handoffs. Use one walkthrough at a time.
+3. The adjuster portal opens in a separate Chrome private window. Sign in as
+   `adjuster-demo`. Check the claim ID, evidence, deductible, limit and estimate.
+   The human chooses the decision. For the recorded example approve $4,859
+   once. No money moves. Verify one resolved entry and removal from the queue.
+4. Refresh the original customer chat. Confirm the amount only if it is visible.
+   The report distinguishes these operator observations from automated checks.
+
+### Authenticated API test
+
+Obtain explicit permission to create a synthetic policy and claim, submit
+one approval and exercise both negative checks. Use the two distinct demo
+passwords at the hidden prompts. This path expects the deployed Cognito
+hosted username and password form and stops if it cannot verify the flow.
+
+```sh
+./demo aws test --account "$ACCOUNT" --run-id "$RUN"
+```
+
+Separate HTTPS sessions verify each role. The test compares the evidence,
+ADK trace and pending records before trying $5,001 (HTTP 400), approving
+$4,859 and repeating the decision (HTTP 409). It checks the unchanged
+decision, resolved history, empty matching queue and final customer API
+response. It does not exercise Chrome rendering. If the model needs more
+details or any check fails, inspect the current claim before retrying.
+A new test starts a new claim. Preserve the original cleanup deadline.
+
+### Reports and execution logs
+
+After a successful run, choose the matching mode. Both commands work offline,
+including after teardown. Each uses the most recent successful observation
+for that run and mode. Keep the private files under `.local/aws-evidence/`
+out of Git. Review the sanitized HTML and PDF in `Insurance_Claims/.local/reports/`
+before sharing. A failed or interrupted attempt does not replace prior evidence.
+
+```sh
+./demo report --aws-run "$RUN" --mode browser
+./demo report --aws-run "$RUN" --mode api
+```
+
+While the deployment exists, select Ohio in AWS. In **CloudWatch → Logs →
+Log groups** look for `/claims-demo/<run>/customer` and
+`/claims-demo/<run>/adjuster` for ECS, `/claims-demo/<run>/cleanup` for
+CodeBuild, and `/aws/bedrock-agentcore/runtimes/<runtime-id>-DEFAULT` for
+AgentCore. Find the runtime ID in the runtime stack. For the actual sequence,
+open **DynamoDB → Explore table items → claims-demo-<run>-records**. Locate
+the matching `client_sessions` item by claim ID. Its item ID selects the
+`adk_sessions` record. The JSON snapshot in `document` contains ordered events,
+tool results and handoff outputs. Check `escalations` and `claims_log` by claim ID
+for the final decision. Raw snapshots contain private messages and identifiers.
+Use the reports for sharing. Follow the [cleanup procedure](../../../docs/TROUBLESHOOTING.md#teardown-and-verification)
+after the demonstration.
