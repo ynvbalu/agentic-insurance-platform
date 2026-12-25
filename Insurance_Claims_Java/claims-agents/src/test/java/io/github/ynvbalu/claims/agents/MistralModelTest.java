@@ -1,0 +1,84 @@
+package io.github.ynvbalu.claims.agents;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.adk.models.BaseLlm;
+import com.google.adk.models.LlmRequest;
+import com.google.genai.types.Content;
+import com.google.genai.types.Part;
+import com.sun.net.httpserver.HttpServer;
+import dev.langchain4j.model.mistralai.MistralAiChatModel;
+import org.junit.jupiter.api.Test;
+
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class MistralModelTest {
+    static final String PROMPT = "Reply with only the word READY.";
+
+    static String ask(BaseLlm model) {
+        var request = LlmRequest.builder()
+                .model(model.model())
+                .contents(List.of(Content.fromParts(Part.fromText(PROMPT))))
+                .build();
+        return model.generateContent(request, false).blockingSingle().content().orElseThrow().text();
+    }
+
+    @Test
+    void rejectsMissingKeyBeforeMakingARequest() {
+        assertThrows(IllegalArgumentException.class, () -> MistralModel.create(null));
+        assertThrows(IllegalArgumentException.class, () -> MistralModel.create("  "));
+    }
+
+    @Test
+    void sendsOneAuthenticatedMistralRequestThroughAdk() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var calls = new AtomicInteger();
+        var body = new AtomicReference<String>();
+        var auth = new AtomicReference<String>();
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                calls.incrementAndGet();
+                if (!exchange.getRequestMethod().equals("POST")
+                        || !exchange.getRequestURI().toString().equals("/v1/chat/completions")) {
+                    exchange.sendResponseHeaders(404, -1);
+                    return;
+                }
+                auth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+                body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                var response = """
+                        {"id":"stub","object":"chat.completion","created":1,
+                         "model":"mistral-small-latest","choices":[{"index":0,"finish_reason":"stop",
+                         "message":{"role":"assistant","content":"READY"}}],
+                         "usage":{"prompt_tokens":6,"completion_tokens":1,"total_tokens":7}}
+                        """.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, response.length);
+                exchange.getResponseBody().write(response);
+            }
+        });
+        server.start();
+        try {
+            var builder = MistralAiChatModel.builder()
+                    .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1");
+            assertEquals("READY", ask(MistralModel.create("stub-only", builder)));
+            assertEquals(1, calls.get());
+            assertEquals("Bearer stub-only", auth.get());
+            var json = new ObjectMapper().readTree(body.get());
+            assertEquals("mistral-small-latest", json.path("model").asText());
+            assertEquals(1, json.path("messages").size());
+            assertEquals("user", json.at("/messages/0/role").asText());
+            var content = json.at("/messages/0/content");
+            assertEquals(1, content.size(), content::toString);
+            assertEquals("text", content.at("/0/type").asText());
+            assertEquals(PROMPT, content.at("/0/text").asText());
+            assertFalse(body.get().contains("stub-only"));
+        } finally {
+            server.stop(0);
+        }
+    }
+}

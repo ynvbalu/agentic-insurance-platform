@@ -1,9 +1,9 @@
 # Java migration plan
 
-**Step 1.1 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
+**Steps 1.1 and 1.2 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
 and five module boundaries are in place on `feature/java-agentcore-deployment`.
 The Python application at `4bc31d4` (v1.0.0) remains the reference for the
-quick start. Step 1.2 and all later steps are pending. This plan grants no
+quick start. Step 1.3 and all later steps are pending. This plan grants no
 permission to use a live model, provision AWS resources or publish a release.
 
 ### Verify Step 1.1 locally
@@ -21,6 +21,32 @@ Spring Boot 3.5.16 parent pins the compiler plugin (3.14.1), Surefire (3.5.6),
 JUnit Jupiter (5.12.2) and Mockito (5.17.0). Each module contains a package
 marker and tests for its classpath boundaries. No service starts during these
 checks. The core builds independently without ADK.
+
+### Step 1.2 — ADK text integration verified
+
+[The model factory](../Insurance_Claims_Java/claims-agents/src/main/java/io/github/ynvbalu/claims/agents/MistralModel.java)
+connects ADK Java and its LangChain4j bridge (both 2.0.1) to LangChain4j
+Mistral 1.23.0. The parent aligns transitive versions and runs Maven
+Enforcer dependency convergence in every module. The agent module excludes
+unused cloud, Arrow, Anthropic and Docker integrations.
+
+The offline build above passed 11 tests. A loopback stub verified one
+authenticated POST to `/v1/chat/completions` with model `mistral-small-latest`
+and one user text part containing “Reply with only the word READY.”
+The approved live check returned **READY** using the same ADK request.
+This check covers text only. Photos and tool calls remain pending.
+
+Normal builds skip the live check. To repeat it after approval, first build
+the reactor and privately supply `MISTRAL_API_KEY` in the process environment.
+The test consumes Mistral quota. Never paste a key into the command.
+From the repository root, run the following and confirm one test ran
+with zero skipped. Maven offline mode prevents dependency downloads.
+The test itself sends the synthetic prompt to Mistral.
+
+```sh
+CLAIMS_MISTRAL_LIVE=true mvn -o -f Insurance_Claims_Java/pom.xml \
+  -pl claims-agents -am -Dtest=MistralLiveIT -Dsurefire.failIfNoSpecifiedTests=false test
+```
 
 ## Scope and reuse
 

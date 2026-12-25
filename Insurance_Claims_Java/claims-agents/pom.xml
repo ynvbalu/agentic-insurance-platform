@@ -12,11 +12,56 @@
 
     <artifactId>claims-agents</artifactId>
 
+    <properties>
+        <adk.version>2.0.1</adk.version>
+        <langchain4j.version>1.23.0</langchain4j.version>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>io.github.ynvbalu.claims</groupId>
             <artifactId>claims-core</artifactId>
             <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.google.adk</groupId>
+            <artifactId>google-adk</artifactId>
+            <version>${adk.version}</version>
+            <!-- No alternate model clients, cloud services or Docker execution. -->
+            <exclusions>
+                <exclusion>
+                    <groupId>com.anthropic</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.github.docker-java</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.google.cloud</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.apache.arrow</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.google.adk</groupId>
+            <artifactId>google-adk-langchain4j</artifactId>
+            <version>${adk.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>com.google.adk</groupId>
+                    <artifactId>google-adk</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j-mistral-ai</artifactId>
+            <version>${langchain4j.version}</version>
         </dependency>
     </dependencies>
 </project>
