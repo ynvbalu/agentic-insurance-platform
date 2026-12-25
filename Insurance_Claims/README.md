@@ -10,6 +10,8 @@ The local workflow needs no Google API key.
 
 [View the $4,859 claim walkthrough (PDF)](docs/demo/Claims-Demo.pdf) for screenshots of the customer portal, adjuster review and agent timeline.
 
+[Phase 6 implementation plan](docs/phase-6-implementation-plan.md) — planned setup, deployment and cleanup automation for Codex and Claude Code.
+
 ## How the agents communicate
 
 The [ADK workflow](agent/insurance_claim_agent/agent.py) runs the agents in

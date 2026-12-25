@@ -10,6 +10,8 @@ the cloud deployment.
 
 [View the $4,859 claim walkthrough (PDF)](Insurance_Claims/docs/demo/Claims-Demo.pdf) for screenshots of the customer portal, adjuster review and agent timeline.
 
+[Phase 6 implementation plan](Insurance_Claims/docs/phase-6-implementation-plan.md) — planned setup, deployment and cleanup automation for Codex and Claude Code.
+
 ## How the four agents work together
 
 All four agents use the same Mistral model, `mistral-small-latest` by default.
