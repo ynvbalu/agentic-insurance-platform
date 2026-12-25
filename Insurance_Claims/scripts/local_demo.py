@@ -201,7 +201,11 @@ def start():
                 if not healthy(name):
                     raise DemoError(f"{name} is unhealthy. Stop it before restarting.")
                 continue
-            with socket.socket() as sock, (STATE / f"{name}.log").open("ab") as log:
+            fd = os.open(
+                STATE / f"{name}.log", os.O_APPEND | os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600
+            )
+            with os.fdopen(fd, "ab") as log, socket.socket() as sock:
+                os.fchmod(log.fileno(), 0o600)
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 try:
                     sock.bind((HOST, port))

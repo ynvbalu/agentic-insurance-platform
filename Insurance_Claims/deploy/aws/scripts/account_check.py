@@ -128,6 +128,7 @@ def iam(aws):
             "bedrock-agentcore:ListWorkloadIdentities",
             "cognito-idp:AdminListGroupsForUser",
             "cognito-idp:DescribeUserPoolClient",
+            "cognito-idp:AdminGetUser",
             "cognito-idp:AdminCreateUser",
             "cognito-idp:AdminSetUserPassword",
             "cognito-idp:AdminAddUserToGroup",

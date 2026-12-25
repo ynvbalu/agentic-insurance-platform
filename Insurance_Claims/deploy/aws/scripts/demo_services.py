@@ -36,10 +36,17 @@ def insert(aws, table, collection, key, record):
 
 def seed(aws, foundation):
     table = foundation["TableName"]
+    customer = aws("cognito-idp").admin_get_user(
+        UserPoolId=foundation["PoolId"], Username=USERS["customer"]
+    )
+    (subject,) = (a["Value"] for a in customer["UserAttributes"] if a["Name"] == "sub")
+    require(customer["Enabled"] and subject, "Customer binding unavailable")
+    insert(aws, table, "demo_identity", "customer", {"subject": subject})
     for key, row in pricing()["parts_pricing"].items():
         insert(aws, table, "parts_pricing", key, row)
     today = date.today()
     number = "POL-" + secrets.token_hex(4).upper()
+    insert(aws, table, "policy_owners", number, {"subject": subject})
     insert(
         aws,
         table,

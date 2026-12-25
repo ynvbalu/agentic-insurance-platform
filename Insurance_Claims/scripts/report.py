@@ -8,6 +8,7 @@ import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
 from html import escape
+from tempfile import NamedTemporaryFile
 
 from demo_evidence import (
     ACTIONS,
@@ -287,11 +288,20 @@ def main():
         html = html_report(run)
         pdf = pdf_report(run, list(pages(run)), notes)
         directory = APP / ".local/reports"
+        if directory.is_symlink() or directory.parent.is_symlink():
+            raise ValueError
         directory.mkdir(parents=True, exist_ok=True)
         prefix = f"aws-{args.mode}-" if args.aws_run else ""
         base = directory / (prefix + "claim-" + run["suffix"])
-        base.with_suffix(".html").write_text(html, encoding="utf-8")
-        base.with_suffix(".pdf").write_bytes(pdf)
+        for suffix, content in ((".html", html.encode()), (".pdf", pdf)):
+            with NamedTemporaryFile(dir=directory, delete=False) as temp:
+                try:
+                    temp.write(content)
+                    temp.close()
+                    os.replace(temp.name, base.with_suffix(suffix))
+                finally:
+                    if os.path.exists(temp.name):
+                        os.unlink(temp.name)
     except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, AttributeError):
         raise SystemExit(
             "Could not verify or write this report. Check the selected records and permissions."

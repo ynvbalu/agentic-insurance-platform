@@ -4,8 +4,8 @@ members = ["agent", "local_apps", "packages/claims_core"]
 [dependency-groups]
 dev = [
     "moto[dynamodb,s3,secretsmanager]>=5.1,<6",
-    "pypdf>=6,<7",
-    "pytest>=8.3,<9",
+    "pypdf>=7.2,<8",
+    "pytest>=9.0.3,<10",
     "reportlab>=4,<5",
     "ruff>=0.12",
 ]

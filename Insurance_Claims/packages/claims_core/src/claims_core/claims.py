@@ -5,11 +5,13 @@ Thresholds implement the project's demonstration policy in
 """
 
 import math
+import re
 import uuid
 from collections.abc import MutableMapping
 from datetime import date, datetime, timezone
 from typing import Any
 
+from . import aws
 from .storage import ArrayUnion, get_store
 
 ClaimState = MutableMapping[str, Any]
@@ -59,15 +61,54 @@ def start_claim_intake(
     return {"claim_id": claim_id, "incident": incident}
 
 
-def identify_policy(policy_number: str, state: ClaimState) -> dict:
-    """Load the policy for later coverage and history checks."""
-    doc = get_store().collection("policies").document(policy_number).get()
-    policy = doc.to_dict() if doc.exists else None
-    if policy is None:
-        return {"status": "not_found", "policy_number": policy_number}
+def supplied(vin: str, messages: list[str]) -> bool:
+    """Match a complete identifier only in text supplied by the customer."""
+    return bool(
+        vin
+        and any(
+            re.search(r"(?<![A-Z0-9])" + re.escape(vin) + r"(?![A-Z0-9])", text.upper())
+            for text in messages
+        )
+    )
+
+
+def identify_policy(
+    policy_number: str, state: ClaimState, *, subject: str, messages: list[str]
+) -> dict:
+    """Keep the stored VIN outside ADK state and tool output."""
+    unavailable = {
+        "status": "unverified",
+        "message": "Check your policy number and supply the VIN from your own records.",
+    }
+    if not re.fullmatch(r"POL-[A-Z0-9]{1,32}", policy_number):
+        return unavailable
+    if state.get("policy_number") and state["policy_number"] != policy_number:
+        return unavailable
+    store = get_store()
+    if aws.aws_mode():
+        owner = store.read("policy_owners", policy_number)
+        if not subject or not owner or owner.get("subject") != subject:
+            return unavailable
+    policy = store.read("policies", policy_number)
+    if not policy or (not aws.aws_mode() and not supplied(policy.get("vin", ""), messages)):
+        return unavailable
     state["policy_number"] = policy_number
-    state["policy"] = policy
-    return {"status": "found", "policy_number": policy_number, "policy": policy}
+    state["policy"] = {
+        k: v
+        for k, v in policy.items()
+        if k
+        in (
+            "coverage",
+            "listed_drivers",
+            "effective_date",
+            "expiration_date",
+            "exclusions",
+            "policyholder_id",
+            "policyholder_name",
+            "created_at",
+        )
+    }
+    return {"status": "found", "policy_number": policy_number}
 
 
 def record_damage_evidence(
@@ -89,7 +130,13 @@ def record_damage_evidence(
     if not 0.0 <= consistency_score <= 1.0:
         return {"error": "consistency_score must be between 0.0 and 1.0."}
     policy = state.get("policy") or {}
-    vin_match = policy.get("vin") == vin if policy else None
+    # Re-read privately so the model never receives the stored VIN from lookup.
+    original = (
+        get_store().read("policies", state["policy_number"])
+        if policy and state.get("policy_number")
+        else policy
+    )
+    vin_match = original.get("vin") == vin if original else None
     evidence = {
         "photo_descriptions": photo_descriptions,
         "customer_damage_description": customer_damage_description,
@@ -248,9 +295,7 @@ def check_claim_history(state: ClaimState) -> dict:
             c for c in vin_claims if c.get("policyholder_id") != policy["policyholder_id"]
         ]
         if other_holder_claims:
-            reasons.append(
-                f"VIN {vin} has prior claim(s) under a different policyholder: {[c['claim_id'] for c in other_holder_claims]}."
-            )
+            reasons.append("Vehicle has prior claims under a different policyholder.")
             hard_fraud_signals.append("vin_reuse")
     evidence = state.get("evidence") or {}
     consistency_score = evidence.get("consistency_score")

@@ -2044,8 +2044,15 @@ def test_synthetic_seed_and_runtime_probe(cloud):
     db = cloud("dynamodb")
     rows = []
     db.put_item.side_effect = lambda **kw: rows.append(kw["Item"])
+    cloud("cognito-idp").admin_get_user.return_value = dict(
+        Enabled=True, UserAttributes=[dict(Name="sub", Value="synthetic")]
+    )
     number = services.seed(cloud, foundation)
-    assert len(rows) == len(application.pricing()["parts_pricing"]) + 1
+    assert [r["collection"]["S"] for r in rows if "subject" in r["document"]["S"]] == [
+        "demo_identity",
+        "policy_owners",
+    ]
+    assert len(rows) == len(application.pricing()["parts_pricing"]) + 3
     assert rows[-1]["id"]["S"] == number
     assert json.loads(rows[-1]["document"]["S"])["coverage"]["limits"] == 5000
     arn = "runtime"
@@ -2184,3 +2191,28 @@ def test_portal_readiness(cloud, monkeypatch, problem):
     else:
         with pytest.raises(inv.Blocked):
             services.health(cloud, foundation, urls, outputs)
+
+
+@pytest.mark.parametrize("name", ["application", "workload", "portal", "cleanup"])
+def test_disposable_security_controls(name):
+    """Check compensating controls without muting the infrastructure scanner."""
+    import yaml
+
+    resources = yaml.load(deploy.template(name), Loader=yaml.BaseLoader)["Resources"]
+    if name in ("application", "workload"):
+        props = resources["Evidence"]["Properties"]
+        assert props["VersioningConfiguration"]["Status"] == "Enabled"
+        assert props["OwnershipControls"]["Rules"] == [{"ObjectOwnership": "BucketOwnerEnforced"}]
+        assert props["PublicAccessBlockConfiguration"] == {
+            "BlockPublicAcls": "true",
+            "BlockPublicPolicy": "true",
+            "IgnorePublicAcls": "true",
+            "RestrictPublicBuckets": "true",
+        }
+    for item in resources.values():
+        if item["Type"] == "AWS::ECR::Repository":
+            assert item["Properties"]["ImageTagMutability"] == "IMMUTABLE"
+        if item["Type"] == "AWS::Logs::LogGroup":
+            assert item["Properties"]["RetentionInDays"] == "1"
+        if item["Type"] == "AWS::Cognito::UserPool":
+            assert item["Properties"]["AdminCreateUserConfig"]["AllowAdminCreateUserOnly"] == "true"
