@@ -45,6 +45,7 @@ def register_progress():
     """Add a read-only check to the managed loopback customer portal only."""
     from claims_core.storage import get_store
     from client_portal import routers, runner_service
+    from demo_evidence import capture
     from fastapi import Request
 
     @routers.router.get("/walkthrough/{claim_id}", include_in_schema=False)
@@ -72,6 +73,7 @@ def register_progress():
         outcome = history.get("outcome") or {}
         return {
             "verified": True,
+            "events": capture(session.events),
             "pending": outcome.get("status") == "pending_review",
             "approved": outcome.get("status") == "approved"
             and outcome.get("approved_amount") == AMOUNT,
@@ -86,7 +88,7 @@ def get(client, path):
     return client.get(path).raise_for_status().json()
 
 
-def guide(app, customer_url, adjuster_url):
+def guide(app, customer_url, adjuster_url, *, record=None):
     photos = sorted((app / "data/seed/photos/CLM-93776584").glob("*.webp"))
     if len(photos) != 3:
         raise SystemExit("Restore all three bundled WebP files before starting.")
@@ -175,6 +177,8 @@ def guide(app, customer_url, adjuster_url):
         if sorted(received) != sorted(photo.read_bytes() for photo in photos):
             raise SystemExit("Unexpected evidence. Check the photos before deciding.")
 
+        if record:
+            record(cid, progress["events"], False)
         step(
             5,
             f"Intake opened {cid} and passed the incident, policy {number} and three photos to assessment.",
@@ -228,4 +232,6 @@ def guide(app, customer_url, adjuster_url):
             raise SystemExit(
                 "Approval saved. Customer display unconfirmed. Reload the original chat."
             )
+        if record:
+            record(cid, progress["events"], True)
         print(f"Complete — {cid} approved once for $4,859 and confirmed in both portals.")
