@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import re
 import uuid
 
 from claims_core import aws
@@ -171,6 +172,28 @@ async def _run_once(backend: str, user_id: str, session_id: str, content: types.
     return await collect_result(_events(backend, user_id, session_id, content))
 
 
+# Treat model prose as untrusted, even after the user supplied a VIN.
+_VIN = re.compile(r"(?<![A-Z0-9])(?=[A-Z0-9]{0,16}\d)[A-Z0-9]{17}(?![A-Z0-9])", re.I)
+_LABELED_VIN = re.compile(
+    r"\bVIN\b(?:\s+(?:is|number|was|provided|reported))*[\s:=(#*`-]+([A-Z0-9-]{4,32})\b", re.I
+)
+
+
+def safe_reply(text: str, messages=()) -> str:
+    """Remove standard VINs and shorter customer-provided demo identifiers."""
+    text = _VIN.sub("[VIN withheld]", text)
+    for message in messages:
+        for vin in _LABELED_VIN.findall(message):
+            if any(c.isdigit() for c in vin):
+                text = re.sub(
+                    r"(?<![A-Z0-9])" + re.escape(vin) + r"(?![A-Z0-9])",
+                    "[VIN withheld]",
+                    text,
+                    flags=re.I,
+                )
+    return text
+
+
 async def collect_result(events) -> dict:
     result = _empty_result()
     reply_chunks = []
@@ -196,7 +219,7 @@ async def collect_result(events) -> dict:
                 result["needs_more_photos"] = payload["error"]
             elif response.get("name") == "package_for_adjuster" and payload:
                 result["outcome"] = payload
-    result["reply_text"] = "\n\n".join(reply_chunks)
+    result["reply_text"] = safe_reply("\n\n".join(reply_chunks))
     outcome = result["outcome"] or {}
     if outcome.get("status") == "pending_review":
         # A recommendation is internal. Never present it as a final decision.
@@ -208,6 +231,20 @@ async def collect_result(events) -> dict:
         result["outcome"] = {"status": "pending_review"}
         if outcome.get("claim_id"):
             result["claim_id"] = outcome["claim_id"]
+    elif outcome:
+        # Auto-decisions also carry a private adjuster package in the tool event.
+        allowed = {
+            "status",
+            "claim_id",
+            "auto_approved",
+            "auto_denied",
+            "approved_amount",
+            "deductible",
+            "denial_reason",
+        }
+        result["outcome"] = {k: v for k, v in outcome.items() if k in allowed}
+        if result["outcome"].get("denial_reason"):
+            result["outcome"]["denial_reason"] = safe_reply(result["outcome"]["denial_reason"])
     return result
 
 

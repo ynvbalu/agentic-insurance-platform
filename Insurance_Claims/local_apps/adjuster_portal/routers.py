@@ -62,6 +62,13 @@ def get_claim(claim_id: str):
     if not snapshot.exists:
         raise HTTPException(status_code=404, detail="claim not found")
     doc = snapshot.to_dict()
+    # Enrich only this authorized detail response. Keep the stored VIN out
+    # of the agent handoff, customer responses and queue summaries.
+    policy = doc.get("policy") or {}
+    if doc.get("policy_number") and not policy.get("vin") and policy.get("policyholder_id"):
+        original = get_store().read("policies", doc["policy_number"]) or {}
+        if original.get("policyholder_id") == policy["policyholder_id"]:
+            doc["policy"] = {**policy, "vin": original.get("vin")}
     doc["is_auto_approved"] = doc.get("status") == "auto_approved"
     doc["is_auto_denied"] = doc.get("status") == "auto_denied"
     doc["is_resolved"] = doc.get("status") == "resolved"
