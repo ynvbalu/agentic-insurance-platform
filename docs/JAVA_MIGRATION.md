@@ -17,10 +17,10 @@ mvn -f Insurance_Claims_Java/pom.xml clean verify
 
 The first build can download dependencies from Maven Central. Add `-o` for
 subsequent offline builds once dependencies and plugins are cached. The
-Spring Boot 3.5.16 parent pins the compiler plugin (3.14.1), Surefire (3.5.6),
-JUnit Jupiter (5.12.2) and Mockito (5.17.0). Each module contains a package
-marker and tests for its classpath boundaries. No service starts during these
-checks. The core builds independently without ADK.
+Spring Boot 4.2.1 parent manages the compiler plugin (3.16.0), JUnit Jupiter
+(6.1.3) and Mockito (5.24.0). The reactor pins Surefire 3.5.6 for repeatable
+fixture loading. Each module has classpath boundary tests. The full suite
+starts loopback servers. The core builds independently without ADK.
 
 ### Step 1.2 — ADK text integration verified
 
@@ -202,7 +202,7 @@ No S3 client is used. A completed workflow returns the pending-review
 message and keeps the assessment private. Timeouts and throttling return
 `rate_limited: true` and leave the turn available for retry.
 
-From the repository root, rerun the seven HTTP tests on a free port 8080
+From the repository root, rerun the eight HTTP tests on a free port 8080
 after caching Maven dependencies. Omit the port option for ephemeral ports.
 
 ```sh
@@ -226,15 +226,31 @@ packages only the executable Spring Boot JAR on a digest-pinned Temurin
 Keep this trusted-caller PoC isolated. The smoke test disables networking
 outside the container and publishes no ports.
 
-From the repository root, use Java 21, Maven, Python 3, Bash, Docker with
-ARM64 support and Buildx. The first build needs Maven dependencies and the
-public Temurin base image. Use Maven's `-o` option after caching dependencies.
+Use Java 21, Maven, Python 3, Bash, Docker with ARM64 support, Buildx and
+Trivy. Start in the repository root. Prepare the dependencies and local
+patched base with network access. Rebuild the base after a digest change
+or when refreshing OS security updates. The base stage downloads signed
+Alpine packages. Nothing is pushed to a registry.
 
 ```sh
 cd Insurance_Claims_Java
 mvn -B -ntp clean verify
+docker buildx build --platform linux/arm64 --target patched --no-cache \
+  --load -t claims-java-base:security agentcore-runtime
+trivy image --download-db-only
+trivy image --download-java-db-only
+```
+
+Run offline from `Insurance_Claims_Java`. The smoke script uses the prepared
+base and verifies Docker reports the service healthy via `/ping`. The image
+scan checks both installed Alpine packages and the libraries inside the JAR.
+
+```sh
+mvn -o -B -ntp clean verify
 bash agentcore-runtime/smoke-arm64.sh
-trivy image --image-src docker --scanners secret --image-config-scanners secret \
+trivy fs --offline-scan --skip-db-update --skip-java-db-update --skip-check-update \
+  --include-dev-deps --scanners vuln,secret,misconfig --exit-code 1 .
+trivy image --image-src docker --scanners vuln,secret --image-config-scanners misconfig,secret \
   --offline-scan --skip-db-update --skip-java-db-update --exit-code 1 claims-java-runtime:step-1.8
 ```
 
@@ -254,7 +270,7 @@ the disposable container filesystem after the build.
    turns from the shared volume without a model key.
 
 **Phase 1 decision.** Retain Java ADK 2.0.1, LangChain4j Mistral 1.23.0 and
-Spring Boot 3.5.16. The ARM64 run used Temurin 21.0.13.1, Maven 3.9.6,
+Spring Boot (upgraded to 4.2.1 after Step 2.1). The ARM64 run used Temurin 21.0.13.1, Maven 3.9.6,
 Docker 29.5.2 and Buildx 0.39.1. All 50 offline tests and the three
 container checks passed. Live Mistral was verified in earlier JVM checks.
 The container test used no live provider or AWS services. Production
@@ -264,7 +280,31 @@ The archive check found a sample private key in Google HTTP Client 2.1.0's
 test fixtures during development. Packaging now excludes that testing
 package and retains the runtime classes. The rebuilt archive passed the
 nested scan and the final Trivy image and configuration secret scan
-reported zero findings. Vulnerability assessment is outside this step.
+reported zero findings. The subsequent security review also covers vulnerabilities.
+
+### Local security review after Step 2.1
+
+The upgrade uses Spring MVC 7, Tomcat 11, Guava 33.8.0-jre and the
+OkHttp 5.5.1 BOM. Spring MVC reads request trees with Jackson 3. The ADK
+adapters and saved checkpoints retain Jackson 2 using Boot-managed patches.
+The HTTP tests exercise wrong types, duplicate keys and trailing documents.
+The Google HTTP Client packaging step retains runtime classes, native-image
+metadata and Maven artifact identity. Its upstream build POM refers to an
+Android Guava version. Verify the resolved runtime with
+`mvn -o -pl agentcore-runtime -am dependency:tree -Dincludes=com.google.guava:guava`
+and the packaged libraries with the image scan above.
+
+The offline run after Step 2.1 passed 54 Java tests, 295 Python tests,
+13 reference cases and 12 deployment previews. The ARM64 smoke test
+verified the Docker health check, three WebP decodes, completion after
+restart and exact replay. Trivy 0.77.0 reported zero findings across the
+six project POMs, Dockerfile and rebuilt ARM64 image with the cached
+2026-12-25 database. The model was simulated. Repeat these checks after
+refreshing the databases or changing dependencies.
+
+The Java scan is separate from the existing Python and CloudFormation
+[demo review](../Insurance_Claims/deploy/aws/README.md#step-610-security-review).
+No Java exceptions were added to the scanner.
 
 ## Scope and reuse
 

@@ -46,7 +46,13 @@ mkdir -p "$stage/smoke/$classes"
 cp target/test-classes/"$classes"/ContainerSmoke*.class "$stage/smoke/$classes/"
 cp "$fixtures"/{0,1,2}.webp "$stage/smoke/"
 chmod -R a+rX "$stage/smoke"
-docker buildx build --platform linux/arm64 --network none --load -t "$image" .
+# Provision the patched base separately. No package download during the smoke test.
+base=claims-java-base:security
+docker image inspect "$base" >/dev/null || {
+    echo "Build the patched ARM64 base first (see docs/JAVA_MIGRATION.md)." >&2
+    exit 1
+}
+docker buildx build --platform linux/arm64 --network none --build-arg RUNTIME_BASE="$base" --load -t "$image" .
 platform=$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "$image")
 [[ "$platform" == linux/arm64 ]]
 [[ "$(docker image inspect -f '{{.Config.User}}' "$image")" == 10001:10001 ]]
@@ -63,6 +69,12 @@ server=$(docker create "${options[@]}" "$image")
 docker cp "$stage/smoke" "$server:/smoke"
 docker start "$server" >/dev/null
 docker exec "$server" "${probe[@]}" start
+for attempt in {1..35}; do
+    [[ "$(docker inspect -f '{{.State.Health.Status}}' "$server")" == healthy ]] && break
+    sleep 1
+done
+[[ "$(docker inspect -f '{{.State.Health.Status}}' "$server")" == healthy ]]
+echo "Docker health check passed"
 docker stop "$server" >/dev/null
 
 # A separate JVM starts Spring with an offline model and only the saved volume.

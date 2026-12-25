@@ -12,7 +12,7 @@ import io.reactivex.rxjava3.core.Flowable;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.builder.SpringApplicationBuilder;
-import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
@@ -179,8 +179,20 @@ class RuntimeHttpTest {
         var malformed = body();
         malformed.putArray("images").addArray().add(photo());
         for (var data : List.of(malformed, body().put("turn_id", "bad"), body().put("user_id", ""),
-                body().put("extra", true), body().put("text", "x".repeat(8001)), body().put("text", 0))) {
+                body().put("extra", true), body().put("text", "x".repeat(8001)), body().put("text", 0),
+                body().put("user_id", false), body().put("session_id", 1))) {
             assertTrue(post(422, data).get("detail").isArray());
+        }
+        assertEquals(0, model.calls.get());
+    }
+
+    @Test
+    void rejectsDuplicateKeysAndTrailingDocuments() throws Exception {
+        String valid = body().toString();
+        for (String json : List.of("{\"text\":\"duplicate\"," + valid.substring(1), valid + "{}")) {
+            var request = HttpRequest.newBuilder(URI.create(base + "/invocations")).timeout(Duration.ofSeconds(15))
+                    .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(json)).build();
+            assertEquals(422, client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode());
         }
         assertEquals(0, model.calls.get());
     }

@@ -15,7 +15,7 @@
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
         <dependency>
             <groupId>io.github.ynvbalu.claims</groupId>
@@ -52,7 +52,10 @@
                         <configuration>
                             <includeGroupIds>com.google.http-client</includeGroupIds>
                             <includeArtifactIds>google-http-client</includeArtifactIds>
-                            <excludes>com/google/api/client/testing/**,META-INF/MANIFEST.MF</excludes>
+                            <!-- Copy runtime files and artifact identity only. The upstream build
+                                 descriptor independently selects Android Guava, unlike this reactor. -->
+                            <includes>com/google/api/client/**,META-INF/native-image/**,META-INF/maven/**/pom.properties</includes>
+                            <excludes>com/google/api/client/testing/**</excludes>
                             <outputDirectory>${project.build.outputDirectory}</outputDirectory>
                         </configuration>
                     </execution>

@@ -1,6 +1,6 @@
 package io.github.ynvbalu.claims.runtime;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import io.github.ynvbalu.claims.agents.ClaimsWorkflow;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
@@ -51,12 +51,11 @@ public class RuntimeController {
         for (var field : FIELDS) {
             if (!body.hasNonNull(field)) return invalid(field);
         }
-        for (var names = body.fieldNames(); names.hasNext();) {
-            String name = names.next();
+        for (String name : body.propertyNames()) {
             if (!FIELDS.contains(name)) return invalid(name);
         }
-        String user = body.get("user_id").textValue();
-        String text = body.get("text").textValue();
+        String user = body.get("user_id").stringValue(null);
+        String text = body.get("text").stringValue(null);
         if (user == null || user.isEmpty() || user.codePointCount(0, user.length()) > 128) return invalid("user_id");
         if (text == null || text.codePointCount(0, text.length()) > 8000) return invalid("text");
         UUID session = uuid(body.get("session_id"));
@@ -66,7 +65,7 @@ public class RuntimeController {
         JsonNode images = body.get("images");
         if (!images.isArray()) return invalid("images");
         for (var pair : images) {
-            if (!pair.isArray() || pair.size() != 2 || !pair.get(0).isTextual() || !pair.get(1).isTextual()) {
+            if (!pair.isArray() || pair.size() != 2 || !pair.get(0).isString() || !pair.get(1).isString()) {
                 return invalid("images");
             }
         }
@@ -75,8 +74,8 @@ public class RuntimeController {
         var refs = new ArrayList<String>();
         String prefix = photoRoot + session + "/";
         for (var pair : images) {
-            String ref = pair.get(0).textValue();
-            String ext = TYPES.get(pair.get(1).textValue());
+            String ref = pair.get(0).stringValue();
+            String ext = TYPES.get(pair.get(1).stringValue());
             if (ext == null || !ref.startsWith(prefix)
                     || !ref.substring(prefix.length()).matches("[A-Za-z0-9_-]{1,200}" + Pattern.quote(ext))) {
                 return error(400, "Invalid evidence");
@@ -121,10 +120,10 @@ public class RuntimeController {
     }
 
     private static UUID uuid(JsonNode value) {
-        if (!value.isTextual()) return null;
+        if (!value.isString()) return null;
         try {
-            UUID id = UUID.fromString(value.textValue());
-            return id.toString().equalsIgnoreCase(value.textValue()) ? id : null;
+            UUID id = UUID.fromString(value.stringValue());
+            return id.toString().equalsIgnoreCase(value.stringValue()) ? id : null;
         } catch (IllegalArgumentException e) {
             return null;
         }
