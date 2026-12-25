@@ -1,39 +1,26 @@
 # Architecture
 
-Only the agent is intended for cloud deployment. The customer and adjuster
-portals run locally, sharing claims rules through `claims-core`.
-
 ## Runtime
 
-```mermaid
-flowchart LR
-    subgraph Laptop
-        Browser[Customer browser] --> Client[Customer portal]
-        Reviewer[Adjuster browser] --> Adjuster[Adjuster portal]
-    end
-    subgraph GCP
-        Agent[Vertex AI Agent Engine]
-        DB[(Firestore records)]
-        Files[(GCS evidence)]
-    end
-    Client -->|Sessions and messages| Agent
-    Client -->|Portal session and transcript| DB
-    Client -->|Photo uploads| Files
-    Agent --> DB
-    Agent --> Files
-    Adjuster --> DB
-    Adjuster --> Files
-```
+![AWS claims architecture showing portal authentication, agent execution, storage and cleanup](assets/aws-claims-architecture.png)
+
+[Open the scalable diagram](assets/aws-claims-architecture.svg) ·
+[Inspect a completed claim](demo/aws-manual-claim-5F14.pdf)
+
+1. Cognito authenticates customers and adjusters. HTTPS routes each browser
+   to its FastAPI portal on ECS Fargate.
+2. The customer service sends a signed AWS SDK request to Bedrock AgentCore
+   Runtime. Google ADK coordinates four agents in one runtime. LiteLLM calls
+   the external Mistral API with the key retrieved from Secrets Manager.
+3. Both portals and the workflow use DynamoDB for records and S3 for photos.
+   The adjuster service reads pending claims and saves the human decision
+   without invoking the agents.
+4. EventBridge Scheduler starts CodeBuild cleanup after four hours. The
+   operator verifies the inventory and removes the independent execution role.
 
 For local development, `AGENT_BACKEND=local` runs the workflow inside the
-customer portal, while `CLAIMS_STORE=local` uses SQLite and local evidence
-files. The Mistral model call still uses a remote API. ADK's web UI can run
-the agent separately for debugging.
-
-The browser talks to its local FastAPI server. Server-side Application
-Default Credentials authorize cloud access; Agent Engine uses its runtime
-service account. The agent and adjuster must point to the same records
-store, and all photo readers must be able to access the evidence location.
+customer portal. `CLAIMS_STORE=local` uses SQLite and local files. Mistral
+still receives claim text and photos, so use synthetic data in both modes.
 
 ## Package boundaries
 
@@ -45,9 +32,8 @@ flowchart TD
 ```
 
 The root uv workspace coordinates one lockfile and local environment.
-Each member declares its own dependencies. Deployment exports only the
-agent's dependencies and bundles the agent and shared core; local portal
-code and browser assets stay on the laptop.
+Each member declares its own dependencies. ECR holds two images for AWS.
+Both portal services share the AMD64 image. AgentCore runs the ARM64 image.
 
 ## Claim flow
 
@@ -67,14 +53,10 @@ use model judgment, as specified in the [claims policy](claims_handling_policy.m
 
 ## State
 
-Chat sessions and claims records have different lifetimes. Local ADK
-sessions are in memory; Vertex sessions belong to the deployed agent.
-The customer portal stores its session metadata and transcript in
-`client_sessions`, allowing Vertex conversations to resume after a portal
-restart. Durable records live in SQLite or Firestore; photo bytes live
-in local files or GCS. Outcome records are application data, not an
-independently immutable audit service.
+Local ADK sessions live in memory. Save the report before stopping the
+portals. On AWS, the DynamoDB `adk_sessions` snapshot preserves ordered
+tool calls and handoffs. Use CloudWatch for service logs and the decision
+record to verify the human outcome. Save sanitized evidence before teardown.
 
-The refactor retains the existing record shapes and demo decision rules.
-It does not migrate a remote datastore or deploy resources on startup.
-See [data](data.md) and [deployment](deployment.md) for those explicit steps.
+See [AWS deployment](../../docs/AWS_DEPLOYMENT.md) and
+[cleanup verification](../../docs/AWS_CLEANUP.md).

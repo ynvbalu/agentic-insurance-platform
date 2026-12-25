@@ -39,25 +39,15 @@ workflow in process. Both portals use SQLite and local photo files.
 
 ## AWS deployment
 
-```mermaid
-flowchart TD
-    Driver[Customer] --> LB[HTTPS application load balancer]
-    Reviewer[Adjuster] --> LB
-    LB --> C[Customer portal on Fargate]
-    LB --> A[Adjuster portal on Fargate]
-    C -. Sign-in .-> Auth[Amazon Cognito]
-    A -. Sign-in .-> Auth
-    C -->|Signed invocation| R[Amazon Bedrock AgentCore Runtime]
-    R --> W[Google ADK workflow]
-    W -->|LiteLLM| M[Mistral API]
-    R --> K[AWS Secrets Manager]
-    C --> D[(DynamoDB)]
-    A --> D
-    W --> D
-    C --> S[Amazon S3 photos]
-    A --> S
-    W --> S
-```
+![AWS claims architecture from both portals through AgentCore and shared storage](docs/assets/aws-claims-architecture.png)
+
+[Scalable diagram](docs/assets/aws-claims-architecture.svg) ·
+[Architecture guide](docs/architecture.md) ·
+[Step 6.12 results](docs/phase-6-implementation-plan.md)
+
+The latest manual AWS claim ended in a $4,859 human approval.
+Read the [PDF report](docs/demo/aws-manual-claim-5F14.pdf) or download
+the [HTML timeline](docs/demo/aws-manual-claim-5F14.html) to open locally.
 
 - **Compute.** Docker builds two images for Amazon ECR. Both ECS Fargate
   services share the AMD64 portal image. One ARM64 AgentCore runtime hosts

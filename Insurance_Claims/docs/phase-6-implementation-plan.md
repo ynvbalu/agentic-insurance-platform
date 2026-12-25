@@ -1,8 +1,9 @@
 # Phase 6 — Self-contained AI-assisted deployment
 
-**Step 6.12 is in progress.** Codex passed local acceptance. Independent
-Claude Code validation is deferred and optional. Live AWS acceptance remains
-pending and will be completed separately after the private merge into `main`.
+**Step 6.12 is partially complete.** Codex passed local acceptance. After the
+private merge, AWS deployment and a manual claim passed. Automated cloud
+testing and cleanup verification remain open. Claude Code validation is optional
+and deferred.
 Use the [current quick start](../../README.md#quick-start) and
 [shared workflow](../../docs/AI_GUIDE.md) for executable instructions.
 
@@ -291,19 +292,40 @@ does not block Phase 6 acceptance or merge review. Contributors with access
 can use [CLAUDE.md](../../CLAUDE.md) and the same starting prompt in a new
 clone and fresh session. Record the revision and results separately from Codex.
 
-#### Live AWS acceptance — pending
+#### Live AWS acceptance — partially complete
 
-The following checks remain open after the merge. Obtain separate
-approval before live AWS testing, which may consume credits. Use the
-operator's own Mistral account for live inference.
+On December 25, 2026, `main` at `36846c2` deployed in `us-east-2` in
+**39 minutes 14 seconds** including approvals. Timing excludes setup,
+local image tests and the manual walkthrough. An earlier failed deployment
+was cleaned up twice and checked against its baseline. That recovery covered
+a different run.
 
-- [ ] Approved AWS deployment succeeds in the user's account.
-- [ ] Cloud walkthrough and automated claim tests pass.
-- [ ] Manual cleanup succeeds and a second pass is safe.
-- [ ] A separate timed rehearsal proves automatic cleanup and executor removal.
-- [ ] Final inventory comparison finds no demo-owned leftovers or missing
-      baseline resources. Report shared roles and remaining credits separately.
-- [ ] Generate sanitized HTML and PDF reports from the cloud run and verify them offline.
+- [x] Preflight and deployment passed in the original account. Both portals,
+      Cognito and AgentCore were available. The four-hour timer was enabled.
+- [x] The operator created a fresh policy, submitted three synthetic photos
+      and approved the high-priority claim ending in **5F14**. Four agents
+      completed three handoffs and ten tool calls with ten results and no tool errors.
+- [x] The ADK snapshot, S3 photos and DynamoDB decision were checked.
+      The single $4,859 approval exceeded the estimate's upper bound by
+      $546.50 and stayed $141 below the $5,000 policy limit. No pending
+      decision remained. The final customer view was not independently checked.
+- [x] Reviewed the sanitized [HTML timeline](demo/aws-manual-claim-5F14.html)
+      and [PDF report](demo/aws-manual-claim-5F14.pdf) offline.
+      See the [AWS architecture](assets/aws-claims-architecture.png).
+
+**Remaining acceptance checks** require separate approval for live AWS work.
+
+- [ ] Run automated cloud claim tests with their expected fixtures and verify
+      the final customer and adjuster views.
+- [ ] Verify manual cleanup and a safe second pass for a successful deployment.
+- [ ] Observe a separate timed cleanup through completion and verify operator
+      removal of the independent execution role.
+- [ ] Compare final inventory against the baseline, including shared roles,
+      and check remaining credits privately.
+
+Deployment in a cohort member's separate account remains unverified.
+Follow the [deployment guide](../../docs/AWS_DEPLOYMENT.md) and
+[cleanup guide](../../docs/AWS_CLEANUP.md) for each new trial.
 
 ## Delivery and merge sequence
 
@@ -317,5 +339,5 @@ repository before live AWS acceptance. The merge does not authorize AWS activity
 | 6.6–6.7 | Cleanup fixes and AWS account validation |
 | 6.8–6.9 | AWS deployment, guided demonstration and automated testing |
 | 6.10–6.11 | Security, documentation and offline validation |
-| 6.12 | Codex local acceptance passed. Live AWS acceptance pending. Claude Code deferred. |
-| Final review | Merge into `main` with the repository private. Track live AWS acceptance separately. |
+| 6.12 | Codex local, AWS deployment and manual claim passed. Automated cloud tests and cleanup checks remain open. Claude Code deferred. |
+| Final review | Merged into private `main`. Track remaining AWS checks separately. |

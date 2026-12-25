@@ -48,6 +48,32 @@ to Mistral and use your quota. No AWS account is needed for local use.
 
 [View the $4,859 claim walkthrough (PDF)](Insurance_Claims/docs/demo/Claims-Demo.pdf) for screenshots of the customer portal, adjuster review and agent timeline.
 
+## AWS demo results
+
+On December 25, 2026, deployment from `main` took **39 minutes 14 seconds**
+including interactive approvals. This single run excludes local preparation
+and the claim walkthrough. An adjuster approved a synthetic **$4,859** claim
+after four agents completed three handoffs and ten tool calls.
+
+[Read the sanitized PDF](Insurance_Claims/docs/demo/aws-manual-claim-5F14.pdf) ·
+[Download the HTML timeline](Insurance_Claims/docs/demo/aws-manual-claim-5F14.html) and open it locally ·
+[Check Step 6.12 results and remaining work](Insurance_Claims/docs/phase-6-implementation-plan.md)
+
+![Customer and adjuster portals on ECS Fargate, with the customer service invoking four ADK agents on AgentCore](Insurance_Claims/docs/assets/aws-claims-architecture.png)
+
+[Open the scalable diagram](Insurance_Claims/docs/assets/aws-claims-architecture.svg) ·
+[Explore the architecture](Insurance_Claims/docs/architecture.md)
+
+**Trying this in your own AWS account?** Start locally, then run `./demo aws plan`
+offline. Follow the [deployment guide](docs/AWS_DEPLOYMENT.md) with your own
+Mistral key, Docker Buildx for AMD64 and ARM64, Trivy and a temporary AWS CLI
+session. Preflight checks Free Plan eligibility, credits, permissions and quotas
+in `us-east-2`. Charges are possible. A second account has yet to be tested.
+
+The four-hour timer starts cleanup. Follow the [cleanup guide](docs/AWS_CLEANUP.md)
+to verify deletion and remove the independent execution role. Automated cloud
+claim testing and full teardown verification remain open for this revision.
+
 ## How the four agents work together
 
 See the [four agents and their handoffs](docs/DEMO_WALKTHROUGH.md#how-the-four-agents-work-together)

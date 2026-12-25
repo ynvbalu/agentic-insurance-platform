@@ -29,10 +29,13 @@ def risk(name, data):
         return "private file"
     if name.lower().endswith(".pdf"):
         # Require independent review of changed PDFs, including embedded screenshots.
-        if (
-            hashlib.sha256(data).hexdigest()
-            != "d462cd893208ae08ee3bb1595fd26ac99720b75e76f0101e0c50eb0e24503985"
-        ):
+        reviewed = {
+            "Insurance_Claims/docs/demo/Claims-Demo.pdf":
+                "d462cd893208ae08ee3bb1595fd26ac99720b75e76f0101e0c50eb0e24503985",
+            "Insurance_Claims/docs/demo/aws-manual-claim-5F14.pdf":
+                "d7cc2a68a901901ec5ee7172b33985af17b2709db983f2b894264b372fb63bbf",
+        }
+        if hashlib.sha256(data).hexdigest() != reviewed.get(name):
             return "unreviewed PDF"
         reader = PdfReader(BytesIO(data))
         data += b"\n" + "\n".join(page.extract_text() for page in reader.pages).encode()

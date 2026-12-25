@@ -1,6 +1,18 @@
 # Reproduce the claims demo
 
-## Read the evidence offline
+## Manual AWS claim ending in 5F14
+
+[Read the sanitized PDF](aws-manual-claim-5F14.pdf) or download the
+[HTML report](aws-manual-claim-5F14.html) and open it in a browser.
+Both cover the same synthetic claim. Follow the three handoffs, then compare
+the $3,105–$4,312.50 estimate with the adjuster's $4,859 decision.
+The final decision came from the human reviewer. The evidence combines
+saved ADK events with the resolved claim record.
+
+See the [AWS diagram](../assets/aws-claims-architecture.png) and
+[Step 6.12 acceptance record](../phase-6-implementation-plan.md) for scope.
+
+## Earlier runs to review offline
 
 [View the $4,859 claim walkthrough (PDF)](Claims-Demo.pdf) for screenshots of the customer portal, adjuster review and agent timeline.
 
