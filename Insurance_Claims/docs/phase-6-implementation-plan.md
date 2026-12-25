@@ -2,7 +2,7 @@
 
 **Step 6.12 is in progress.** Codex passed local acceptance. Independent
 Claude Code validation is deferred and optional. Live AWS acceptance remains
-pending. Keep the pull request in draft until the required checks pass.
+pending and will be completed separately after the private merge into `main`.
 Use the [current quick start](../../README.md#quick-start) and
 [shared workflow](../../docs/AI_GUIDE.md) for executable instructions.
 
@@ -293,7 +293,7 @@ clone and fresh session. Record the revision and results separately from Codex.
 
 #### Live AWS acceptance — pending
 
-The following checks remain required before final review. Obtain separate
+The following checks remain open after the merge. Obtain separate
 approval before live AWS testing, which may consume credits. Use the
 operator's own Mistral account for live inference.
 
@@ -307,8 +307,8 @@ operator's own Mistral account for live inference.
 
 ## Delivery and merge sequence
 
-Keep the existing feature branch and draft pull request throughout Phase 6.
-Validate each step and use these commit milestones.
+The owner approved merging the locally validated changes into the private
+repository before live AWS acceptance. The merge does not authorize AWS activity.
 
 | Steps | Milestone |
 | --- | --- |
@@ -318,4 +318,4 @@ Validate each step and use these commit milestones.
 | 6.8–6.9 | AWS deployment, guided demonstration and automated testing |
 | 6.10–6.11 | Security, documentation and offline validation |
 | 6.12 | Codex local acceptance passed. Live AWS acceptance pending. Claude Code deferred. |
-| Final review | Review the pull request and merge into `main` after acceptance |
+| Final review | Merge into `main` with the repository private. Track live AWS acceptance separately. |
