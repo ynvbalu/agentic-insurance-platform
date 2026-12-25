@@ -7,7 +7,10 @@ import com.google.adk.models.BaseLlm;
 import com.google.adk.models.LlmRequest;
 import com.google.adk.runner.Runner;
 import com.google.adk.sessions.InMemorySessionService;
+import com.google.adk.sessions.Session;
 import com.google.adk.workflow.FunctionNodes;
+import com.google.adk.workflow.RequestInput;
+import com.google.genai.types.FunctionResponse;
 import com.google.adk.workflow.Workflow;
 import com.google.genai.types.Content;
 import com.google.genai.types.GenerateContentConfig;
@@ -15,15 +18,19 @@ import com.google.genai.types.Part;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 
-/** One in-memory ADK run. Both lookup and evidence resolution must be customer-scoped. */
+/** ADK graph with a serializable session boundary. Both lookup and evidence resolution must be customer-scoped. */
 public final class ClaimsWorkflow {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String APP = "claims";
     private static final String USER = "local";
-    private final App app;
+    private final BaseLlm text;
+    private final BaseLlm vision;
+    private final Function<String, Optional<PolicyTools.Policy>> lookup;
 
     public record Claim(String claimId, String policyNumber, String incidentType,
                         String description, List<String> evidence) {
@@ -53,7 +60,26 @@ public final class ClaimsWorkflow {
 
     public ClaimsWorkflow(BaseLlm text, BaseLlm vision,
                           Function<String, Optional<PolicyTools.Policy>> lookup) {
-        var intake = FunctionNodes.of("intake", Claim.class, Handoff.class, (ctx, claim) -> {
+        this.text = text;
+        this.vision = vision;
+        this.lookup = lookup;
+    }
+
+    private App application(Waiting pending) {
+        var intake = FunctionNodes.builder(Claim.class, Handoff.class).name("intake")
+                .rerunOnResume(true).waitForOutput(true).body((ctx, original) -> {
+            Claim claim = original;
+            // ADK retains earlier answers too. Only consume the outstanding interrupt.
+            if (pending != null) {
+                Object answer = ctx.resumeInputs().get(pending.requestId());
+                if (answer == null) {
+                    throw new IllegalStateException("Missing intake response");
+                }
+                claim = JSON.convertValue(answer, Claim.class);
+                if (!original.claimId().equals(claim.claimId())) {
+                    throw new IllegalStateException("Claim identity mismatch");
+                }
+            }
             if (claim.incomplete()) {
                 return FunctionNodes.requestInput("claim_details", "Supply claim, policy, incident and photos.");
             }
@@ -66,7 +92,7 @@ public final class ClaimsWorkflow {
                     (int) coverage.get("limit_dollars"));
             return new Handoff("intake", facts, ask(text,
                     "Intake: summarize the reported incident for assessment.", facts, List.of()));
-        });
+        }).build();
         var assessment = FunctionNodes.of("assessment", Handoff.class, Handoff.class, (ctx, in) ->
                 new Handoff("assessment", in.context(), ask(vision,
                         "Assessment: distinguish visible panel damage from reported symptoms. "
@@ -80,23 +106,48 @@ public final class ClaimsWorkflow {
                         + "Omit internal details.", in, List.of()));
         var graph = Workflow.builder().name("claims_workflow")
                 .edges(g -> g.fromStart().chain(intake, assessment, escalation, reply)).build();
-        app = App.builder().name(APP).rootNode(graph).build();
+        return App.builder().name(APP).rootNode(graph).build();
     }
 
+    public record TurnResult(Result result, String sessionJson) {}
+
     public Result run(Claim claim) {
+        return turn(USER, UUID.randomUUID().toString(), claim, null, null).result();
+    }
+
+    /** Resume only from a trusted checkpoint and answer its outstanding ADK input request. */
+    public TurnResult turn(String owner, String id, Claim claim, String snapshot, Waiting pending) {
+        if ((snapshot == null) != (pending == null)) {
+            throw new IllegalArgumentException("Incomplete resume state");
+        }
         var sessions = new InMemorySessionService();
-        var runner = Runner.builder().app(app).sessionService(sessions).build();
+        var runner = Runner.builder().app(application(pending)).sessionService(sessions).build();
         try {
-            var session = sessions.createSession(APP, USER, null, null).blockingGet();
-            var message = Content.fromParts(Part.fromText(json(claim)));
-            var events = runner.runAsync(USER, session.id(), message).toList().blockingGet();
+            var session = sessions.createSession(APP, owner, null, id).blockingGet();
+            Content message;
+            if (snapshot == null) {
+                message = Content.fromParts(Part.fromText(json(claim)));
+            } else {
+                var saved = Session.fromJson(snapshot);
+                if (!APP.equals(saved.appName()) || !owner.equals(saved.userId()) || !id.equals(saved.id())) {
+                    throw new SecurityException("Checkpoint identity mismatch");
+                }
+                for (var prior : saved.events()) {
+                    sessions.appendEvent(session, prior).blockingGet();
+                }
+                var response = FunctionResponse.builder().name(RequestInput.FUNCTION_CALL_NAME)
+                        .id(pending.requestId()).response(Map.of("result", json(claim))).build();
+                message = Content.fromParts(Part.builder().functionResponse(response).build());
+            }
+            var events = runner.runAsync(owner, id, message).toList().blockingGet();
+            String checkpoint = sessions.getSession(APP, owner, id, Optional.empty()).blockingGet().toJson();
             var handoffs = new ArrayList<Handoff>();
             String reply = null;
             for (var event : events) {
                 String node = event.nodeName().orElse("");
                 if (node.equals("intake") && event.longRunningToolIds().isPresent()
                         && !event.longRunningToolIds().get().isEmpty()) {
-                    return new Waiting(event.longRunningToolIds().get().iterator().next());
+                    return new TurnResult(new Waiting(event.longRunningToolIds().get().iterator().next()), checkpoint);
                 }
                 if (event.output().isEmpty()) {
                     continue;
@@ -112,7 +163,7 @@ public final class ClaimsWorkflow {
             if (reply == null || handoffs.size() != 3) {
                 throw new IllegalStateException("Incomplete ADK workflow");
             }
-            return new Completed(handoffs, reply);
+            return new TurnResult(new Completed(handoffs, reply), checkpoint);
         } finally {
             runner.close().blockingAwait();
         }

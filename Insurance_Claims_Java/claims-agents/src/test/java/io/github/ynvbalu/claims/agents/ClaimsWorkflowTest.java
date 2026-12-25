@@ -96,4 +96,38 @@ class ClaimsWorkflowTest {
         assertThrows(RuntimeException.class, () -> workflow.run(CLAIM));
         assertEquals(2, requests.size());
     }
+
+    @Test
+    void resumesTheOriginalInvocation() throws Exception {
+        var partial = new ClaimsWorkflow.Claim(CLAIM.claimId(), CLAIM.policyNumber(), "collision", null, CLAIM.evidence());
+        var first = workflow.turn("owner", "session", partial, null, null);
+        var waiting = assertInstanceOf(ClaimsWorkflow.Waiting.class, first.result());
+        assertThrows(SecurityException.class, () ->
+                workflow.turn("other", "session", CLAIM, first.sessionJson(), waiting));
+        var next = workflow.turn("owner", "session", CLAIM, first.sessionJson(), waiting);
+        verifyChain(assertInstanceOf(ClaimsWorkflow.Completed.class, next.result()));
+        var invocation = com.google.adk.sessions.Session.fromJson(first.sessionJson()).events().getFirst().invocationId();
+        assertFalse(invocation.isBlank());
+        assertTrue(com.google.adk.sessions.Session.fromJson(next.sessionJson()).events().stream()
+                .allMatch(event -> invocation.equals(event.invocationId())));
+    }
+
+    @Test
+    void acceptsSuccessiveCorrectionsWithoutLosingTheLatestAnswer() {
+        var start = new ClaimsWorkflow.Claim(CLAIM.claimId(), "unknown", null, null, CLAIM.evidence());
+        var partial = new ClaimsWorkflow.Claim(CLAIM.claimId(), "unknown", "collision", null, CLAIM.evidence());
+        var wrong = new ClaimsWorkflow.Claim(CLAIM.claimId(), "unknown", "collision", CLAIM.description(), CLAIM.evidence());
+        var first = workflow.turn("owner", "session", start, null, null);
+        var second = workflow.turn("owner", "session", partial, first.sessionJson(),
+                assertInstanceOf(ClaimsWorkflow.Waiting.class, first.result()));
+        assertEquals(new ClaimsWorkflow.Waiting("claim_details"), second.result());
+        var third = workflow.turn("owner", "session", wrong, second.sessionJson(),
+                assertInstanceOf(ClaimsWorkflow.Waiting.class, second.result()));
+        assertEquals(new ClaimsWorkflow.Waiting("policy_details"), third.result());
+        assertTrue(requests.isEmpty());
+        var last = workflow.turn("owner", "session", CLAIM, third.sessionJson(),
+                assertInstanceOf(ClaimsWorkflow.Waiting.class, third.result()));
+        verifyChain(assertInstanceOf(ClaimsWorkflow.Completed.class, last.result()));
+        assertEquals(4, requests.size());
+    }
 }

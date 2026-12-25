@@ -1,9 +1,9 @@
 # Java migration plan
 
-**Steps 1.1–1.5 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
+**Steps 1.1–1.6 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
 and five module boundaries are in place on `feature/java-agentcore-deployment`.
 The Python application at `4bc31d4` (v1.0.0) remains the reference for the
-quick start. Step 1.6 and later steps are pending. This plan grants no
+quick start. Step 1.7 and later steps are pending. This plan grants no
 permission to use a live model, provision AWS resources or publish a release.
 
 ### Verify Step 1.1 locally
@@ -60,8 +60,7 @@ The offline suite passed 14 tests. A loopback server checked two replays
 against the [three WebP fixtures](../Insurance_Claims/data/seed/photos/CLM-93776584/).
 Each request contained the three original files once each in order.
 The serialized ADK input stayed reference-only. Captured logs and test
-reports contained no photo payloads or key. Durable session persistence
-will be tested separately in Step 1.6.
+reports contained no photo payloads or key. Step 1.6 covers durable session persistence.
 
 **Live result — passed with Mistral Medium.** The Java photo factory
 `withPhotos` selects `mistral-medium-latest`. The text factory `create`
@@ -132,7 +131,7 @@ synthetic claim produced three handoffs from Intake to Assessment to
 Escalation to Reply. Mistral Small handled the three text roles. Only
 Assessment sent the three sample WebP photos to Mistral Medium, which
 identified the hood. Reply mentioned review. No approval or payment occurs.
-Runs are in memory. Restoring a waiting claim is part of Step 1.6.
+Step 1.6 adds recovery around this in-memory graph.
 
 With a cached build, explicit approval and a private `MISTRAL_API_KEY`,
 run this opt-in test from the repository root. It uses Mistral quota for
@@ -141,6 +140,43 @@ four requests. Confirm one test ran with no skips.
 ```sh
 CLAIMS_MISTRAL_WORKFLOW_LIVE=true mvn -o -f Insurance_Claims_Java/pom.xml \
   -pl claims-agents -am -Dtest=ClaimsWorkflowLiveIT -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+### Step 1.6 — Local checkpoint and recovery verified
+
+[DurableTurns](../Insurance_Claims_Java/agentcore-runtime/src/main/java/io/github/ynvbalu/claims/runtime/DurableTurns.java)
+binds a session to an authenticated owner and a fixed claim ID. Each successful
+turn saves a versioned ADK session, claim fields, evidence references and
+response receipts. The next turn supplies only changed fields. Intake uses
+the outstanding request ID because ADK can retain several earlier answers.
+
+[SessionFiles](../Insurance_Claims_Java/agentcore-runtime/src/main/java/io/github/ynvbalu/claims/runtime/SessionFiles.java)
+uses a private local POSIX directory, JVM and file locks, and atomic replacement.
+Use synthetic data only. Checkpoints contain plaintext claim information.
+Tests use temporary directories. Keep other local runs under ignored `.local/`.
+This store requires the same filesystem across restarts. Distributed storage
+and HTTP endpoints are outside this step.
+
+The offline reactor passed 43 tests. Coverage includes successive intake
+corrections, mismatched owners, incompatible checkpoints, conflicting turn
+IDs, concurrent retries and stale writes. A failed lookup left the prior
+checkpoint unchanged. A retry with the same turn ID and request fingerprint
+returns the recorded response. A crash before the atomic save may require
+repeating an uncommitted model call.
+
+The live test started a synthetic claim with three photo references and a
+missing description. A second JVM restored intake, supplied the description
+and completed all three handoffs with Mistral. A third JVM without the API
+key replayed both turns. The completed response digest matched and the
+checkpoint was unchanged. The checkpoint contained no API key or photo bytes.
+
+With a cached build, approval and a private `MISTRAL_API_KEY`, run from the
+repository root. The resume process sends the sample photos and uses quota
+for four model requests. Confirm one test ran with no skips.
+
+```sh
+CLAIMS_MISTRAL_RECOVERY_LIVE=true mvn -o -f Insurance_Claims_Java/pom.xml \
+  -pl agentcore-runtime -am -Dtest=RecoveryLiveIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 ## Scope and reuse
