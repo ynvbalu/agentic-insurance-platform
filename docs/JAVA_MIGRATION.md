@@ -1,9 +1,9 @@
 # Java migration plan
 
-**Phase 1 and Step 2.1 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
+**Phase 1 and Steps 2.1–2.2 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
 and five module boundaries are in place on `feature/java-agentcore-deployment`.
 The Python application at `4bc31d4` (v1.0.0) remains the reference for the
-quick start. Step 2.2 and later steps are pending. This plan grants no
+quick start. Step 2.3 and later steps are pending. This plan grants no
 permission to use a live model, provision AWS resources or publish a release.
 
 ### Verify Step 1.1 locally
@@ -404,7 +404,7 @@ and Maven cache. The Python check rebuilds the outputs in memory and fails
 on any difference. Only use `--write` after reviewing an intentional contract
 change. The [Java fixture tests](../Insurance_Claims_Java/claims-core/src/test/java/io/github/ynvbalu/claims/core/PythonContractTest.java)
 read the same JSON with test-only Jackson and check the shape and reference
-values. Implementing equivalent Java calculations belongs to Step 2.2.
+values. Step 2.2 also evaluates each case with the Java rules.
 
 ```sh
 Insurance_Claims/.venv/bin/python -IB Insurance_Claims_Java/claims-core/capture_contract.py
@@ -449,6 +449,32 @@ $3,591–$4,987.50 and the synthetic adjuster approves $4,859. The remaining
 cases cover expired and missing coverage, policy caps, the deductible
 floor, exact priority thresholds, hard and soft risk, mismatched VIN,
 insufficient photos and missing pricing.
+
+### Step 2.2 — Deterministic rules in Java
+
+The core takes fixed inputs, timestamps and prior records from its caller.
+It has no runtime dependency on ADK, a model, a database or a cloud SDK.
+
+- [ClaimRules](../Insurance_Claims_Java/claims-core/src/main/java/io/github/ynvbalu/claims/core/ClaimRules.java)
+  validates policy terms and evidence, checks local VIN lookup, applies
+  coverage conditions and identifies risk signals.
+- [RepairRules](../Insurance_Claims_Java/claims-core/src/main/java/io/github/ynvbalu/claims/core/RepairRules.java)
+  checks each proposed part against its source. It uses BigDecimal and
+  rounds each line and each aggregate independently to cents, ties to even.
+- [DecisionRules](../Insurance_Claims_Java/claims-core/src/main/java/io/github/ynvbalu/claims/core/DecisionRules.java)
+  calculates priority and recommendations, applies automatic outcomes and
+  validates adjuster decisions. Supply the current outcome on a retry.
+  A duplicate submission returns that outcome and a second decision is
+  rejected. Database-level concurrency and rollback belong to Step 2.3.
+
+Run the two Step 2.1 commands above. The [comparison tests](../Insurance_Claims_Java/claims-core/src/test/java/io/github/ynvbalu/claims/core/ClaimParityTest.java)
+evaluate all 13 saved Python inputs and compare the complete expected JSON
+trees, including reasons, money, status, history and decision logs.
+Numbers are compared by value. The [boundary tests](../Insurance_Claims_Java/claims-core/src/test/java/io/github/ynvbalu/claims/core/ClaimRulesTest.java)
+also exercise the date and confidence cutoffs, driver exclusions, policy
+limits, vehicle reuse, unsupported parts and repeated submissions.
+The recorded cases agree. Exact decimal arithmetic can differ from Python
+binary floating point on other inputs near half-cent boundaries.
 
 ## Phase 3 — Customer and adjuster portals
 
