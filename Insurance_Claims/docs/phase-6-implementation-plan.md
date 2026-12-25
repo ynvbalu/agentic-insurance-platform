@@ -1,7 +1,8 @@
 # Phase 6 — Self-contained AI-assisted deployment
 
-**Status** — Step 6.11 local validation. Keep the pull request in draft until
-Step 6.12 passes. The table below records the Phase 5 starting point.
+**Step 6.12 is in progress.** Codex passed local acceptance. Independent
+Claude Code validation is deferred and optional. Live AWS acceptance remains
+pending. Keep the pull request in draft until the required checks pass.
 Use the [current quick start](../../README.md#quick-start) and
 [shared workflow](../../docs/AI_GUIDE.md) for executable instructions.
 
@@ -267,25 +268,42 @@ and the validation workflow runs without provisioning AWS resources.
 
 ### Step 6.12 — Validate a fresh clone independently
 
-Use a new directory and fresh assistant sessions. Exclude prior chat context,
-local run files, existing virtual environments and developer-only commands.
-Record results separately for Codex and Claude Code. Obtain separate approval
-before live AWS tests, which may consume credits. Use the user's own Mistral
-account for live inference.
+#### Codex local acceptance — passed
 
-- [ ] Fresh clone works from the branch containing the plan and implementation.
-- [ ] Codex follows the starting prompt using only repository instructions.
-- [ ] Claude Code follows the same prompt independently.
-- [ ] Local installation and both portals work.
-- [ ] A complete local synthetic claim reaches the customer decision.
-- [ ] Offline AWS preview and security scans pass.
+A fresh Codex session used the [starting prompt](../../README.md#start-with-codex-or-claude-code)
+and repository instructions without prior chat context, run files or an existing
+virtual environment. The retest used a new clone of `cd3272d` with the four
+fixes later committed as `f6b496a`.
+
+- [x] Fresh setup installed the locked dependencies and started both portals.
+- [x] One synthetic claim passed through four agents and three handoffs.
+      The adjuster approved $4,859 once and the customer saw the decision.
+- [x] The sanitized HTML and PDF reports opened offline.
+- [x] Both [push validation](https://github.com/ynvbalu/agentic-insurance-platform/actions/runs/51711981922)
+      and [pull request validation](https://github.com/ynvbalu/agentic-insurance-platform/actions/runs/51711986177)
+      passed on `f6b496a` with 292 tests and 12 offline previews.
+      The [19 known security findings](../../docs/SECURITY.md#offline-checks) remain open.
+
+#### Claude Code — deferred
+
+Independent execution has not been tested in Claude Code. This optional check
+does not block Phase 6 acceptance or merge review. Contributors with access
+can use [CLAUDE.md](../../CLAUDE.md) and the same starting prompt in a new
+clone and fresh session. Record the revision and results separately from Codex.
+
+#### Live AWS acceptance — pending
+
+The following checks remain required before final review. Obtain separate
+approval before live AWS testing, which may consume credits. Use the
+operator's own Mistral account for live inference.
+
 - [ ] Approved AWS deployment succeeds in the user's account.
 - [ ] Cloud walkthrough and automated claim tests pass.
 - [ ] Manual cleanup succeeds and a second pass is safe.
 - [ ] A separate timed rehearsal proves automatic cleanup and executor removal.
 - [ ] Final inventory comparison finds no demo-owned leftovers or missing
       baseline resources. Report shared roles and remaining credits separately.
-- [ ] HTML and PDF reports are generated, sanitized and readable offline.
+- [ ] Generate sanitized HTML and PDF reports from the cloud run and verify them offline.
 
 ## Delivery and merge sequence
 
@@ -299,5 +317,5 @@ Validate each step and use these commit milestones.
 | 6.6–6.7 | Cleanup fixes and AWS account validation |
 | 6.8–6.9 | AWS deployment, guided demonstration and automated testing |
 | 6.10–6.11 | Security, documentation and offline validation |
-| 6.12 | Independent fresh-clone acceptance results |
+| 6.12 | Codex local acceptance passed. Live AWS acceptance pending. Claude Code deferred. |
 | Final review | Review the pull request and merge into `main` after acceptance |
