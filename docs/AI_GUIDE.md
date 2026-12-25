@@ -145,12 +145,9 @@ and mark unavailable checks explicitly. Never invent missing events.
 
 ## AWS approval and deployment sequence
 
-**Preview only.** Run `./deploy/aws/deploy.sh --demo` without account or apply
-flags for the offline preview. It creates no resources. Read the
-[AWS operator guide](../Insurance_Claims/deploy/aws/README.md) and
-[deployment plan](../Insurance_Claims/docs/aws-deployment-plan.md).
-The existing CLI does not deploy the entire application. Explain that
-limitation before offering a live run. Never arm a timer for a preview.
+**Preview only.** From the root, use `./demo aws plan`. It estimates the
+cost, renders templates and calculates a hypothetical four-hour deadline
+offline. See the [AWS operator guide](../Insurance_Claims/deploy/aws/README.md).
 
 **Authorized read-only checks.** Use the user's temporary AWS session.
 Keep `ACCOUNT` as the privately verified expected account number and `RUN`
@@ -172,32 +169,20 @@ permission to create resources. Keep the 30-minute rehearsal separate
 from the four-hour demo. Confirm there is a reviewed path to complete and
 clean up the requested stages before starting.
 
-**Approved demo only.** Follow the operator guide in this order.
+**Approved demo only.** From a clean reviewed checkout, run
+`./demo aws deploy --account "$ACCOUNT"` in an interactive terminal.
+Check Trivy and Docker Buildx first. The operator enters private passwords
+and confirms the revision, cleanup run and individual change sets. Do not
+arm separate cleanup controls before this command. It verifies the original
+inventory, creates and checks the timer, provisions the foundation, loads
+Mistral and synthetic data, scans and publishes images, verifies AgentCore
+with a synthetic photo, deploys both portals, binds Cognito callbacks and
+checks protected endpoints. Keep the run ID and deadline for cleanup.
+Only share URLs once the checks succeed. A successful deployment does not
+establish that a complete authenticated claim has passed.
 
-1. Preserve the original baseline. The command
-   `./deploy/aws/deploy.sh --arm-demo-cleanup --account "$ACCOUNT"`
-   records inventories and arms only the independent executor and six
-   cleanup controls. Keep the original run ID. Check the timer with
-   `./deploy/aws/verify.sh --cleanup-only --account "$ACCOUNT" --run-id "$RUN"`.
-2. Before each approved stage, recheck the remaining time and credit
-   headroom. Record exact stack IDs before executing change sets and
-   checkpoint the inspected resources afterward. Provision the foundation,
-   store the key privately and seed synthetic pricing and policy data.
-3. Build, scan and publish the two images from the approved revision.
-   Deploy and test AgentCore, including photo handling, before either portal.
-   Let AgentCore create its default log group and verify ownership.
-4. Deploy both Fargate services. Bind the verified HTTPS origins, configure
-   matching Cognito callbacks and groups, and check role isolation and
-   health before sharing URLs.
-5. Validate the claim in separate authenticated sessions. Check evidence,
-   saved handoffs, a single human decision and final customer status.
-   Distinguish API tests from browser tests. Report only sanitized results.
-
-Steps 2–5 still require separate operator actions. If the checkout lacks
-a required procedure, identify the gap before that action. Do not invent
-commands or use a previous user's infrastructure. On failure, follow the
-[recovery and teardown procedure](TROUBLESHOOTING.md) for the approved run.
-Report the last verified stage, outstanding resources and cleanup deadline.
+On failure, use [recovery and teardown](TROUBLESHOOTING.md) for the same
+run. Report outstanding resources and the cleanup deadline.
 
 ### Cleanup and recovery from the repository root
 

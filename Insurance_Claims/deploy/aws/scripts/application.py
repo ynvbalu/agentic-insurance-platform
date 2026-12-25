@@ -119,7 +119,7 @@ def preview(template):
 
     foundation = outputs("application")
     revision = "0" * 40
-    print("Pricing only:", len(pricing()["parts_pricing"]), "parts")
+    print("Pricing:", len(pricing()["parts_pricing"]), "parts")
     for command in image_builds(foundation, revision):
         print("Image preview:", command[4], command[6])
     for endpoints in (None, {role: role + ".ecs.us-east-2.on.aws" for role in PORTALS}):
@@ -132,4 +132,4 @@ def preview(template):
             if endpoints is None:
                 print(f"Plan claims-demo-{name}-<run>:", len(docs[kind]["Resources"]), "resources")
     print("Bind both verified HTTPS origins before enabling sign-in.")
-    print("Preview only. Full cleanup packaged. Live deployment is disabled.")
+    print("Preview only. No live deployment in this preview.")

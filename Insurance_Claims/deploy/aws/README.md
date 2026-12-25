@@ -1,15 +1,64 @@
 # Claims demo deployment and teardown rehearsal
 
-This directory implements the teardown rehearsal in the [deployment plan](../../docs/aws-deployment-plan.md).
-It contains the safety mechanisms and the small disposable workload for Step 4.
-It does not deploy the portals, run a model, read the Mistral key or touch Google Cloud.
+## Step 6.8 — Four-hour demo
+
+Run from the repository root. Preview without credentials, AWS requests,
+image builds, model calls or a real timer.
+
+```sh
+./demo aws plan
+```
+
+For a separately authorized live deployment use a clean, reviewed Git commit,
+the local Python environment, Git, tar, Docker Buildx with a local Unix socket,
+Trivy on PATH, a temporary AWS profile in Ohio and the private Mistral key.
+Use the default `mistral-small-latest` model. Complete the
+[account checks](#read-only-account-validation) and review cost, data transfer,
+public HTTPS endpoints, and full teardown on failure with the user first.
+
+```sh
+./demo aws deploy --account "$ACCOUNT"
+```
+
+This command can incur charges. It runs preflight again. Enter distinct demo
+passwords at the hidden prompts for `taylor-demo` and `adjuster-demo`.
+Use 12–256 characters including uppercase, lowercase, a digit and punctuation,
+without spaces. Keep them private. Approve the displayed revision, cleanup run
+and each reviewed CloudFormation change set interactively. No unattended
+approval flag is provided. The four-hour timer includes stack reviews and builds.
+
+1. The command compares the original inventory, creates the executor and six
+   controls, and verifies the schedule and cleanup runner before the foundation.
+   It rechecks timing, credits and controls throughout deployment.
+2. The foundation creates storage, repositories, an empty secret, and disabled
+   OAuth clients with synthetic users and role groups. The SDK writes the key
+   directly to Secrets Manager. The command inserts pricing and one synthetic
+   Taylor Demo policy without overwriting records.
+3. Buildx uses the approved Git archive for AMD64 portals and ARM64 AgentCore.
+   Each image must pass Trivy before publication. ECR scan completion is required.
+   High or critical findings stop deployment. The runtime probe sends two
+   synthetic turns including one sample photo through AgentCore to Mistral.
+4. Both Fargate portals start with a placeholder origin. The command checks
+   memberships, sets passwords, binds each HTTPS origin, enables exact callbacks,
+   and checks ECS, health, anonymous API denial and login redirects. It prints
+   the two URLs and policy number only after checks pass. Sign in with the
+   matching user. Full authenticated claims testing is separate.
+
+Save the run ID and deadline. Checkpoints stay in the private run directory
+and the run inventory table. On a failed stage or Ctrl+C the command attempts
+full teardown. After an abrupt shutdown or uncertain result, use the
+[recovery procedure](../../../docs/TROUBLESHOOTING.md#teardown-and-verification)
+with the original run ID. Resume cleanup, verify deletion and start a fresh
+deployment only after the discrepancy is resolved. Never restart with a new
+timer to bypass an existing run. The scheduled build leaves its independent
+executor for final operator verification and removal.
 
 ## Step 5.1 — Application preview
 
 Run `./deploy/aws/deploy.sh --demo` without an account. It computes a hypothetical
 240-minute deadline and renders the control and application templates locally.
 No timer is armed. The live Step 4 runner only understands rehearsal resources.
-Keep application creation disabled until full cleanup and preflight are verified.
+Use the root command above for the complete demo.
 
 The [planner](scripts/application.py) checks two sets of stack inputs using
 symbolic outputs. The intended order for a later approved deployment is as follows.
@@ -17,7 +66,7 @@ symbolic outputs. The intended order for a later approved deployment is as follo
 1. After verifying cleanup protection, create [the foundation](infrastructure/application.yaml).
    OAuth starts disabled. Both synthetic users suppress invitations. Set their
    passwords privately and put the Mistral value directly into the empty secret
-   outside CloudFormation. Only seed parts pricing. Create Taylor's policy during the demo.
+   outside CloudFormation. Seed pricing and a synthetic Taylor Demo policy.
 2. Build the two Step 3 targets from a clean approved commit. Use its full SHA
    as the tag in each immutable repository. The preview constructs argument lists
    only. It never builds, signs in to ECR or pushes.

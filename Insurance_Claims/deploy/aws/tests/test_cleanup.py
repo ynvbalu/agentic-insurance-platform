@@ -22,6 +22,8 @@ import application_cleanup as app_cleanup  # noqa: E402
 import aws_demo as deploy  # noqa: E402
 import cleanup  # noqa: E402
 import cleanup_operator as operator_cli  # noqa: E402
+import demo_services as services  # noqa: E402
+import deployment as full_demo  # noqa: E402
 import inventory as inv  # noqa: E402
 import preflight  # noqa: E402
 
@@ -1852,3 +1854,333 @@ def test_mistral_limits_no_inference(monkeypatch, capsys):
     with pytest.raises(inv.Blocked):
         account_check.mistral(1000, 1)
     assert "synthetic-test-value" not in capsys.readouterr().out
+
+
+def test_demo_plan_offline(monkeypatch, capsys):
+    monkeypatch.setattr(services, "command", Mock(side_effect=AssertionError))
+    monkeypatch.setattr(full_demo, "deploy", Mock(side_effect=AssertionError))
+    full_demo.main(["plan"])
+    output = capsys.readouterr().out
+    for text in (
+        "240 minutes",
+        "$0.63",
+        "linux/amd64",
+        "linux/arm64",
+        "AgentCore",
+        "Cognito",
+        "7 controls",
+    ):
+        assert text in output
+    for args in (["plan", "--account", ACCOUNT], ["deploy"], ["deploy", "--apply"]):
+        with pytest.raises(SystemExit):
+            full_demo.main(args)
+
+
+def foundation_outputs():
+    host = f"{ACCOUNT}.dkr.ecr.{REGION}.amazonaws.com"
+    return dict(
+        TableName=TARGETS["workload"]["Records"],
+        BucketName=TARGETS["workload"]["Evidence"],
+        PoolId="pool",
+        CustomerClientId="customer",
+        AdjusterClientId="adjuster",
+        Domain="https://demo.auth.us-east-2.amazoncognito.com",
+        ClusterArn="cluster",
+        SecretArn=f"arn:aws:secretsmanager:{REGION}:{ACCOUNT}:secret:claims-demo/{RUN}/mistral-Abc123",
+        PortalRepository=f"{host}/claims-demo-{RUN}-portal",
+        RuntimeRepository=f"{host}/claims-demo-{RUN}-runtime",
+        InfrastructureArn="infra",
+    )
+
+
+@pytest.mark.parametrize("stop", ["preflight", "denied", "probe", "interrupt", "timer", "success"])
+def test_demo_command(cloud, cli, monkeypatch, tmp_path, stop, capsys):
+    monkeypatch.setattr(app_cleanup, "snapshot", lambda aws: aws.snapshot())
+    monkeypatch.setattr(app_cleanup, "rows", lambda *a, **kw: [])
+    monkeypatch.setattr(deploy, "rows", lambda *a, **kw: [])
+    cloud("cognito-idp").describe_user_pool_domain.return_value = {}
+    monkeypatch.setattr(account_check, "STORE", tmp_path / "original")
+    monkeypatch.setattr(account_check, "validate", lambda _: int(stop == "preflight"))
+    monkeypatch.setattr(inv, "AWS", lambda account: cloud)
+    monkeypatch.setattr(full_demo.sys, "stdin", Mock(isatty=lambda: True))
+    monkeypatch.setattr(full_demo.shutil, "which", lambda _: True)
+    monkeypatch.setattr(
+        full_demo, "dotenv_values", lambda *a, **kw: {"MISTRAL_API_KEY": "synthetic-only"}
+    )
+    for var in ("MISTRAL_API_KEY", "MISTRAL_MODEL"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr(
+        full_demo.getpass, "getpass", lambda prompt: prompt.split()[-1] + "A1!example"
+    )
+    monkeypatch.setattr(services, "command", lambda cmd: b"" if cmd[1] == "status" else b"a" * 40)
+    monkeypatch.setattr(preflight, "public_subnets", lambda _: ["sub-a", "sub-b"])
+    if stop == "denied":
+        monkeypatch.setattr(deploy, "confirm", Mock(side_effect=inv.Blocked("Cancelled")))
+    events = []
+
+    def stack(aws, data, kind, params, update=False):
+        events.append(("bind " if update else "create ") + kind)
+        if kind == "application":
+            if update:
+                assert all(
+                    params[r.title() + "Origin"].startswith("https://" + r)
+                    for r in application.PORTALS
+                )
+            return foundation_outputs()
+        if kind == "runtime":
+            return {"RuntimeArn": "runtime"}
+        assert params["Origin"] == (
+            f"https://{kind}.ecs.us-east-2.on.aws" if update else application.BOOTSTRAP
+        )
+        return {"Endpoint": kind + ".ecs.us-east-2.on.aws"}
+
+    monkeypatch.setattr(full_demo, "stack", stack)
+
+    def event(label, value=None):
+        def call(*args):
+            events.append(label)
+            if label == stop:
+                raise inv.Blocked("probe failed")
+            if label == "build" and stop == "interrupt":
+                raise KeyboardInterrupt()
+            if label == "seed" and stop == "timer":
+                monkeypatch.setattr(inv, "now", lambda: cli + timedelta(minutes=236))
+            return value
+
+        return call
+
+    for label in ("seed", "build", "publish", "probe", "cognito", "health"):
+        monkeypatch.setattr(services, label, event(label, "synthetic"))
+    cloud("secretsmanager").put_secret_value.side_effect = lambda **kw: events.append("secret")
+    args = ["deploy", "--account", ACCOUNT]
+    if stop == "success":
+        full_demo.main(args)
+        assert events == [
+            "create application",
+            "secret",
+            "seed",
+            "build",
+            "publish",
+            "create runtime",
+            "probe",
+            "create customer",
+            "create adjuster",
+            "cognito",
+            "bind customer",
+            "bind adjuster",
+            "bind application",
+            "health",
+        ]
+        assert inv.local(cloud, RUN)["stage"] == "ready"
+        assert "synthetic-only" not in cloud.item["Snapshot"]["S"]
+    else:
+        with pytest.raises(KeyboardInterrupt if stop == "interrupt" else inv.Blocked):
+            full_demo.main(args)
+        assert not cloud.stacks
+        assert "create customer" not in events
+        if stop in ("denied", "preflight"):
+            assert not cloud.changes
+        else:
+            assert inv.local(cloud, RUN)["state"] == "destroyed"
+    out = capsys.readouterr().out
+    assert "synthetic-only" not in out and "A1!example" not in out
+    assert ("https://customer.ecs.us-east-2.on.aws" in out) == (stop == "success")
+
+
+def test_reviewed_stack_and_callback_guard(cloud, monkeypatch):
+    monkeypatch.setattr(full_demo, "guard", Mock())
+    monkeypatch.setattr(inv, "checkpoint", Mock())
+    data = dict(
+        run=RUN,
+        expires="2030-01-01T00:00:00",
+        baseline=BASE,
+        application_baseline={"pool": [], "secret": []},
+    )
+    cf = cloud("cloudformation")
+    name = inv.stack_name("application", RUN)
+    body = app_cleanup.template_source("application")
+    resources = full_demo.yaml.load(body, Loader=full_demo.yaml.BaseLoader)["Resources"]
+    cf.describe_change_set.side_effect = lambda ChangeSetName: dict(
+        StackId=stack_id(name),
+        ChangeSetId=name,
+        ExecutionStatus="AVAILABLE",
+        Changes=[
+            dict(ResourceChange=dict(LogicalResourceId=k, ResourceType=v["Type"], Action="Add"))
+            for k, v in resources.items()
+        ],
+    )
+
+    def execute(ChangeSetName):
+        assert data["application"] == stack_id(name)
+        cloud.stacks[name].update(
+            StackStatus="CREATE_COMPLETE",
+            Tags=cloud.changes[name]["Tags"],
+            Parameters=cloud.changes[name]["Parameters"],
+            Outputs=[],
+        )
+
+    cf.execute_change_set.side_effect = execute
+    cf.get_template.return_value = {"TemplateBody": body}
+    monkeypatch.setattr(app_cleanup, "rows", cloud.rows)
+    full_demo.stack(cloud, data, "application", {"RunId": RUN})
+    assert inv.checkpoint.call_count == 2
+    changes = [
+        dict(
+            LogicalResourceId=k,
+            ResourceType=resources[k]["Type"],
+            Action="Modify",
+            Replacement="False",
+        )
+        for k in ("CustomerClient", "AdjusterClient")
+    ]
+    full_demo.validate_changes("application", body, changes, True)
+    changes[0]["Replacement"] = "True"
+    with pytest.raises(inv.Blocked):
+        full_demo.validate_changes("application", body, changes, True)
+
+
+def test_synthetic_seed_and_runtime_probe(cloud):
+    foundation = foundation_outputs()
+    db = cloud("dynamodb")
+    rows = []
+    db.put_item.side_effect = lambda **kw: rows.append(kw["Item"])
+    number = services.seed(cloud, foundation)
+    assert len(rows) == len(application.pricing()["parts_pricing"]) + 1
+    assert rows[-1]["id"]["S"] == number
+    assert json.loads(rows[-1]["document"]["S"])["coverage"]["limits"] == 5000
+    arn = "runtime"
+    cloud("bedrock-agentcore-control").get_agent_runtime.return_value = dict(
+        status="READY", agentRuntimeArn=arn
+    )
+    cloud.session = Mock()
+    turns = []
+
+    def invoke(**kw):
+        turns.append(json.loads(kw["payload"]))
+        return {"response": io.BytesIO(b'{"reply_text":"ready"}')}
+
+    cloud.session.client.return_value.invoke_agent_runtime.side_effect = invoke
+    db.get_item.side_effect = lambda **kw: {
+        "Item": {"document": {"S": json.dumps(dict(user_id=turns[0]["user_id"], photo_count=1))}}
+    }
+    services.probe(cloud, foundation, {"RuntimeArn": arn})
+    assert len(turns) == 2 and turns[0]["session_id"] == turns[1]["session_id"]
+    assert turns[1]["images"][0][0].endswith(cloud("s3").put_object.call_args.kwargs["Key"])
+
+
+def test_ecr_and_images(cloud, monkeypatch):
+    foundation = foundation_outputs()
+    rev = "a" * 40
+    commands = []
+
+    def command(args, **kwargs):
+        commands.append(args)
+        if args[0] == "tar":
+            (Path(args[-1]) / "Dockerfile").touch()
+        if args[1:3] == ["image", "inspect"]:
+            return b"linux/amd64" if "portal" in args[-1] else b"linux/arm64"
+        return b"unix:///docker.sock"
+
+    monkeypatch.setattr(services, "command", command)
+    monkeypatch.delenv("DOCKER_HOST", raising=False)
+    images = services.build(foundation, rev, Mock())
+    ecr = cloud("ecr")
+    ecr.get_authorization_token.return_value = {
+        "authorizationData": [
+            dict(proxyEndpoint="https://" + images[0].split("/")[0], authorizationToken="stub-only")
+        ]
+    }
+    ecr.describe_image_scan_findings.return_value = dict(
+        imageScanStatus=dict(status="COMPLETE"),
+        imageScanFindings=dict(findingSeverityCounts={}),
+        imageId=dict(imageDigest="digest"),
+    )
+    assert len(services.publish(cloud, images, RUN, rev, Mock())) == 2
+    assert sum(c[0] == "trivy" for c in commands) == 2
+    pushes = [c for c in commands if "push" in c]
+    assert len(pushes) == 2 and not Path(pushes[0][2]).exists()
+    assert "stub-only" not in str(commands)
+    with pytest.raises(inv.Blocked):
+        services.publish(cloud, images[::-1], RUN, rev, Mock())
+    ecr.describe_image_scan_findings.return_value["imageScanFindings"]["findingSeverityCounts"][
+        "HIGH"
+    ] = 1
+    with pytest.raises(inv.Blocked):
+        services.scan(ecr, "demo", rev)
+
+
+@pytest.mark.parametrize(
+    "problem", ["none", "wrong-group", "callback", "public", "redirect", "draining"]
+)
+def test_portal_readiness(cloud, monkeypatch, problem):
+    foundation = foundation_outputs()
+    urls = application.origins(
+        {role: f"{role}.ecs.us-east-2.on.aws" for role in application.PORTALS}
+    )
+    outputs = {role: {"ServiceArn": role} for role in urls}
+    cognito = cloud("cognito-idp")
+
+    def groups(Username, **kw):
+        role = next(k for k, v in services.USERS.items() if v == Username)
+        return {"Groups": [{"GroupName": "other" if problem == "wrong-group" else role}]}
+
+    cognito.admin_list_groups_for_user.side_effect = groups
+    if problem == "wrong-group":
+        with pytest.raises(inv.Blocked):
+            services.cognito(cloud, foundation, {})
+        cognito.admin_set_user_password.assert_not_called()
+        return
+    services.cognito(cloud, foundation, dict.fromkeys(urls, "synthetic"))
+    assert cognito.admin_set_user_password.call_count == 2
+
+    def client(ClientId, **kw):
+        url = urls[ClientId]
+        return {
+            "UserPoolClient": dict(
+                CallbackURLs=[url + "/auth/callback" if problem != "callback" else ""],
+                AllowedOAuthFlowsUserPoolClient=True,
+                AllowedOAuthFlows=["code"],
+            )
+        }
+
+    cognito.describe_user_pool_client.side_effect = client
+    cloud("ecs").describe_services.side_effect = lambda services, **kw: {
+        "services": [
+            dict(
+                serviceArn=services[0],
+                status="ACTIVE",
+                runningCount=1,
+                desiredCount=1,
+                pendingCount=int(problem == "draining"),
+            )
+        ]
+    }
+    http = services.httpx
+    real = http.Client
+
+    def respond(request):
+        if request.url.path == "/healthz":
+            return http.Response(200, json={"status": "ok"})
+        if request.url.path == "/api/identity":
+            return http.Response(200 if problem == "public" else 401)
+        role = request.url.host.split(".")[0]
+        domain = "https://wrong.invalid" if problem == "redirect" else foundation["Domain"]
+        location = (
+            domain
+            + "/oauth2/authorize?client_id="
+            + role
+            + "&redirect_uri="
+            + urls[role]
+            + "/auth/callback&code_challenge_method=S256"
+        )
+        return http.Response(303, headers={"location": location})
+
+    monkeypatch.setattr(
+        http, "Client", lambda **kw: real(transport=http.MockTransport(respond), **kw)
+    )
+    if problem == "none":
+        services.health(cloud, foundation, urls, outputs)
+        assert cognito.describe_user_pool_client.call_count == 2
+    else:
+        with pytest.raises(inv.Blocked):
+            services.health(cloud, foundation, urls, outputs)

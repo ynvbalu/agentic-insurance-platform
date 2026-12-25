@@ -126,6 +126,8 @@ def iam(aws):
         extra=(
             "bedrock-agentcore:ListAgentRuntimes",
             "bedrock-agentcore:ListWorkloadIdentities",
+            "cognito-idp:AdminListGroupsForUser",
+            "cognito-idp:DescribeUserPoolClient",
             "cognito-idp:AdminCreateUser",
             "cognito-idp:AdminSetUserPassword",
             "cognito-idp:AdminAddUserToGroup",
@@ -238,7 +240,9 @@ def validate(args):
                         lambda: save(aws, dict(baseline=core, application_baseline=app)),
                     )
     check("Docker Buildx linux/amd64 and linux/arm64", docker)
-    check("Mistral access and model capabilities", lambda: mistral(args.mistral_tpm, args.mistral_rps))
+    check(
+        "Mistral access and model capabilities", lambda: mistral(args.mistral_tpm, args.mistral_rps)
+    )
     if failures:
         print("Preflight incomplete. Stop before provisioning.")
         return 1

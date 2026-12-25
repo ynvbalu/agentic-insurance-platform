@@ -44,7 +44,7 @@ def budget(aws, expires, *, minimum=1):
     return credits["amount"], plan["accountPlanExpirationDate"]
 
 
-def network(aws):
+def public_subnets(aws):
     ec2 = aws("ec2")
     filters = [{"Name": "is-default", "Values": ["true"]}]
     vpcs = rows(ec2, "describe_vpcs", "Vpcs", Filters=filters)
@@ -68,7 +68,7 @@ def network(aws):
     }
     routes = rows(ec2, "describe_route_tables", "RouteTables", Filters=filters)
     subnets = rows(ec2, "describe_subnets", "Subnets", Filters=filters)
-    zones = set()
+    zones = {}
     for subnet in subnets:
         if (
             subnet["State"] != "available"
@@ -88,9 +88,13 @@ def network(aws):
             for rt in tables
             for route in rt["Routes"]
         ):
-            zones.add(subnet["AvailabilityZone"])
+            zones.setdefault(subnet["AvailabilityZone"], subnet["SubnetId"])
     require(len(zones) >= 2, "Two suitable public subnets in distinct zones required")
-    return len(zones)
+    return [zones[z] for z in sorted(zones)]
+
+
+def network(aws):
+    return len(public_subnets(aws))
 
 
 def permissions(aws, *, extra=()):

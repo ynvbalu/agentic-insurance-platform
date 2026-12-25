@@ -74,8 +74,8 @@ flowchart TD
   Scheduler starts a CodeBuild cleanup job after four hours for the demo.
   Verify deletion and remove the independent execution role separately.
 
-Run `./deploy/aws/deploy.sh --demo` for an offline preview. The live deployment
-requires additional operator steps. Review the [AWS plan](docs/aws-deployment-plan.md)
+From the repository root, use `./demo aws plan` for the offline preview and
+`./demo aws deploy --account "$ACCOUNT"` only with explicit approval. Review the [AWS plan](docs/aws-deployment-plan.md)
 and [deployment and cleanup guide](deploy/aws/README.md) before provisioning.
 
 ## Repository layout
