@@ -171,6 +171,15 @@ def confirm_absent(aws, data, *, final, keep_executor=False):
         if delay:
             time.sleep(delay)
         pending = remaining(aws, data, final=final, keep_executor=keep_executor)
+        if (
+            not final
+            and not data.get("scheduled")
+            and data.get("pending_revisions")
+            and any(p.startswith("DELETE_IN_PROGRESS: ") for p in pending)
+        ):
+            data.update(state="ecs_pending", remaining=pending)
+            checkpoint(aws, data)
+            raise Blocked("ECS deletion pending. Check cleanup-status and resume-cleanup")
         if not pending:
             if "application_baseline" in data:
                 retained = data["retained_service_linked_roles"]
@@ -230,7 +239,7 @@ def verify_destroyed(aws, run, *, keep_executor=False):
         return
     require(not stack(aws, stack_name("executor", run)), "Execution role stack still exists")
     confirm_absent(aws, data, final=True)
-    data.update(state="destroyed", remaining=[], verified=now().isoformat())
+    data.update(state="destroyed", pending_revisions=[], remaining=[], verified=now().isoformat())
     write_local(data)
     print(f"Verified absent: {run}")
 
@@ -244,19 +253,36 @@ def delete_stack(aws, data, kind, *, scheduled=False):
         if state is None:
             return
         check_stack(aws, state, run, kind, stack_id)
+        if kind == "executor":
+            require(
+                state["StackStatus"] != "DELETE_FAILED",
+                "Review failed executor with resume-cleanup",
+            )
+            if state["StackStatus"] == "CREATE_COMPLETE":
+                require(
+                    data.get("executor_role_id") and verify_executor(aws, data),
+                    "Missing executor identity",
+                )
         actual = members(aws, state, kind, run)
         if kind == "workload":
             data.setdefault("resources", {}).update(actual)
             data["generated"] = sorted(tagged(aws, run) - control_arns(aws, data))
             checkpoint(aws, data)
             prepare(aws, data, actual)
+        options = {}
+        if kind == "cleanup":
+            require(
+                data.get("executor_role_id") and verify_executor(aws, data),
+                "Missing saved executor identity",
+            )
+            options["RoleARN"] = executor_arn(aws, run)
         if scheduled and kind == "cleanup":
             # CloudFormation needs a separate identity after this build role disappears.
-            cf.delete_stack(StackName=stack_id, RoleARN=executor_arn(aws, run))
+            cf.delete_stack(StackName=stack_id, **options)
             print(f"Final stack deletion submitted. Verify independently: {run}")
             return
         try:
-            cf.delete_stack(StackName=stack_id)
+            cf.delete_stack(StackName=stack_id, **options)
         except ClientError as exc:
             if exc.response["Error"]["Code"] != "ValidationError" or stack(aws, stack_id):
                 raise
@@ -318,6 +344,12 @@ def finish_executor(aws, run):
         for kind in ("cleanup", "workload"):
             if data.get(kind):
                 require(not stack(aws, data[kind]), "Rehearsal deletion incomplete")
+        if state["StackStatus"] == "DELETE_FAILED":
+            from cleanup_operator import recover_executor
+
+            confirm_absent(aws, data, final=True, keep_executor=True)
+            recover_executor(aws, data, state)
+            return verify_destroyed(aws, run)
         if state["StackStatus"] == "CREATE_COMPLETE":
             verify_executor(aws, data)
         confirm_absent(aws, data, final=True, keep_executor=True)
@@ -378,7 +410,11 @@ def destroy(aws, run, scheduled_id=None):
             not any(present(aws, run, data["baseline"], kind) for kind in ("cleanup", "workload")),
             "Refusing to remove pre-existing resources",
         )
-    if full:
+    if control["StackStatus"] == "DELETE_FAILED":
+        # Control deletion can remove DynamoDB before failing on another resource.
+        require("baseline" in data and not work, "Incomplete control cleanup")
+        confirm_absent(aws, data, final=False)
+    elif full:
         from application_cleanup import remove
 
         require(not work and "baseline" in data, "Mixed or incomplete demo inventory")

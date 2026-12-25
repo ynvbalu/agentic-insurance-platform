@@ -196,3 +196,12 @@ a required procedure, identify the gap before that action. Do not invent
 commands or use a previous user's infrastructure. On failure, follow the
 [recovery and teardown procedure](TROUBLESHOOTING.md) for the approved run.
 Report the last verified stage, outstanding resources and cleanup deadline.
+
+### Cleanup and recovery from the repository root
+
+Follow [the teardown procedure](TROUBLESHOOTING.md#teardown-and-verification).
+Use `./demo aws cleanup-status` and `./demo aws verify-cleanup` for read-only
+checks. Use `./demo aws destroy` or `./demo aws resume-cleanup` only for the
+authorized run. Append `--account "$ACCOUNT" --run-id "$RUN"` for live use
+or `--dry-run` alone for an offline preview. Keep pending items open until
+verification succeeds. Preserve the 30-minute rehearsal and four-hour demo timers.

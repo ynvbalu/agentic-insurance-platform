@@ -20,6 +20,7 @@ import application  # noqa: E402
 import application_cleanup as app_cleanup  # noqa: E402
 import aws_demo as deploy  # noqa: E402
 import cleanup  # noqa: E402
+import cleanup_operator as operator_cli  # noqa: E402
 import inventory as inv  # noqa: E402
 import preflight  # noqa: E402
 
@@ -953,6 +954,9 @@ def test_final_submission_failure_never_falls_back_to_self_deletion(cloud, cli, 
     assert set(cloud.stacks) == {EXEC, inv.CONTROL}
     with pytest.raises(inv.Blocked):
         cleanup.finish_executor(cloud, RUN)
+    with pytest.raises(ClientError):
+        cleanup.destroy(cloud, RUN)
+    cloud("cloudformation").delete_stack.side_effect = cloud.delete
     cleanup.destroy(cloud, RUN)
     assert cloud.snapshot() == BASE
 
@@ -1474,3 +1478,256 @@ def test_runtime_log_retention_and_replacement(cloud, monkeypatch):
     with pytest.raises(inv.Blocked, match="Pre-existing"):
         app_cleanup.remove_runtime_logs(cloud, data)
     logs.delete_log_group.assert_not_called()
+
+
+@pytest.mark.parametrize("action", operator_cli.ACTIONS)
+def test_offline_operator(action):
+    assert operator_cli.main([action, "--dry-run"]) == 0
+
+
+def test_resume_after_expired_session(cloud, monkeypatch, capsys):
+    start(cloud)
+    first = inv.local(cloud, RUN)
+    sessions = Mock(return_value=cloud)
+    monkeypatch.setattr(inv, "AWS", sessions)
+
+    def interrupt(**kwargs):
+        cloud.delete(**kwargs)
+        raise error("ExpiredToken")
+
+    cloud("cloudformation").delete_stack.side_effect = interrupt
+    assert operator_cli.operate("destroy", ACCOUNT, RUN) == 2
+    assert "Sign in again" in capsys.readouterr().err
+    assert sessions.call_count == 2
+    assert set(cloud.stacks) == {EXEC}
+    assert operator_cli.operate("cleanup-status", ACCOUNT, RUN) == 0
+    assert "executor pending" in capsys.readouterr().out
+    assert operator_cli.operate("verify-cleanup", ACCOUNT, RUN) == 1
+    cloud("cloudformation").delete_stack.side_effect = cloud.delete
+    for action in ("resume-cleanup", "destroy", "verify-cleanup"):
+        assert operator_cli.operate(action, ACCOUNT, RUN) == 0
+    last = inv.local(cloud, RUN)
+    assert last["state"] == "destroyed"
+    for key in ("run", "baseline", "expires", "executor_role_id", "operator"):
+        assert first[key] == last[key]
+
+
+def test_refresh_refuses_other_operator(cloud, monkeypatch):
+    start(cloud)
+    monkeypatch.setattr(inv, "AWS", lambda _: cloud)
+    cloud.identity = {"Arn": f"arn:aws:sts::{ACCOUNT}:assumed-role/Another/Session"}
+    with pytest.raises(inv.Blocked, match="Operator changed"):
+        operator_cli.operate("resume-cleanup", ACCOUNT, RUN)
+    cloud("cloudformation").delete_stack.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "case", ["clean", "partial", "changed", "dependency", "policy", "lag", "trust", "missing"]
+)
+def test_recover_failed_executor(cloud, case):
+    start(cloud)
+    cloud.delete(stack_id(WORK))
+    cloud.delete(stack_id(inv.CONTROL))
+    cloud.stacks[EXEC]["StackStatus"] = "DELETE_FAILED"
+    iam = cloud("iam")
+    props = operator_cli.expected_role(cloud, RUN)
+    role = iam.get_role.return_value["Role"]
+    role["AssumeRolePolicyDocument"] = props["AssumeRolePolicyDocument"]
+    policy = props["Policies"][0]
+    iam.list_role_policies.return_value = {
+        "PolicyNames": [] if case == "partial" else [policy["PolicyName"]]
+    }
+    iam.list_attached_role_policies.return_value = {
+        "AttachedPolicies": ["other"] if case == "dependency" else []
+    }
+    iam.list_instance_profiles_for_role.return_value = {"InstanceProfiles": []}
+    iam.get_role_policy.return_value = {
+        "PolicyDocument": {} if case == "policy" else policy["PolicyDocument"]
+    }
+    if case == "changed":
+        role["RoleId"] = "replacement"
+    if case == "trust":
+        role["AssumeRolePolicyDocument"] = {}
+
+    def removed(**kwargs):
+        iam.get_role.side_effect = error("NoSuchEntity")
+
+    if case == "missing":
+        removed()
+    if case != "lag":
+        iam.delete_role.side_effect = removed
+    if case in ("changed", "trust", "dependency", "policy", "lag"):
+        with pytest.raises(inv.Blocked):
+            cleanup.finish_executor(cloud, RUN)
+        if case != "lag":
+            iam.delete_role_policy.assert_not_called()
+            iam.delete_role.assert_not_called()
+        cloud("cloudformation").delete_stack.assert_not_called()
+        return
+
+    def retained(StackName, RetainResources):
+        assert RetainResources == ["ExecutionRole"]
+        assert iam.get_role.side_effect
+        cloud.delete(StackName)
+
+    cloud("cloudformation").delete_stack.side_effect = retained
+    cleanup.finish_executor(cloud, RUN)
+    assert cloud.snapshot() == BASE
+    assert iam.delete_role_policy.called == (case == "clean")
+
+
+@pytest.mark.parametrize(
+    "case", ["normal", "baseline", "image", "taskRoleArn", "executionRoleArn", "pending"]
+)
+def test_portal_revisions(cloud, monkeypatch, case):
+    prefix = f"claims-demo-{RUN}-"
+    roles = f"arn:aws:iam::{ACCOUNT}:role/{prefix}"
+    rev = "a" * 40
+    tasks = {}
+    before = {s: [] for s in ("ACTIVE", "INACTIVE", "DELETE_IN_PROGRESS")}
+    for portal in app_cleanup.PORTALS:
+        for i in range(2):
+            arn = f"arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/{prefix}{portal}:{i + 1}"
+            tasks[arn] = dict(
+                taskDefinitionArn=arn,
+                status="DELETE_IN_PROGRESS" if case == "pending" else "ACTIVE",
+                taskRoleArn=roles + portal + "-task",
+                executionRoleArn=roles + portal + "-execution",
+                containerDefinitions=[
+                    dict(image=f"{ACCOUNT}.dkr.ecr.{REGION}.amazonaws.com/{prefix}portal:{rev}")
+                ],
+            )
+    data = dict(
+        run=RUN,
+        application_resources={p: {} for p in app_cleanup.PORTALS},
+        application_baseline=before,
+        portal_revisions={p: rev for p in app_cleanup.PORTALS},
+    )
+    if case == "baseline":
+        before["INACTIVE"].append(arn)
+    elif case == "image":
+        tasks[arn]["containerDefinitions"][0]["image"] += "1"
+    elif case.endswith("Arn"):
+        tasks[arn][case] += "-foreign"
+    monkeypatch.setattr(
+        app_cleanup,
+        "rows",
+        lambda *a, status: [k for k, v in tasks.items() if v["status"] == status],
+    )
+    monkeypatch.setattr(app_cleanup, "checkpoint", Mock())
+    ecs = cloud("ecs")
+    ecs.describe_task_definition.side_effect = lambda taskDefinition: dict(
+        taskDefinition=tasks[taskDefinition]
+    )
+    ecs.deregister_task_definition.side_effect = lambda taskDefinition: dict(
+        taskDefinition=dict(taskDefinitionArn=taskDefinition, status="INACTIVE")
+    )
+    ecs.delete_task_definitions.side_effect = lambda taskDefinitions: dict(
+        taskDefinitions=[tasks[taskDefinitions[0]]]
+    )
+    if case not in ("normal", "baseline", "pending"):
+        with pytest.raises(inv.Blocked):
+            app_cleanup.clean_revisions(cloud, data)
+        ecs.deregister_task_definition.assert_not_called()
+        return
+    app_cleanup.clean_revisions(cloud, data)
+    count = {"normal": 4, "baseline": 3, "pending": 0}[case]
+    assert (
+        ecs.deregister_task_definition.call_count == ecs.delete_task_definitions.call_count == count
+    )
+    if case == "pending":
+        assert len(data["pending_revisions"]) == 4
+        monkeypatch.setattr(cleanup, "remaining", lambda *a, **kw: ["DELETE_IN_PROGRESS: " + arn])
+        monkeypatch.setattr(cleanup, "checkpoint", Mock())
+        with pytest.raises(inv.Blocked, match="pending"):
+            cleanup.confirm_absent(cloud, data, final=False)
+        tasks.clear()
+        app_cleanup.clean_revisions(cloud, data)
+        assert not data["pending_revisions"]
+
+
+@pytest.mark.parametrize("case", ["gone", "live", "wrong", "denied"])
+def test_exact_service_task_and_rule(cloud, case):
+    name = f"claims-demo-{RUN}"
+    base = f"arn:aws:ecs:{REGION}:{ACCOUNT}:"
+    cluster = base + "cluster/" + name
+    service = base + f"service/{name}/{name}-customer"
+    task = base + f"task/{name}/" + "a" * 32
+    rule = f"arn:aws:ec2:{REGION}:{ACCOUNT}:security-group-rule/sgr-abc"
+    data = dict(
+        run=RUN,
+        mode="demo",
+        application=stack_id(inv.stack_name("application", RUN)),
+        application_resources={"application": {"Cluster": name}, "customer": {"Service": service}},
+        application_baseline={"cluster": [], "taskArns": [], "serviceArns": []},
+    )
+    tags = {task, service, rule}
+    observed = cluster if case != "wrong" else cluster + "2"
+    cloud("ecs").describe_tasks.return_value = dict(
+        tasks=[
+            dict(
+                clusterArn=observed,
+                taskArn=task,
+                lastStatus="RUNNING" if case == "live" else "STOPPED",
+                desiredStatus="STOPPED",
+            )
+        ]
+    )
+    cloud("ecs").describe_services.return_value = dict(
+        services=[
+            dict(
+                clusterArn=observed,
+                serviceArn=service,
+                status="INACTIVE",
+                runningCount=int(case == "live"),
+                pendingCount=0,
+                desiredCount=0,
+            )
+        ]
+    )
+    check = cloud("ec2").describe_security_group_rules
+    if case == "denied":
+        check.side_effect = error()
+        with pytest.raises(ClientError):
+            app_cleanup.stale_tags(cloud, data, tags)
+        return
+    if case == "gone":
+        check.side_effect = error("InvalidSecurityGroupRuleId.NotFound")
+    assert app_cleanup.stale_tags(cloud, data, tags) == (tags if case == "gone" else set())
+    check.assert_called_once_with(SecurityGroupRuleIds=["sgr-abc"])
+
+
+def test_resume_control_without_table(cloud, monkeypatch):
+    start(cloud)
+    cloud.delete(stack_id(WORK))
+    cloud.stacks[inv.CONTROL]["StackStatus"] = "DELETE_FAILED"
+    cloud.resources[stack_id(inv.CONTROL)] = [
+        r for r in cloud.resources[stack_id(inv.CONTROL)] if r["LogicalResourceId"] == "Expiry"
+    ]
+    cloud("dynamodb").put_item.reset_mock()
+    monkeypatch.setattr(inv, "AWS", lambda _: cloud)
+    assert operator_cli.operate("resume-cleanup", ACCOUNT, RUN) == 0
+    cloud("dynamodb").put_item.assert_not_called()
+    cloud("cloudformation").delete_stack.assert_any_call(
+        StackName=stack_id(inv.CONTROL), RoleARN=inv.executor_arn(cloud, RUN)
+    )
+    assert cloud.snapshot() == BASE
+
+
+def test_missing_credentials_require_sign_in(monkeypatch, capsys):
+    monkeypatch.setattr(inv, "AWS", Mock(side_effect=inv.Blocked("Temporary credentials required")))
+    assert operator_cli.operate("destroy", ACCOUNT, RUN) == 2
+    assert "Sign in" in capsys.readouterr().err
+
+
+def test_verify_missing_baseline_is_read_only(cloud, monkeypatch, capsys):
+    start(cloud)
+    cleanup.destroy(cloud, RUN)
+    monkeypatch.setattr(inv, "AWS", lambda _: cloud)
+    current = cloud.snapshot()
+    current["s3"] = []
+    monkeypatch.setattr(cleanup, "snapshot", lambda _: current)
+    cloud("cloudformation").delete_stack.reset_mock()
+    assert operator_cli.operate("verify-cleanup", ACCOUNT, RUN) == 1
+    assert "Missing baseline s3" in capsys.readouterr().out
+    cloud("cloudformation").delete_stack.assert_not_called()

@@ -1,5 +1,6 @@
               - Effect: Allow
                 Action:
+                  - ec2:DescribeSecurityGroupRules
                   - ecs:ListClusters
                   - ecs:ListServices
                   - ecs:ListTasks
@@ -35,7 +36,10 @@
                 Action: [ecs:DescribeExpressGatewayService, ecs:DeleteExpressGatewayService, ecs:DescribeServices]
                 Resource: !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:service/claims-demo-${RunId}/claims-demo-${RunId}-*'
               - Effect: Allow
-                Action: ecs:DeleteTaskDefinitions
+                Action: ecs:DescribeTasks
+                Resource: !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:task/claims-demo-${RunId}/*'
+              - Effect: Allow
+                Action: [ecs:DeregisterTaskDefinition, ecs:DeleteTaskDefinitions]
                 Resource: !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/claims-demo-${RunId}-*'
               - Effect: Allow
                 Action: [bedrock-agentcore:GetAgentRuntime, bedrock-agentcore:DeleteAgentRuntime, bedrock-agentcore:GetAgentRuntimeEndpoint, bedrock-agentcore:DeleteAgentRuntimeEndpoint]

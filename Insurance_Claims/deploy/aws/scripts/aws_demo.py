@@ -35,6 +35,7 @@ from inventory import (
     members,
     names,
     now,
+    operator,
     present,
     recover,
     require,
@@ -323,6 +324,7 @@ def verify(aws, run, *, cleanup_only=False):
 def deploy(aws, expires, baseline, run, *, cleanup_only=False):
     data = {
         "account": aws.account,
+        "operator": operator(aws),
         "region": REGION,
         "run": run,
         "baseline": baseline,
@@ -361,6 +363,7 @@ def arm_demo_cleanup(aws, expires):
     )
     data = {
         "account": aws.account,
+        "operator": operator(aws),
         "region": REGION,
         "run": run,
         "mode": "demo",

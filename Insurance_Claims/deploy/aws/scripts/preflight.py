@@ -6,10 +6,10 @@ from datetime import timedelta
 from inventory import CONTROL, REGION, now, require, rows, stack
 
 ACTIONS = {
-    "iam": "CreateRole DeleteRole GetRole PassRole PutRolePolicy DeleteRolePolicy AttachRolePolicy DetachRolePolicy TagRole CreateServiceLinkedRole",
+    "iam": "CreateRole DeleteRole GetRole GetRolePolicy ListRolePolicies ListAttachedRolePolicies ListInstanceProfilesForRole PassRole PutRolePolicy DeleteRolePolicy AttachRolePolicy DetachRolePolicy TagRole CreateServiceLinkedRole",
     "cloudformation": "CreateChangeSet DescribeChangeSet ExecuteChangeSet DeleteChangeSet CreateStack DeleteStack DescribeStacks DescribeStackEvents ListStackResources",
-    "ecs": "CreateCluster DescribeClusters DeleteCluster CreateService DeleteService AssociateGatewayWithCluster CreateExpressGatewayService DeleteExpressGatewayService RegisterTaskDefinition DeregisterTaskDefinition",
-    "ec2": "CreateSecurityGroup DeleteSecurityGroup AuthorizeSecurityGroupIngress RevokeSecurityGroupIngress",
+    "ecs": "CreateCluster DescribeClusters DeleteCluster CreateService DeleteService AssociateGatewayWithCluster CreateExpressGatewayService DeleteExpressGatewayService RegisterTaskDefinition DeregisterTaskDefinition DeleteTaskDefinitions DescribeTaskDefinition DescribeTasks DescribeServices ListTaskDefinitions",
+    "ec2": "DescribeSecurityGroupRules CreateSecurityGroup DeleteSecurityGroup AuthorizeSecurityGroupIngress RevokeSecurityGroupIngress",
     "elasticloadbalancing": "CreateLoadBalancer DeleteLoadBalancer CreateTargetGroup DeleteTargetGroup CreateListener DeleteListener CreateRule DeleteRule",
     "acm": "RequestCertificate DeleteCertificate",
     "bedrock-agentcore": "CreateAgentRuntime GetAgentRuntime DeleteAgentRuntime InvokeAgentRuntime",
