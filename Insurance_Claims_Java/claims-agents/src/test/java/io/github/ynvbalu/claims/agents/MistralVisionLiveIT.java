@@ -15,6 +15,7 @@ class MistralVisionLiveIT {
     void describesAllThreeSamplePhotos() throws IOException {
         var photos = SamplePhotos.read();
         var model = MistralModel.withPhotos(System.getenv("MISTRAL_API_KEY"), photos::get);
+        assertEquals("mistral-medium-latest", model.model());
         String text;
         try {
             text = model.generateContent(SamplePhotos.request(), false)

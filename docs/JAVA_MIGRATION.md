@@ -1,6 +1,6 @@
 # Java migration plan
 
-**Steps 1.1 and 1.2 complete. Step 1.3 photo transport verified, live damage classification failed.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
+**Steps 1.1–1.3 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
 and five module boundaries are in place on `feature/java-agentcore-deployment`.
 The Python application at `4bc31d4` (v1.0.0) remains the reference for the
 quick start. Step 1.4 and later steps are pending. This plan grants no
@@ -63,12 +63,16 @@ The serialized ADK input stayed reference-only. Captured logs and test
 reports contained no photo payloads or key. Durable session persistence
 will be tested separately in Step 1.6.
 
-**Live result — mixed.** Six requests explored prompts on the same samples.
-Initial descriptions incorrectly reported rear damage. In the final check,
-the three scene details matched in order, but the model chose ROOF for the
-crumpled panel visible in both close-ups. The expected answer is HOOD.
-The opt-in test retains this failing assertion. Do not use the model's
-damage descriptions as verified facts. Review this limitation before 1.4.
+**Live result — passed with Mistral Medium.** The Java photo factory
+`withPhotos` selects `mistral-medium-latest`. The text factory `create`
+continues to select `mistral-small-latest`. The offline test checks the
+outgoing vision model and temperature zero on both replays.
+
+The earlier Small run returned ROOF. With the same prompt, photos and
+temperature, one live Java request to Medium returned **HOOD** and matched
+the three scene details in order. The expected answer and scene checks
+were unchanged. This validates the three sample views of one vehicle.
+It does not establish accuracy on other claims.
 
 Only repeat with approval and a privately supplied `MISTRAL_API_KEY`.
 This sends the sample photos to Mistral and uses quota. From the repository

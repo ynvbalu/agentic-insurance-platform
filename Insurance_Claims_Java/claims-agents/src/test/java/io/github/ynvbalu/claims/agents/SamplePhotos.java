@@ -38,7 +38,7 @@ final class SamplePhotos {
     }
 
     static LlmRequest request() {
-        return LlmRequest.builder().model(MistralModel.NAME)
+        return LlmRequest.builder().model(MistralModel.VISION_NAME)
                 .config(GenerateContentConfig.builder().temperature(0.0f).build())
                 .contents(List.of(
                         Content.fromParts(photo(2), photo(0)),

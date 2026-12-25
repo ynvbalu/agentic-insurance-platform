@@ -60,7 +60,7 @@ class PhotoRequestTest {
             try (exchange) {
                 bodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 byte[] reply = """
-                        {"id":"stub","model":"mistral-small-latest","choices":[{"index":0,
+                        {"id":"stub","model":"mistral-medium-latest","choices":[{"index":0,
                          "finish_reason":"stop","message":{"role":"assistant","content":"OK"}}]}
                         """.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -72,7 +72,9 @@ class PhotoRequestTest {
         try {
             var client = MistralAiChatModel.builder()
                     .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1");
-            var model = MistralModel.withPhotos(MistralModel.create("stub-only", client), photos::get);
+            var model = MistralModel.withPhotos("stub-only", photos::get, client);
+            assertEquals("mistral-medium-latest", model.model());
+            assertEquals(model.model(), request.model().orElseThrow());
             for (int i = 0; i < 2; i++) {
                 var reply = model.generateContent(request, false).blockingSingle();
                 assertEquals("OK", reply.content().orElseThrow().text());
@@ -88,7 +90,10 @@ class PhotoRequestTest {
         }
         for (String body : bodies) {
             assertFalse(body.contains("evidence://"));
-            var messages = new ObjectMapper().readTree(body).path("messages");
+            var payload = new ObjectMapper().readTree(body);
+            assertEquals("mistral-medium-latest", payload.path("model").asText());
+            assertEquals(0.0, payload.path("temperature").asDouble(Double.NaN));
+            var messages = payload.path("messages");
             assertEquals(1, messages.size());
             var parts = messages.at("/0/content");
             assertEquals(4, parts.size());
