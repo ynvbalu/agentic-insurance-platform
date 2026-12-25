@@ -246,6 +246,7 @@ id_ed25519*
 
 # Cloud keys can be named after a project. Review new JSON files before tracking.
 *.json
+!/Insurance_Claims_Java/claims-core/src/test/resources/contracts/claims-v1.json
 # The reviewed example uses bundled images and omits model signatures.
 !/Insurance_Claims/agent/insurance_claim_agent/eval_set_1.evalset.json
 # Only the workshop fixtures below are public. Keep new uploads local.

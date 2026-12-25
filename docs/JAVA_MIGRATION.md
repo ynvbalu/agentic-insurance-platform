@@ -1,9 +1,9 @@
 # Java migration plan
 
-**Steps 1.1–1.8 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
+**Phase 1 and Step 2.1 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
 and five module boundaries are in place on `feature/java-agentcore-deployment`.
 The Python application at `4bc31d4` (v1.0.0) remains the reference for the
-quick start. Phase 2 and later phases are pending. This plan grants no
+quick start. Step 2.2 and later steps are pending. This plan grants no
 permission to use a live model, provision AWS resources or publish a release.
 
 ### Verify Step 1.1 locally
@@ -347,6 +347,68 @@ Design references include [ADK Java workflows](https://adk.dev/2.0/adk-java/),
 
 **Exit check.** The same fixed inputs produce the same rule outcomes in both
 languages. Retrying a turn or decision creates no duplicate record.
+
+### Step 2.1 — Python reference contract
+
+The [version 1 fixture](../Insurance_Claims_Java/claims-core/src/test/resources/contracts/claims-v1.json)
+contains 13 independent synthetic cases. Each has a unique `name`, the
+complete `input` and the Python `expected` result. The
+[capture script](../Insurance_Claims_Java/claims-core/capture_contract.py)
+uses the existing Python policy, claim and decision functions with temporary
+SQLite stores, fixed clocks and repeatable UUID prefixes. The examples
+reuse identifiers across isolated stores. Never load them into a shared
+customer database. Photo references are synthetic and no model is called.
+
+Run both checks from the repository root with the existing Python environment
+and Maven cache. The Python check rebuilds the outputs in memory and fails
+on any difference. Only use `--write` after reviewing an intentional contract
+change. The [Java fixture tests](../Insurance_Claims_Java/claims-core/src/test/java/io/github/ynvbalu/claims/core/PythonContractTest.java)
+read the same JSON with test-only Jackson and check the shape and reference
+values. Implementing equivalent Java calculations belongs to Step 2.2.
+
+```sh
+Insurance_Claims/.venv/bin/python -IB Insurance_Claims_Java/claims-core/capture_contract.py
+mvn -o -f Insurance_Claims_Java/pom.xml clean verify
+```
+
+#### Shared JSON conventions
+
+Use UTF-8, snake_case keys, JSON booleans and finite numbers. Preserve array
+order. Object key order is immaterial to consumers. A missing stage differs
+from an explicit `null` in a package. The capture sorts object keys for
+repeatable file comparison.
+
+| Record | Names and values |
+| --- | --- |
+| Policy | `policy_number`, `policyholder_id`, `coverage`, `listed_drivers`, `effective_date`, `expiration_date`, `exclusions` and `created_at` follow Python. Lookup uses `found` or `unverified`. Stored VIN stays outside the package policy. |
+| Claim and evidence | `intake` binds `claim_id` to `incident`. `evidence` records `photo_refs`, descriptions, consistency and `vin_match`. An evidence `error` ends the case before packaging. |
+| Coverage and risk | `package.coverage_result.status` is `covered`, `not_covered` or `needs_review`. Uncovered cases have null `risk_result` and `cost_estimate`. Otherwise `risk_flag` is `clean` or `needs_closer_look`, with separate `hard_fraud_signals`. |
+| Estimate and priority | `part_provenance` distinguishes `photo_confirmed` and `claimed_only`. Retain `priced_parts` and `unknown_parts`. `priority_result.priority` is `low`, `medium` or `high`. |
+| Decision | `recommendation.recommended_action` is `approve`, `deny` or `needs_manual_review`. Initial `package.status` is `pending_review`, `auto_approved` or `auto_denied`. A valid adjuster decision changes `final_status` to `resolved`. Preserve the literal `claims_log.final_decision` string, including the amount suffix on approvals. A rejected amount leaves the claim pending. |
+
+Dates use `YYYY-MM-DD`. Incident time is local wall time `HH:MM` with no
+inferred time zone. Creation, queue, resolution and log timestamps use
+ISO 8601 UTC with `+00:00` and optional six-digit fractions. Automatic
+outcomes resolve at queue time. Manual outcomes use the decision log time.
+
+#### Monetary comparisons
+
+Amounts are USD JSON numbers. Compare numeric values to the cent without
+requiring trailing zeros. Python uses `round(value, 2)` on binary floats,
+with ties to even for exact ties. Preserve the recorded results when moving
+to decimal arithmetic. Round individual bounds separately and sum unrounded
+bounds before rounding totals. Check the limit against the unrounded upper
+total. Cap the rounded upper total for `insurable_amount`. Recommendations
+use the midpoint of rounded bounds, capped before subtracting the deductible,
+floored at zero and rounded to cents.
+
+In `rounding`, two displayed upper bounds of $125.12 produce a $250.25
+total and a $215.22 recommendation. The `manual_4859` fixture has four
+visible parts and customer-reported suspension noise. The estimate is
+$3,591–$4,987.50 and the synthetic adjuster approves $4,859. The remaining
+cases cover expired and missing coverage, policy caps, the deductible
+floor, exact priority thresholds, hard and soft risk, mismatched VIN,
+insufficient photos and missing pricing.
 
 ## Phase 3 — Customer and adjuster portals
 

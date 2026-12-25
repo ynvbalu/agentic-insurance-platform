@@ -1,0 +1,3551 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "claims_log": {
+          "adjuster_notes": "Synthetic adjuster review",
+          "claim_id": "CLM-C1234567",
+          "final_decision": "approved:4859.0",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "matched_system_suggestion": true,
+          "override_reason": "",
+          "policy_number": "POL-A1234567",
+          "system_priority": "high"
+        },
+        "decision": {
+          "adjuster_notes": "Synthetic adjuster review",
+          "claim_id": "CLM-C1234567",
+          "final_decision": "approved:4859.0",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "matched_system_suggestion": true,
+          "override_reason": "",
+          "policy_number": "POL-A1234567",
+          "system_priority": "high"
+        },
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "Suspension noise after impact.",
+          "photo_descriptions": [
+            "Visible damage to hood, front_bumper, headlight, fender.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01",
+          "vin_match": true
+        },
+        "final_status": "resolved",
+        "history": [
+          {
+            "amount": 4987.5,
+            "claim_id": "CLM-C1234567",
+            "date": "2026-06-01",
+            "type": "collision"
+          }
+        ],
+        "intake": {
+          "claim_id": "CLM-C1234567",
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          }
+        },
+        "lookup": {
+          "policy_number": "POL-A1234567",
+          "status": "found"
+        },
+        "package": {
+          "auto_approved": false,
+          "auto_denied": false,
+          "claim_id": "CLM-C1234567",
+          "cost_estimate": {
+            "estimated_cost_high": 4987.5,
+            "estimated_cost_low": 3591.0,
+            "exceeds_limit": false,
+            "insurable_amount": 4987.5,
+            "part_provenance": {
+              "fender": {
+                "estimated_cost_high": 675.0,
+                "estimated_cost_low": 486.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "front_bumper": {
+                "estimated_cost_high": 937.5,
+                "estimated_cost_low": 675.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "headlight": {
+                "estimated_cost_high": 300.0,
+                "estimated_cost_low": 216.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "hood": {
+                "estimated_cost_high": 1200.0,
+                "estimated_cost_low": 864.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "suspension": {
+                "estimated_cost_high": 1875.0,
+                "estimated_cost_low": 1350.0,
+                "provenance": "claimed_only",
+                "score": 1.0
+              }
+            },
+            "policy_limit": 5000.0,
+            "priced_parts": [
+              "hood",
+              "front_bumper",
+              "headlight",
+              "fender",
+              "suspension"
+            ],
+            "unknown_parts": []
+          },
+          "coverage_result": {
+            "cause_covered": true,
+            "coverage_confidence": 0.95,
+            "deductible": 500.0,
+            "reason": "Collision coverage applies; policy active on date of loss; no exclusions triggered (No exclusion reported).",
+            "status": "covered"
+          },
+          "evidence": {
+            "consistency_note": "Synthetic photo assessment",
+            "consistency_score": 0.9,
+            "customer_damage_description": "Suspension noise after impact.",
+            "photo_descriptions": [
+              "Visible damage to hood, front_bumper, headlight, fender.",
+              "Second view.",
+              "Close-up."
+            ],
+            "photo_refs": [
+              "evidence://sample/0",
+              "evidence://sample/1",
+              "evidence://sample/2"
+            ],
+            "vin": "DEMO-VIN-01",
+            "vin_match": true
+          },
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          },
+          "policy": {
+            "coverage": {
+              "collision": true,
+              "comprehensive": false,
+              "deductible": 500.0,
+              "limits": 5000.0
+            },
+            "created_at": "2026-01-01T12:00:00+00:00",
+            "effective_date": "2026-01-01",
+            "exclusions": [
+              "unlisted_driver"
+            ],
+            "expiration_date": "2026-12-31",
+            "listed_drivers": [
+              "Demo Driver"
+            ],
+            "policyholder_id": "CUST-B1234567",
+            "policyholder_name": "Demo Driver"
+          },
+          "policy_number": "POL-A1234567",
+          "priority_result": {
+            "priority": "high",
+            "reason": "estimated cost high end ($4987.5) exceeds 50% of the policy limit ($2,500.00)"
+          },
+          "queued_at": "2026-06-02T12:01:02.123456+00:00",
+          "recommendation": {
+            "reason": "estimated cost high end ($4987.5) exceeds 50% of the policy limit ($2,500.00)",
+            "recommended_action": "needs_manual_review",
+            "recommended_amount": null
+          },
+          "risk_result": {
+            "hard_fraud_signals": [],
+            "reason": "No unusual claim frequency or pattern found.",
+            "risk_flag": "clean"
+          },
+          "status": "pending_review"
+        },
+        "policy": {
+          "coverage": {
+            "collision": true,
+            "comprehensive": false,
+            "deductible": 500.0,
+            "limits": 5000.0
+          },
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "listed_drivers": [
+            "Demo Driver"
+          ],
+          "policy_number": "POL-A1234567",
+          "policyholder_id": "CUST-B1234567",
+          "policyholder_name": "Demo Driver",
+          "vin": "DEMO-VIN-01"
+        },
+        "resolved_at": "2026-06-02T13:00:00+00:00"
+      },
+      "input": {
+        "clock": {
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "queued_at": "2026-06-02T12:01:02.123456+00:00"
+        },
+        "coverage": {
+          "cause_covered": true,
+          "coverage_confidence": 0.95,
+          "coverage_reasoning": "No exclusion reported",
+          "incident_type": "collision"
+        },
+        "decision": {
+          "action": "approve",
+          "amount": 4859.0,
+          "reason": "Synthetic adjuster review"
+        },
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "Suspension noise after impact.",
+          "photo_descriptions": [
+            "Visible damage to hood, front_bumper, headlight, fender.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01"
+        },
+        "history": [],
+        "ids": [
+          "a1234567",
+          "b1234567",
+          "c1234567"
+        ],
+        "incident": {
+          "anyone_injured": false,
+          "description": "Front impact at low speed.",
+          "driver_name": "Demo Driver",
+          "incident_date": "2026-06-01",
+          "incident_time": "09:15",
+          "is_drivable": true,
+          "location": "Demo Junction",
+          "other_party_info": "",
+          "other_party_involved": false,
+          "police_report_filed": false
+        },
+        "lookup_messages": [
+          "My identifier is DEMO-VIN-01."
+        ],
+        "parts": {
+          "photo_parts": [
+            "hood",
+            "front_bumper",
+            "headlight",
+            "fender"
+          ],
+          "reported_parts": [
+            "radiator",
+            "airbag_system"
+          ]
+        },
+        "policy": {
+          "collision": true,
+          "comprehensive": false,
+          "deductible": 500.0,
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "limits": 5000.0,
+          "listed_drivers": [
+            " Demo Driver "
+          ],
+          "policyholder_name": " Demo Driver ",
+          "vin": " demo-vin-01 "
+        },
+        "pricing": {
+          "fender": {
+            "labor_hours": 2.0,
+            "part_cost": 300
+          },
+          "front_bumper": {
+            "labor_hours": 2.5,
+            "part_cost": 450
+          },
+          "headlight": {
+            "labor_hours": 0.5,
+            "part_cost": 180
+          },
+          "hood": {
+            "labor_hours": 3.0,
+            "part_cost": 600
+          },
+          "suspension": {
+            "labor_hours": 5.0,
+            "part_cost": 900
+          }
+        }
+      },
+      "name": "manual_4859"
+    },
+    {
+      "expected": {
+        "claims_log": {
+          "adjuster_notes": "Synthetic denial",
+          "claim_id": "CLM-C1234567",
+          "final_decision": "denied",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "matched_system_suggestion": true,
+          "override_reason": "",
+          "policy_number": "POL-A1234567",
+          "system_priority": "high"
+        },
+        "decision": {
+          "adjuster_notes": "Synthetic denial",
+          "claim_id": "CLM-C1234567",
+          "final_decision": "denied",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "matched_system_suggestion": true,
+          "override_reason": "",
+          "policy_number": "POL-A1234567",
+          "system_priority": "high"
+        },
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "Suspension noise after impact.",
+          "photo_descriptions": [
+            "Visible damage to hood, front_bumper, headlight, fender.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01",
+          "vin_match": true
+        },
+        "final_status": "resolved",
+        "history": [
+          {
+            "amount": 0,
+            "claim_id": "CLM-C1234567",
+            "date": "2026-06-01",
+            "type": "collision"
+          }
+        ],
+        "intake": {
+          "claim_id": "CLM-C1234567",
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          }
+        },
+        "lookup": {
+          "policy_number": "POL-A1234567",
+          "status": "found"
+        },
+        "package": {
+          "auto_approved": false,
+          "auto_denied": false,
+          "claim_id": "CLM-C1234567",
+          "cost_estimate": null,
+          "coverage_result": {
+            "deductible": 500.0,
+            "reason": "Policy is not active on 2026-06-01 (active 2026-01-01 to 2026-05-31).",
+            "status": "not_covered"
+          },
+          "evidence": {
+            "consistency_note": "Synthetic photo assessment",
+            "consistency_score": 0.9,
+            "customer_damage_description": "Suspension noise after impact.",
+            "photo_descriptions": [
+              "Visible damage to hood, front_bumper, headlight, fender.",
+              "Second view.",
+              "Close-up."
+            ],
+            "photo_refs": [
+              "evidence://sample/0",
+              "evidence://sample/1",
+              "evidence://sample/2"
+            ],
+            "vin": "DEMO-VIN-01",
+            "vin_match": true
+          },
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          },
+          "policy": {
+            "coverage": {
+              "collision": true,
+              "comprehensive": false,
+              "deductible": 500.0,
+              "limits": 5000.0
+            },
+            "created_at": "2026-01-01T12:00:00+00:00",
+            "effective_date": "2026-01-01",
+            "exclusions": [
+              "unlisted_driver"
+            ],
+            "expiration_date": "2026-05-31",
+            "listed_drivers": [
+              "Demo Driver"
+            ],
+            "policyholder_id": "CUST-B1234567",
+            "policyholder_name": "Demo Driver"
+          },
+          "policy_number": "POL-A1234567",
+          "priority_result": {
+            "priority": "high",
+            "reason": "Coverage is not covered: Policy is not active on 2026-06-01 (active 2026-01-01 to 2026-05-31)."
+          },
+          "queued_at": "2026-06-02T12:01:02.123456+00:00",
+          "recommendation": {
+            "reason": "Policy is not active on 2026-06-01 (active 2026-01-01 to 2026-05-31).",
+            "recommended_action": "deny",
+            "recommended_amount": null
+          },
+          "risk_result": null,
+          "status": "pending_review"
+        },
+        "policy": {
+          "coverage": {
+            "collision": true,
+            "comprehensive": false,
+            "deductible": 500.0,
+            "limits": 5000.0
+          },
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-05-31",
+          "listed_drivers": [
+            "Demo Driver"
+          ],
+          "policy_number": "POL-A1234567",
+          "policyholder_id": "CUST-B1234567",
+          "policyholder_name": "Demo Driver",
+          "vin": "DEMO-VIN-01"
+        },
+        "resolved_at": "2026-06-02T13:00:00+00:00"
+      },
+      "input": {
+        "clock": {
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "queued_at": "2026-06-02T12:01:02.123456+00:00"
+        },
+        "coverage": {
+          "cause_covered": true,
+          "coverage_confidence": 0.95,
+          "coverage_reasoning": "No exclusion reported",
+          "incident_type": "collision"
+        },
+        "decision": {
+          "action": "deny",
+          "amount": null,
+          "reason": "Synthetic denial"
+        },
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "Suspension noise after impact.",
+          "photo_descriptions": [
+            "Visible damage to hood, front_bumper, headlight, fender.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01"
+        },
+        "history": [],
+        "ids": [
+          "a1234567",
+          "b1234567",
+          "c1234567"
+        ],
+        "incident": {
+          "anyone_injured": false,
+          "description": "Front impact at low speed.",
+          "driver_name": "Demo Driver",
+          "incident_date": "2026-06-01",
+          "incident_time": "09:15",
+          "is_drivable": true,
+          "location": "Demo Junction",
+          "other_party_info": "",
+          "other_party_involved": false,
+          "police_report_filed": false
+        },
+        "lookup_messages": [
+          "My identifier is DEMO-VIN-01."
+        ],
+        "parts": {
+          "photo_parts": [
+            "hood",
+            "front_bumper",
+            "headlight",
+            "fender"
+          ],
+          "reported_parts": [
+            "radiator",
+            "airbag_system"
+          ]
+        },
+        "policy": {
+          "collision": true,
+          "comprehensive": false,
+          "deductible": 500.0,
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-05-31",
+          "limits": 5000.0,
+          "listed_drivers": [
+            " Demo Driver "
+          ],
+          "policyholder_name": " Demo Driver ",
+          "vin": " demo-vin-01 "
+        },
+        "pricing": {
+          "fender": {
+            "labor_hours": 2.0,
+            "part_cost": 300
+          },
+          "front_bumper": {
+            "labor_hours": 2.5,
+            "part_cost": 450
+          },
+          "headlight": {
+            "labor_hours": 0.5,
+            "part_cost": 180
+          },
+          "hood": {
+            "labor_hours": 3.0,
+            "part_cost": 600
+          },
+          "suspension": {
+            "labor_hours": 5.0,
+            "part_cost": 900
+          }
+        }
+      },
+      "name": "expired"
+    },
+    {
+      "expected": {
+        "claims_log": null,
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "Suspension noise after impact.",
+          "photo_descriptions": [
+            "Visible damage to hood, front_bumper, headlight, fender.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01",
+          "vin_match": true
+        },
+        "final_status": "pending_review",
+        "history": [
+          {
+            "amount": 0,
+            "claim_id": "CLM-C1234567",
+            "date": "2026-06-01",
+            "type": "comprehensive"
+          }
+        ],
+        "intake": {
+          "claim_id": "CLM-C1234567",
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          }
+        },
+        "lookup": {
+          "policy_number": "POL-A1234567",
+          "status": "found"
+        },
+        "package": {
+          "auto_approved": false,
+          "auto_denied": false,
+          "claim_id": "CLM-C1234567",
+          "cost_estimate": null,
+          "coverage_result": {
+            "deductible": 500.0,
+            "reason": "Policy does not include comprehensive coverage.",
+            "status": "not_covered"
+          },
+          "evidence": {
+            "consistency_note": "Synthetic photo assessment",
+            "consistency_score": 0.9,
+            "customer_damage_description": "Suspension noise after impact.",
+            "photo_descriptions": [
+              "Visible damage to hood, front_bumper, headlight, fender.",
+              "Second view.",
+              "Close-up."
+            ],
+            "photo_refs": [
+              "evidence://sample/0",
+              "evidence://sample/1",
+              "evidence://sample/2"
+            ],
+            "vin": "DEMO-VIN-01",
+            "vin_match": true
+          },
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          },
+          "policy": {
+            "coverage": {
+              "collision": true,
+              "comprehensive": false,
+              "deductible": 500.0,
+              "limits": 5000.0
+            },
+            "created_at": "2026-01-01T12:00:00+00:00",
+            "effective_date": "2026-01-01",
+            "exclusions": [
+              "unlisted_driver"
+            ],
+            "expiration_date": "2026-12-31",
+            "listed_drivers": [
+              "Demo Driver"
+            ],
+            "policyholder_id": "CUST-B1234567",
+            "policyholder_name": "Demo Driver"
+          },
+          "policy_number": "POL-A1234567",
+          "priority_result": {
+            "priority": "high",
+            "reason": "Coverage is not covered: Policy does not include comprehensive coverage."
+          },
+          "queued_at": "2026-06-02T12:01:02.123456+00:00",
+          "recommendation": {
+            "reason": "Policy does not include comprehensive coverage.",
+            "recommended_action": "deny",
+            "recommended_amount": null
+          },
+          "risk_result": null,
+          "status": "pending_review"
+        },
+        "policy": {
+          "coverage": {
+            "collision": true,
+            "comprehensive": false,
+            "deductible": 500.0,
+            "limits": 5000.0
+          },
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "listed_drivers": [
+            "Demo Driver"
+          ],
+          "policy_number": "POL-A1234567",
+          "policyholder_id": "CUST-B1234567",
+          "policyholder_name": "Demo Driver",
+          "vin": "DEMO-VIN-01"
+        },
+        "resolved_at": null
+      },
+      "input": {
+        "clock": {
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "queued_at": "2026-06-02T12:01:02.123456+00:00"
+        },
+        "coverage": {
+          "cause_covered": true,
+          "coverage_confidence": 0.95,
+          "coverage_reasoning": "No exclusion reported",
+          "incident_type": "comprehensive"
+        },
+        "decision": null,
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "Suspension noise after impact.",
+          "photo_descriptions": [
+            "Visible damage to hood, front_bumper, headlight, fender.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01"
+        },
+        "history": [],
+        "ids": [
+          "a1234567",
+          "b1234567",
+          "c1234567"
+        ],
+        "incident": {
+          "anyone_injured": false,
+          "description": "Front impact at low speed.",
+          "driver_name": "Demo Driver",
+          "incident_date": "2026-06-01",
+          "incident_time": "09:15",
+          "is_drivable": true,
+          "location": "Demo Junction",
+          "other_party_info": "",
+          "other_party_involved": false,
+          "police_report_filed": false
+        },
+        "lookup_messages": [
+          "My identifier is DEMO-VIN-01."
+        ],
+        "parts": {
+          "photo_parts": [
+            "hood",
+            "front_bumper",
+            "headlight",
+            "fender"
+          ],
+          "reported_parts": [
+            "radiator",
+            "airbag_system"
+          ]
+        },
+        "policy": {
+          "collision": true,
+          "comprehensive": false,
+          "deductible": 500.0,
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "limits": 5000.0,
+          "listed_drivers": [
+            " Demo Driver "
+          ],
+          "policyholder_name": " Demo Driver ",
+          "vin": " demo-vin-01 "
+        },
+        "pricing": {
+          "fender": {
+            "labor_hours": 2.0,
+            "part_cost": 300
+          },
+          "front_bumper": {
+            "labor_hours": 2.5,
+            "part_cost": 450
+          },
+          "headlight": {
+            "labor_hours": 0.5,
+            "part_cost": 180
+          },
+          "hood": {
+            "labor_hours": 3.0,
+            "part_cost": 600
+          },
+          "suspension": {
+            "labor_hours": 5.0,
+            "part_cost": 900
+          }
+        }
+      },
+      "name": "missing_coverage"
+    },
+    {
+      "expected": {
+        "claims_log": null,
+        "decision": {
+          "error": "Approval amount cannot exceed the policy limit of 3000.00."
+        },
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "Suspension noise after impact.",
+          "photo_descriptions": [
+            "Visible damage to hood, front_bumper, headlight, fender.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01",
+          "vin_match": true
+        },
+        "final_status": "pending_review",
+        "history": [
+          {
+            "amount": 3000.0,
+            "claim_id": "CLM-C1234567",
+            "date": "2026-06-01",
+            "type": "collision"
+          }
+        ],
+        "intake": {
+          "claim_id": "CLM-C1234567",
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          }
+        },
+        "lookup": {
+          "policy_number": "POL-A1234567",
+          "status": "found"
+        },
+        "package": {
+          "auto_approved": false,
+          "auto_denied": false,
+          "claim_id": "CLM-C1234567",
+          "cost_estimate": {
+            "estimated_cost_high": 4987.5,
+            "estimated_cost_low": 3591.0,
+            "exceeds_limit": true,
+            "insurable_amount": 3000.0,
+            "part_provenance": {
+              "fender": {
+                "estimated_cost_high": 675.0,
+                "estimated_cost_low": 486.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "front_bumper": {
+                "estimated_cost_high": 937.5,
+                "estimated_cost_low": 675.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "headlight": {
+                "estimated_cost_high": 300.0,
+                "estimated_cost_low": 216.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "hood": {
+                "estimated_cost_high": 1200.0,
+                "estimated_cost_low": 864.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "suspension": {
+                "estimated_cost_high": 1875.0,
+                "estimated_cost_low": 1350.0,
+                "provenance": "claimed_only",
+                "score": 1.0
+              }
+            },
+            "policy_limit": 3000.0,
+            "priced_parts": [
+              "hood",
+              "front_bumper",
+              "headlight",
+              "fender",
+              "suspension"
+            ],
+            "unknown_parts": []
+          },
+          "coverage_result": {
+            "cause_covered": true,
+            "coverage_confidence": 0.95,
+            "deductible": 500.0,
+            "reason": "Collision coverage applies; policy active on date of loss; no exclusions triggered (No exclusion reported).",
+            "status": "covered"
+          },
+          "evidence": {
+            "consistency_note": "Synthetic photo assessment",
+            "consistency_score": 0.9,
+            "customer_damage_description": "Suspension noise after impact.",
+            "photo_descriptions": [
+              "Visible damage to hood, front_bumper, headlight, fender.",
+              "Second view.",
+              "Close-up."
+            ],
+            "photo_refs": [
+              "evidence://sample/0",
+              "evidence://sample/1",
+              "evidence://sample/2"
+            ],
+            "vin": "DEMO-VIN-01",
+            "vin_match": true
+          },
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          },
+          "policy": {
+            "coverage": {
+              "collision": true,
+              "comprehensive": false,
+              "deductible": 500.0,
+              "limits": 3000.0
+            },
+            "created_at": "2026-01-01T12:00:00+00:00",
+            "effective_date": "2026-01-01",
+            "exclusions": [
+              "unlisted_driver"
+            ],
+            "expiration_date": "2026-12-31",
+            "listed_drivers": [
+              "Demo Driver"
+            ],
+            "policyholder_id": "CUST-B1234567",
+            "policyholder_name": "Demo Driver"
+          },
+          "policy_number": "POL-A1234567",
+          "priority_result": {
+            "priority": "high",
+            "reason": "estimated cost high end ($4987.5) exceeds 50% of the policy limit ($1,500.00); estimated cost high end ($4987.5) exceeds the policy's coverage limit ($3000.0)"
+          },
+          "queued_at": "2026-06-02T12:01:02.123456+00:00",
+          "recommendation": {
+            "reason": "estimated cost high end ($4987.5) exceeds 50% of the policy limit ($1,500.00); estimated cost high end ($4987.5) exceeds the policy's coverage limit ($3000.0)",
+            "recommended_action": "needs_manual_review",
+            "recommended_amount": null
+          },
+          "risk_result": {
+            "hard_fraud_signals": [],
+            "reason": "No unusual claim frequency or pattern found.",
+            "risk_flag": "clean"
+          },
+          "status": "pending_review"
+        },
+        "policy": {
+          "coverage": {
+            "collision": true,
+            "comprehensive": false,
+            "deductible": 500.0,
+            "limits": 3000.0
+          },
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "listed_drivers": [
+            "Demo Driver"
+          ],
+          "policy_number": "POL-A1234567",
+          "policyholder_id": "CUST-B1234567",
+          "policyholder_name": "Demo Driver",
+          "vin": "DEMO-VIN-01"
+        },
+        "resolved_at": null
+      },
+      "input": {
+        "clock": {
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "queued_at": "2026-06-02T12:01:02.123456+00:00"
+        },
+        "coverage": {
+          "cause_covered": true,
+          "coverage_confidence": 0.95,
+          "coverage_reasoning": "No exclusion reported",
+          "incident_type": "collision"
+        },
+        "decision": {
+          "action": "approve",
+          "amount": 4859.0,
+          "reason": "Synthetic adjuster review"
+        },
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "Suspension noise after impact.",
+          "photo_descriptions": [
+            "Visible damage to hood, front_bumper, headlight, fender.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01"
+        },
+        "history": [],
+        "ids": [
+          "a1234567",
+          "b1234567",
+          "c1234567"
+        ],
+        "incident": {
+          "anyone_injured": false,
+          "description": "Front impact at low speed.",
+          "driver_name": "Demo Driver",
+          "incident_date": "2026-06-01",
+          "incident_time": "09:15",
+          "is_drivable": true,
+          "location": "Demo Junction",
+          "other_party_info": "",
+          "other_party_involved": false,
+          "police_report_filed": false
+        },
+        "lookup_messages": [
+          "My identifier is DEMO-VIN-01."
+        ],
+        "parts": {
+          "photo_parts": [
+            "hood",
+            "front_bumper",
+            "headlight",
+            "fender"
+          ],
+          "reported_parts": [
+            "radiator",
+            "airbag_system"
+          ]
+        },
+        "policy": {
+          "collision": true,
+          "comprehensive": false,
+          "deductible": 500.0,
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "limits": 3000.0,
+          "listed_drivers": [
+            " Demo Driver "
+          ],
+          "policyholder_name": " Demo Driver ",
+          "vin": " demo-vin-01 "
+        },
+        "pricing": {
+          "fender": {
+            "labor_hours": 2.0,
+            "part_cost": 300
+          },
+          "front_bumper": {
+            "labor_hours": 2.5,
+            "part_cost": 450
+          },
+          "headlight": {
+            "labor_hours": 0.5,
+            "part_cost": 180
+          },
+          "hood": {
+            "labor_hours": 3.0,
+            "part_cost": 600
+          },
+          "suspension": {
+            "labor_hours": 5.0,
+            "part_cost": 900
+          }
+        }
+      },
+      "name": "policy_cap"
+    },
+    {
+      "expected": {
+        "claims_log": {
+          "auto_approved": true,
+          "claim_id": "CLM-C1234567",
+          "final_decision": "approved:0",
+          "logged_at": "2026-06-02T12:01:02.123456+00:00",
+          "matched_system_suggestion": true,
+          "override_reason": "",
+          "policy_number": "POL-A1234567",
+          "system_priority": "low"
+        },
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "No further damage reported.",
+          "photo_descriptions": [
+            "Visible damage to headlight.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01",
+          "vin_match": true
+        },
+        "final_status": "auto_approved",
+        "history": [
+          {
+            "amount": 300.0,
+            "claim_id": "CLM-C1234567",
+            "date": "2026-06-01",
+            "type": "collision"
+          }
+        ],
+        "intake": {
+          "claim_id": "CLM-C1234567",
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          }
+        },
+        "lookup": {
+          "policy_number": "POL-A1234567",
+          "status": "found"
+        },
+        "package": {
+          "approved_amount": 0,
+          "auto_approved": true,
+          "auto_denied": false,
+          "claim_id": "CLM-C1234567",
+          "cost_estimate": {
+            "estimated_cost_high": 300.0,
+            "estimated_cost_low": 216.0,
+            "exceeds_limit": false,
+            "insurable_amount": 300.0,
+            "part_provenance": {
+              "headlight": {
+                "estimated_cost_high": 300.0,
+                "estimated_cost_low": 216.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              }
+            },
+            "policy_limit": 5000.0,
+            "priced_parts": [
+              "headlight"
+            ],
+            "unknown_parts": []
+          },
+          "coverage_result": {
+            "cause_covered": true,
+            "coverage_confidence": 0.95,
+            "deductible": 500.0,
+            "reason": "Collision coverage applies; policy active on date of loss; no exclusions triggered (No exclusion reported).",
+            "status": "covered"
+          },
+          "deductible": 500.0,
+          "evidence": {
+            "consistency_note": "Synthetic photo assessment",
+            "consistency_score": 0.9,
+            "customer_damage_description": "No further damage reported.",
+            "photo_descriptions": [
+              "Visible damage to headlight.",
+              "Second view.",
+              "Close-up."
+            ],
+            "photo_refs": [
+              "evidence://sample/0",
+              "evidence://sample/1",
+              "evidence://sample/2"
+            ],
+            "vin": "DEMO-VIN-01",
+            "vin_match": true
+          },
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          },
+          "policy": {
+            "coverage": {
+              "collision": true,
+              "comprehensive": false,
+              "deductible": 500.0,
+              "limits": 5000.0
+            },
+            "created_at": "2026-01-01T12:00:00+00:00",
+            "effective_date": "2026-01-01",
+            "exclusions": [
+              "unlisted_driver"
+            ],
+            "expiration_date": "2026-12-31",
+            "listed_drivers": [
+              "Demo Driver"
+            ],
+            "policyholder_id": "CUST-B1234567",
+            "policyholder_name": "Demo Driver"
+          },
+          "policy_number": "POL-A1234567",
+          "priority_result": {
+            "priority": "low",
+            "reason": "Coverage is clear, no risk flags, and cost is within the low-priority range."
+          },
+          "queued_at": "2026-06-02T12:01:02.123456+00:00",
+          "recommendation": {
+            "reason": "Coverage is covered and risk is clean (priority: low).",
+            "recommended_action": "approve",
+            "recommended_amount": 0
+          },
+          "resolved_at": "2026-06-02T12:01:02.123456+00:00",
+          "risk_result": {
+            "hard_fraud_signals": [],
+            "reason": "No unusual claim frequency or pattern found.",
+            "risk_flag": "clean"
+          },
+          "status": "auto_approved"
+        },
+        "policy": {
+          "coverage": {
+            "collision": true,
+            "comprehensive": false,
+            "deductible": 500.0,
+            "limits": 5000.0
+          },
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "listed_drivers": [
+            "Demo Driver"
+          ],
+          "policy_number": "POL-A1234567",
+          "policyholder_id": "CUST-B1234567",
+          "policyholder_name": "Demo Driver",
+          "vin": "DEMO-VIN-01"
+        },
+        "resolved_at": "2026-06-02T12:01:02.123456+00:00"
+      },
+      "input": {
+        "clock": {
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "queued_at": "2026-06-02T12:01:02.123456+00:00"
+        },
+        "coverage": {
+          "cause_covered": true,
+          "coverage_confidence": 0.95,
+          "coverage_reasoning": "No exclusion reported",
+          "incident_type": "collision"
+        },
+        "decision": null,
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "No further damage reported.",
+          "photo_descriptions": [
+            "Visible damage to headlight.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01"
+        },
+        "history": [],
+        "ids": [
+          "a1234567",
+          "b1234567",
+          "c1234567"
+        ],
+        "incident": {
+          "anyone_injured": false,
+          "description": "Front impact at low speed.",
+          "driver_name": "Demo Driver",
+          "incident_date": "2026-06-01",
+          "incident_time": "09:15",
+          "is_drivable": true,
+          "location": "Demo Junction",
+          "other_party_info": "",
+          "other_party_involved": false,
+          "police_report_filed": false
+        },
+        "lookup_messages": [
+          "My identifier is DEMO-VIN-01."
+        ],
+        "parts": {
+          "photo_parts": [
+            "headlight"
+          ],
+          "reported_parts": [
+            "radiator",
+            "airbag_system"
+          ]
+        },
+        "policy": {
+          "collision": true,
+          "comprehensive": false,
+          "deductible": 500.0,
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "limits": 5000.0,
+          "listed_drivers": [
+            " Demo Driver "
+          ],
+          "policyholder_name": " Demo Driver ",
+          "vin": " demo-vin-01 "
+        },
+        "pricing": {
+          "headlight": {
+            "labor_hours": 0.5,
+            "part_cost": 180
+          },
+          "suspension": {
+            "labor_hours": 5.0,
+            "part_cost": 900
+          }
+        }
+      },
+      "name": "deductible_floor"
+    },
+    {
+      "expected": {
+        "claims_log": {
+          "auto_approved": true,
+          "claim_id": "CLM-C1234567",
+          "final_decision": "approved:532.0",
+          "logged_at": "2026-06-02T12:01:02.123456+00:00",
+          "matched_system_suggestion": true,
+          "override_reason": "",
+          "policy_number": "POL-A1234567",
+          "system_priority": "low"
+        },
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "No further damage reported.",
+          "photo_descriptions": [
+            "Visible damage to hood.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01",
+          "vin_match": true
+        },
+        "final_status": "auto_approved",
+        "history": [
+          {
+            "amount": 1200.0,
+            "claim_id": "CLM-C1234567",
+            "date": "2026-06-01",
+            "type": "collision"
+          }
+        ],
+        "intake": {
+          "claim_id": "CLM-C1234567",
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          }
+        },
+        "lookup": {
+          "policy_number": "POL-A1234567",
+          "status": "found"
+        },
+        "package": {
+          "approved_amount": 532.0,
+          "auto_approved": true,
+          "auto_denied": false,
+          "claim_id": "CLM-C1234567",
+          "cost_estimate": {
+            "estimated_cost_high": 1200.0,
+            "estimated_cost_low": 864.0,
+            "exceeds_limit": false,
+            "insurable_amount": 1200.0,
+            "part_provenance": {
+              "hood": {
+                "estimated_cost_high": 1200.0,
+                "estimated_cost_low": 864.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              }
+            },
+            "policy_limit": 12000.0,
+            "priced_parts": [
+              "hood"
+            ],
+            "unknown_parts": []
+          },
+          "coverage_result": {
+            "cause_covered": true,
+            "coverage_confidence": 0.95,
+            "deductible": 500.0,
+            "reason": "Collision coverage applies; policy active on date of loss; no exclusions triggered (No exclusion reported).",
+            "status": "covered"
+          },
+          "deductible": 500.0,
+          "evidence": {
+            "consistency_note": "Synthetic photo assessment",
+            "consistency_score": 0.9,
+            "customer_damage_description": "No further damage reported.",
+            "photo_descriptions": [
+              "Visible damage to hood.",
+              "Second view.",
+              "Close-up."
+            ],
+            "photo_refs": [
+              "evidence://sample/0",
+              "evidence://sample/1",
+              "evidence://sample/2"
+            ],
+            "vin": "DEMO-VIN-01",
+            "vin_match": true
+          },
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          },
+          "policy": {
+            "coverage": {
+              "collision": true,
+              "comprehensive": false,
+              "deductible": 500.0,
+              "limits": 12000.0
+            },
+            "created_at": "2026-01-01T12:00:00+00:00",
+            "effective_date": "2026-01-01",
+            "exclusions": [
+              "unlisted_driver"
+            ],
+            "expiration_date": "2026-12-31",
+            "listed_drivers": [
+              "Demo Driver"
+            ],
+            "policyholder_id": "CUST-B1234567",
+            "policyholder_name": "Demo Driver"
+          },
+          "policy_number": "POL-A1234567",
+          "priority_result": {
+            "priority": "low",
+            "reason": "Coverage is clear, no risk flags, and cost is within the low-priority range."
+          },
+          "queued_at": "2026-06-02T12:01:02.123456+00:00",
+          "recommendation": {
+            "reason": "Coverage is covered and risk is clean (priority: low).",
+            "recommended_action": "approve",
+            "recommended_amount": 532.0
+          },
+          "resolved_at": "2026-06-02T12:01:02.123456+00:00",
+          "risk_result": {
+            "hard_fraud_signals": [],
+            "reason": "No unusual claim frequency or pattern found.",
+            "risk_flag": "clean"
+          },
+          "status": "auto_approved"
+        },
+        "policy": {
+          "coverage": {
+            "collision": true,
+            "comprehensive": false,
+            "deductible": 500.0,
+            "limits": 12000.0
+          },
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "listed_drivers": [
+            "Demo Driver"
+          ],
+          "policy_number": "POL-A1234567",
+          "policyholder_id": "CUST-B1234567",
+          "policyholder_name": "Demo Driver",
+          "vin": "DEMO-VIN-01"
+        },
+        "resolved_at": "2026-06-02T12:01:02.123456+00:00"
+      },
+      "input": {
+        "clock": {
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "queued_at": "2026-06-02T12:01:02.123456+00:00"
+        },
+        "coverage": {
+          "cause_covered": true,
+          "coverage_confidence": 0.95,
+          "coverage_reasoning": "No exclusion reported",
+          "incident_type": "collision"
+        },
+        "decision": null,
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "No further damage reported.",
+          "photo_descriptions": [
+            "Visible damage to hood.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01"
+        },
+        "history": [],
+        "ids": [
+          "a1234567",
+          "b1234567",
+          "c1234567"
+        ],
+        "incident": {
+          "anyone_injured": false,
+          "description": "Front impact at low speed.",
+          "driver_name": "Demo Driver",
+          "incident_date": "2026-06-01",
+          "incident_time": "09:15",
+          "is_drivable": true,
+          "location": "Demo Junction",
+          "other_party_info": "",
+          "other_party_involved": false,
+          "police_report_filed": false
+        },
+        "lookup_messages": [
+          "My identifier is DEMO-VIN-01."
+        ],
+        "parts": {
+          "photo_parts": [
+            "hood"
+          ],
+          "reported_parts": [
+            "radiator",
+            "airbag_system"
+          ]
+        },
+        "policy": {
+          "collision": true,
+          "comprehensive": false,
+          "deductible": 500.0,
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "limits": 12000.0,
+          "listed_drivers": [
+            " Demo Driver "
+          ],
+          "policyholder_name": " Demo Driver ",
+          "vin": " demo-vin-01 "
+        },
+        "pricing": {
+          "hood": {
+            "labor_hours": 3.0,
+            "part_cost": 600
+          },
+          "suspension": {
+            "labor_hours": 5.0,
+            "part_cost": 900
+          }
+        }
+      },
+      "name": "low_boundary"
+    },
+    {
+      "expected": {
+        "claims_log": {
+          "adjuster_notes": "Synthetic denial",
+          "claim_id": "CLM-C1234567",
+          "final_decision": "denied",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "matched_system_suggestion": false,
+          "override_reason": "Synthetic denial",
+          "policy_number": "POL-A1234567",
+          "system_priority": "medium"
+        },
+        "decision": {
+          "adjuster_notes": "Synthetic denial",
+          "claim_id": "CLM-C1234567",
+          "final_decision": "denied",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "matched_system_suggestion": false,
+          "override_reason": "Synthetic denial",
+          "policy_number": "POL-A1234567",
+          "system_priority": "medium"
+        },
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "No further damage reported.",
+          "photo_descriptions": [
+            "Visible damage to hood.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01",
+          "vin_match": true
+        },
+        "final_status": "resolved",
+        "history": [
+          {
+            "amount": 1200.0,
+            "claim_id": "CLM-C1234567",
+            "date": "2026-06-01",
+            "type": "collision"
+          }
+        ],
+        "intake": {
+          "claim_id": "CLM-C1234567",
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          }
+        },
+        "lookup": {
+          "policy_number": "POL-A1234567",
+          "status": "found"
+        },
+        "package": {
+          "auto_approved": false,
+          "auto_denied": false,
+          "claim_id": "CLM-C1234567",
+          "cost_estimate": {
+            "estimated_cost_high": 1200.0,
+            "estimated_cost_low": 864.0,
+            "exceeds_limit": false,
+            "insurable_amount": 1200.0,
+            "part_provenance": {
+              "hood": {
+                "estimated_cost_high": 1200.0,
+                "estimated_cost_low": 864.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              }
+            },
+            "policy_limit": 2400.0,
+            "priced_parts": [
+              "hood"
+            ],
+            "unknown_parts": []
+          },
+          "coverage_result": {
+            "cause_covered": true,
+            "coverage_confidence": 0.95,
+            "deductible": 500.0,
+            "reason": "Collision coverage applies; policy active on date of loss; no exclusions triggered (No exclusion reported).",
+            "status": "covered"
+          },
+          "evidence": {
+            "consistency_note": "Synthetic photo assessment",
+            "consistency_score": 0.9,
+            "customer_damage_description": "No further damage reported.",
+            "photo_descriptions": [
+              "Visible damage to hood.",
+              "Second view.",
+              "Close-up."
+            ],
+            "photo_refs": [
+              "evidence://sample/0",
+              "evidence://sample/1",
+              "evidence://sample/2"
+            ],
+            "vin": "DEMO-VIN-01",
+            "vin_match": true
+          },
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          },
+          "policy": {
+            "coverage": {
+              "collision": true,
+              "comprehensive": false,
+              "deductible": 500.0,
+              "limits": 2400.0
+            },
+            "created_at": "2026-01-01T12:00:00+00:00",
+            "effective_date": "2026-01-01",
+            "exclusions": [
+              "unlisted_driver"
+            ],
+            "expiration_date": "2026-12-31",
+            "listed_drivers": [
+              "Demo Driver"
+            ],
+            "policyholder_id": "CUST-B1234567",
+            "policyholder_name": "Demo Driver"
+          },
+          "policy_number": "POL-A1234567",
+          "priority_result": {
+            "priority": "medium",
+            "reason": "Coverage is clear and risk is clean, but estimated cost high end ($1200.0) exceeds 10% of the policy limit ($240.00)."
+          },
+          "queued_at": "2026-06-02T12:01:02.123456+00:00",
+          "recommendation": {
+            "reason": "Coverage is covered and risk is clean (priority: medium).",
+            "recommended_action": "approve",
+            "recommended_amount": 532.0
+          },
+          "risk_result": {
+            "hard_fraud_signals": [],
+            "reason": "No unusual claim frequency or pattern found.",
+            "risk_flag": "clean"
+          },
+          "status": "pending_review"
+        },
+        "policy": {
+          "coverage": {
+            "collision": true,
+            "comprehensive": false,
+            "deductible": 500.0,
+            "limits": 2400.0
+          },
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "listed_drivers": [
+            "Demo Driver"
+          ],
+          "policy_number": "POL-A1234567",
+          "policyholder_id": "CUST-B1234567",
+          "policyholder_name": "Demo Driver",
+          "vin": "DEMO-VIN-01"
+        },
+        "resolved_at": "2026-06-02T13:00:00+00:00"
+      },
+      "input": {
+        "clock": {
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "queued_at": "2026-06-02T12:01:02.123456+00:00"
+        },
+        "coverage": {
+          "cause_covered": true,
+          "coverage_confidence": 0.95,
+          "coverage_reasoning": "No exclusion reported",
+          "incident_type": "collision"
+        },
+        "decision": {
+          "action": "deny",
+          "amount": null,
+          "reason": "Synthetic denial"
+        },
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "No further damage reported.",
+          "photo_descriptions": [
+            "Visible damage to hood.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01"
+        },
+        "history": [],
+        "ids": [
+          "a1234567",
+          "b1234567",
+          "c1234567"
+        ],
+        "incident": {
+          "anyone_injured": false,
+          "description": "Front impact at low speed.",
+          "driver_name": "Demo Driver",
+          "incident_date": "2026-06-01",
+          "incident_time": "09:15",
+          "is_drivable": true,
+          "location": "Demo Junction",
+          "other_party_info": "",
+          "other_party_involved": false,
+          "police_report_filed": false
+        },
+        "lookup_messages": [
+          "My identifier is DEMO-VIN-01."
+        ],
+        "parts": {
+          "photo_parts": [
+            "hood"
+          ],
+          "reported_parts": [
+            "radiator",
+            "airbag_system"
+          ]
+        },
+        "policy": {
+          "collision": true,
+          "comprehensive": false,
+          "deductible": 500.0,
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "limits": 2400.0,
+          "listed_drivers": [
+            " Demo Driver "
+          ],
+          "policyholder_name": " Demo Driver ",
+          "vin": " demo-vin-01 "
+        },
+        "pricing": {
+          "hood": {
+            "labor_hours": 3.0,
+            "part_cost": 600
+          },
+          "suspension": {
+            "labor_hours": 5.0,
+            "part_cost": 900
+          }
+        }
+      },
+      "name": "medium_boundary"
+    },
+    {
+      "expected": {
+        "claims_log": {
+          "auto_denied": true,
+          "claim_id": "CLM-C1234567",
+          "final_decision": "denied",
+          "logged_at": "2026-06-02T12:01:02.123456+00:00",
+          "matched_system_suggestion": true,
+          "override_reason": "",
+          "policy_number": "POL-A1234567",
+          "system_priority": "high"
+        },
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "Suspension noise after impact.",
+          "photo_descriptions": [
+            "Visible damage to hood, front_bumper, headlight, fender.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01",
+          "vin_match": true
+        },
+        "final_status": "auto_denied",
+        "history": [
+          {
+            "claim_id": "CLM-PRIOR1",
+            "date": "2025-06-01"
+          },
+          {
+            "claim_id": "CLM-PRIOR2",
+            "date": "2026-01-15"
+          },
+          {
+            "amount": 4987.5,
+            "claim_id": "CLM-C1234567",
+            "date": "2026-06-01",
+            "type": "collision"
+          }
+        ],
+        "intake": {
+          "claim_id": "CLM-C1234567",
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          }
+        },
+        "lookup": {
+          "policy_number": "POL-A1234567",
+          "status": "found"
+        },
+        "package": {
+          "auto_approved": false,
+          "auto_denied": true,
+          "claim_id": "CLM-C1234567",
+          "cost_estimate": {
+            "estimated_cost_high": 4987.5,
+            "estimated_cost_low": 3591.0,
+            "exceeds_limit": false,
+            "insurable_amount": 4987.5,
+            "part_provenance": {
+              "fender": {
+                "estimated_cost_high": 675.0,
+                "estimated_cost_low": 486.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "front_bumper": {
+                "estimated_cost_high": 937.5,
+                "estimated_cost_low": 675.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "headlight": {
+                "estimated_cost_high": 300.0,
+                "estimated_cost_low": 216.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "hood": {
+                "estimated_cost_high": 1200.0,
+                "estimated_cost_low": 864.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "suspension": {
+                "estimated_cost_high": 1875.0,
+                "estimated_cost_low": 1350.0,
+                "provenance": "claimed_only",
+                "score": 1.0
+              }
+            },
+            "policy_limit": 5000.0,
+            "priced_parts": [
+              "hood",
+              "front_bumper",
+              "headlight",
+              "fender",
+              "suspension"
+            ],
+            "unknown_parts": []
+          },
+          "coverage_result": {
+            "cause_covered": true,
+            "coverage_confidence": 0.95,
+            "deductible": 500.0,
+            "reason": "Collision coverage applies; policy active on date of loss; no exclusions triggered (No exclusion reported).",
+            "status": "covered"
+          },
+          "denial_reason": "Hard fraud signal(s) ['claim_frequency']: 2 claims filed by this policyholder within the last 365 days: ['CLM-PRIOR1', 'CLM-PRIOR2'].",
+          "evidence": {
+            "consistency_note": "Synthetic photo assessment",
+            "consistency_score": 0.9,
+            "customer_damage_description": "Suspension noise after impact.",
+            "photo_descriptions": [
+              "Visible damage to hood, front_bumper, headlight, fender.",
+              "Second view.",
+              "Close-up."
+            ],
+            "photo_refs": [
+              "evidence://sample/0",
+              "evidence://sample/1",
+              "evidence://sample/2"
+            ],
+            "vin": "DEMO-VIN-01",
+            "vin_match": true
+          },
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          },
+          "policy": {
+            "coverage": {
+              "collision": true,
+              "comprehensive": false,
+              "deductible": 500.0,
+              "limits": 5000.0
+            },
+            "created_at": "2026-01-01T12:00:00+00:00",
+            "effective_date": "2026-01-01",
+            "exclusions": [
+              "unlisted_driver"
+            ],
+            "expiration_date": "2026-12-31",
+            "listed_drivers": [
+              "Demo Driver"
+            ],
+            "policyholder_id": "CUST-B1234567",
+            "policyholder_name": "Demo Driver"
+          },
+          "policy_number": "POL-A1234567",
+          "priority_result": {
+            "priority": "high",
+            "reason": "risk flag is not clean; estimated cost high end ($4987.5) exceeds 50% of the policy limit ($2,500.00)"
+          },
+          "queued_at": "2026-06-02T12:01:02.123456+00:00",
+          "recommendation": {
+            "reason": "Hard fraud signal(s) ['claim_frequency']: 2 claims filed by this policyholder within the last 365 days: ['CLM-PRIOR1', 'CLM-PRIOR2'].",
+            "recommended_action": "deny",
+            "recommended_amount": null
+          },
+          "resolved_at": "2026-06-02T12:01:02.123456+00:00",
+          "risk_result": {
+            "hard_fraud_signals": [
+              "claim_frequency"
+            ],
+            "reason": "2 claims filed by this policyholder within the last 365 days: ['CLM-PRIOR1', 'CLM-PRIOR2'].",
+            "risk_flag": "needs_closer_look"
+          },
+          "status": "auto_denied"
+        },
+        "policy": {
+          "coverage": {
+            "collision": true,
+            "comprehensive": false,
+            "deductible": 500.0,
+            "limits": 5000.0
+          },
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "listed_drivers": [
+            "Demo Driver"
+          ],
+          "policy_number": "POL-A1234567",
+          "policyholder_id": "CUST-B1234567",
+          "policyholder_name": "Demo Driver",
+          "vin": "DEMO-VIN-01"
+        },
+        "resolved_at": "2026-06-02T12:01:02.123456+00:00"
+      },
+      "input": {
+        "clock": {
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "queued_at": "2026-06-02T12:01:02.123456+00:00"
+        },
+        "coverage": {
+          "cause_covered": true,
+          "coverage_confidence": 0.95,
+          "coverage_reasoning": "No exclusion reported",
+          "incident_type": "collision"
+        },
+        "decision": null,
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "Suspension noise after impact.",
+          "photo_descriptions": [
+            "Visible damage to hood, front_bumper, headlight, fender.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01"
+        },
+        "history": [
+          {
+            "claim_id": "CLM-PRIOR1",
+            "date": "2025-06-01"
+          },
+          {
+            "claim_id": "CLM-PRIOR2",
+            "date": "2026-01-15"
+          }
+        ],
+        "ids": [
+          "a1234567",
+          "b1234567",
+          "c1234567"
+        ],
+        "incident": {
+          "anyone_injured": false,
+          "description": "Front impact at low speed.",
+          "driver_name": "Demo Driver",
+          "incident_date": "2026-06-01",
+          "incident_time": "09:15",
+          "is_drivable": true,
+          "location": "Demo Junction",
+          "other_party_info": "",
+          "other_party_involved": false,
+          "police_report_filed": false
+        },
+        "lookup_messages": [
+          "My identifier is DEMO-VIN-01."
+        ],
+        "parts": {
+          "photo_parts": [
+            "hood",
+            "front_bumper",
+            "headlight",
+            "fender"
+          ],
+          "reported_parts": [
+            "radiator",
+            "airbag_system"
+          ]
+        },
+        "policy": {
+          "collision": true,
+          "comprehensive": false,
+          "deductible": 500.0,
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "limits": 5000.0,
+          "listed_drivers": [
+            " Demo Driver "
+          ],
+          "policyholder_name": " Demo Driver ",
+          "vin": " demo-vin-01 "
+        },
+        "pricing": {
+          "fender": {
+            "labor_hours": 2.0,
+            "part_cost": 300
+          },
+          "front_bumper": {
+            "labor_hours": 2.5,
+            "part_cost": 450
+          },
+          "headlight": {
+            "labor_hours": 0.5,
+            "part_cost": 180
+          },
+          "hood": {
+            "labor_hours": 3.0,
+            "part_cost": 600
+          },
+          "suspension": {
+            "labor_hours": 5.0,
+            "part_cost": 900
+          }
+        }
+      },
+      "name": "hard_risk"
+    },
+    {
+      "expected": {
+        "claims_log": null,
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.69,
+          "customer_damage_description": "Suspension noise after impact.",
+          "photo_descriptions": [
+            "Visible damage to hood, front_bumper, headlight, fender.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01",
+          "vin_match": true
+        },
+        "final_status": "pending_review",
+        "history": [
+          {
+            "amount": 4987.5,
+            "claim_id": "CLM-C1234567",
+            "date": "2026-06-01",
+            "type": "collision"
+          }
+        ],
+        "intake": {
+          "claim_id": "CLM-C1234567",
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          }
+        },
+        "lookup": {
+          "policy_number": "POL-A1234567",
+          "status": "found"
+        },
+        "package": {
+          "auto_approved": false,
+          "auto_denied": false,
+          "claim_id": "CLM-C1234567",
+          "cost_estimate": {
+            "estimated_cost_high": 4987.5,
+            "estimated_cost_low": 3591.0,
+            "exceeds_limit": false,
+            "insurable_amount": 4987.5,
+            "part_provenance": {
+              "fender": {
+                "estimated_cost_high": 675.0,
+                "estimated_cost_low": 486.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "front_bumper": {
+                "estimated_cost_high": 937.5,
+                "estimated_cost_low": 675.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "headlight": {
+                "estimated_cost_high": 300.0,
+                "estimated_cost_low": 216.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "hood": {
+                "estimated_cost_high": 1200.0,
+                "estimated_cost_low": 864.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "suspension": {
+                "estimated_cost_high": 1875.0,
+                "estimated_cost_low": 1350.0,
+                "provenance": "claimed_only",
+                "score": 0.69
+              }
+            },
+            "policy_limit": 5000.0,
+            "priced_parts": [
+              "hood",
+              "front_bumper",
+              "headlight",
+              "fender",
+              "suspension"
+            ],
+            "unknown_parts": []
+          },
+          "coverage_result": {
+            "cause_covered": true,
+            "coverage_confidence": 0.95,
+            "deductible": 500.0,
+            "reason": "Collision coverage applies; policy active on date of loss; no exclusions triggered (No exclusion reported).",
+            "status": "covered"
+          },
+          "evidence": {
+            "consistency_note": "Synthetic photo assessment",
+            "consistency_score": 0.69,
+            "customer_damage_description": "Suspension noise after impact.",
+            "photo_descriptions": [
+              "Visible damage to hood, front_bumper, headlight, fender.",
+              "Second view.",
+              "Close-up."
+            ],
+            "photo_refs": [
+              "evidence://sample/0",
+              "evidence://sample/1",
+              "evidence://sample/2"
+            ],
+            "vin": "DEMO-VIN-01",
+            "vin_match": true
+          },
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          },
+          "policy": {
+            "coverage": {
+              "collision": true,
+              "comprehensive": false,
+              "deductible": 500.0,
+              "limits": 5000.0
+            },
+            "created_at": "2026-01-01T12:00:00+00:00",
+            "effective_date": "2026-01-01",
+            "exclusions": [
+              "unlisted_driver"
+            ],
+            "expiration_date": "2026-12-31",
+            "listed_drivers": [
+              "Demo Driver"
+            ],
+            "policyholder_id": "CUST-B1234567",
+            "policyholder_name": "Demo Driver"
+          },
+          "policy_number": "POL-A1234567",
+          "priority_result": {
+            "priority": "high",
+            "reason": "risk flag is not clean; estimated cost high end ($4987.5) exceeds 50% of the policy limit ($2,500.00)"
+          },
+          "queued_at": "2026-06-02T12:01:02.123456+00:00",
+          "recommendation": {
+            "reason": "risk flag is not clean; estimated cost high end ($4987.5) exceeds 50% of the policy limit ($2,500.00)",
+            "recommended_action": "needs_manual_review",
+            "recommended_amount": null
+          },
+          "risk_result": {
+            "hard_fraud_signals": [],
+            "reason": "Visible damage doesn't clearly match the incident description (consistency score 69%): Synthetic photo assessment.",
+            "risk_flag": "needs_closer_look"
+          },
+          "status": "pending_review"
+        },
+        "policy": {
+          "coverage": {
+            "collision": true,
+            "comprehensive": false,
+            "deductible": 500.0,
+            "limits": 5000.0
+          },
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "listed_drivers": [
+            "Demo Driver"
+          ],
+          "policy_number": "POL-A1234567",
+          "policyholder_id": "CUST-B1234567",
+          "policyholder_name": "Demo Driver",
+          "vin": "DEMO-VIN-01"
+        },
+        "resolved_at": null
+      },
+      "input": {
+        "clock": {
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "queued_at": "2026-06-02T12:01:02.123456+00:00"
+        },
+        "coverage": {
+          "cause_covered": true,
+          "coverage_confidence": 0.95,
+          "coverage_reasoning": "No exclusion reported",
+          "incident_type": "collision"
+        },
+        "decision": null,
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.69,
+          "customer_damage_description": "Suspension noise after impact.",
+          "photo_descriptions": [
+            "Visible damage to hood, front_bumper, headlight, fender.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01"
+        },
+        "history": [],
+        "ids": [
+          "a1234567",
+          "b1234567",
+          "c1234567"
+        ],
+        "incident": {
+          "anyone_injured": false,
+          "description": "Front impact at low speed.",
+          "driver_name": "Demo Driver",
+          "incident_date": "2026-06-01",
+          "incident_time": "09:15",
+          "is_drivable": true,
+          "location": "Demo Junction",
+          "other_party_info": "",
+          "other_party_involved": false,
+          "police_report_filed": false
+        },
+        "lookup_messages": [
+          "My identifier is DEMO-VIN-01."
+        ],
+        "parts": {
+          "photo_parts": [
+            "hood",
+            "front_bumper",
+            "headlight",
+            "fender"
+          ],
+          "reported_parts": [
+            "radiator",
+            "airbag_system"
+          ]
+        },
+        "policy": {
+          "collision": true,
+          "comprehensive": false,
+          "deductible": 500.0,
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "limits": 5000.0,
+          "listed_drivers": [
+            " Demo Driver "
+          ],
+          "policyholder_name": " Demo Driver ",
+          "vin": " demo-vin-01 "
+        },
+        "pricing": {
+          "fender": {
+            "labor_hours": 2.0,
+            "part_cost": 300
+          },
+          "front_bumper": {
+            "labor_hours": 2.5,
+            "part_cost": 450
+          },
+          "headlight": {
+            "labor_hours": 0.5,
+            "part_cost": 180
+          },
+          "hood": {
+            "labor_hours": 3.0,
+            "part_cost": 600
+          },
+          "suspension": {
+            "labor_hours": 5.0,
+            "part_cost": 900
+          }
+        }
+      },
+      "name": "soft_risk"
+    },
+    {
+      "expected": {
+        "claims_log": null,
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "Suspension noise after impact.",
+          "photo_descriptions": [
+            "Visible damage to hood, front_bumper, headlight, fender.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-02",
+          "vin_match": false
+        },
+        "final_status": "pending_review",
+        "history": [
+          {
+            "amount": 4987.5,
+            "claim_id": "CLM-C1234567",
+            "date": "2026-06-01",
+            "type": "collision"
+          }
+        ],
+        "intake": {
+          "claim_id": "CLM-C1234567",
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          }
+        },
+        "lookup": {
+          "policy_number": "POL-A1234567",
+          "status": "found"
+        },
+        "package": {
+          "auto_approved": false,
+          "auto_denied": false,
+          "claim_id": "CLM-C1234567",
+          "cost_estimate": {
+            "estimated_cost_high": 4987.5,
+            "estimated_cost_low": 3591.0,
+            "exceeds_limit": false,
+            "insurable_amount": 4987.5,
+            "part_provenance": {
+              "fender": {
+                "estimated_cost_high": 675.0,
+                "estimated_cost_low": 486.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "front_bumper": {
+                "estimated_cost_high": 937.5,
+                "estimated_cost_low": 675.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "headlight": {
+                "estimated_cost_high": 300.0,
+                "estimated_cost_low": 216.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "hood": {
+                "estimated_cost_high": 1200.0,
+                "estimated_cost_low": 864.0,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "suspension": {
+                "estimated_cost_high": 1875.0,
+                "estimated_cost_low": 1350.0,
+                "provenance": "claimed_only",
+                "score": 1.0
+              }
+            },
+            "policy_limit": 5000.0,
+            "priced_parts": [
+              "hood",
+              "front_bumper",
+              "headlight",
+              "fender",
+              "suspension"
+            ],
+            "unknown_parts": []
+          },
+          "coverage_result": {
+            "cause_covered": true,
+            "coverage_confidence": 0.95,
+            "deductible": 500.0,
+            "reason": "VIN on submitted evidence does not match the VIN on the policy.",
+            "status": "needs_review"
+          },
+          "evidence": {
+            "consistency_note": "Synthetic photo assessment",
+            "consistency_score": 0.9,
+            "customer_damage_description": "Suspension noise after impact.",
+            "photo_descriptions": [
+              "Visible damage to hood, front_bumper, headlight, fender.",
+              "Second view.",
+              "Close-up."
+            ],
+            "photo_refs": [
+              "evidence://sample/0",
+              "evidence://sample/1",
+              "evidence://sample/2"
+            ],
+            "vin": "DEMO-VIN-02",
+            "vin_match": false
+          },
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          },
+          "policy": {
+            "coverage": {
+              "collision": true,
+              "comprehensive": false,
+              "deductible": 500.0,
+              "limits": 5000.0
+            },
+            "created_at": "2026-01-01T12:00:00+00:00",
+            "effective_date": "2026-01-01",
+            "exclusions": [
+              "unlisted_driver"
+            ],
+            "expiration_date": "2026-12-31",
+            "listed_drivers": [
+              "Demo Driver"
+            ],
+            "policyholder_id": "CUST-B1234567",
+            "policyholder_name": "Demo Driver"
+          },
+          "policy_number": "POL-A1234567",
+          "priority_result": {
+            "priority": "high",
+            "reason": "coverage status is 'needs_review'; estimated cost high end ($4987.5) exceeds 50% of the policy limit ($2,500.00)"
+          },
+          "queued_at": "2026-06-02T12:01:02.123456+00:00",
+          "recommendation": {
+            "reason": "coverage status is 'needs_review'; estimated cost high end ($4987.5) exceeds 50% of the policy limit ($2,500.00)",
+            "recommended_action": "needs_manual_review",
+            "recommended_amount": null
+          },
+          "risk_result": {
+            "hard_fraud_signals": [],
+            "reason": "No unusual claim frequency or pattern found.",
+            "risk_flag": "clean"
+          },
+          "status": "pending_review"
+        },
+        "policy": {
+          "coverage": {
+            "collision": true,
+            "comprehensive": false,
+            "deductible": 500.0,
+            "limits": 5000.0
+          },
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "listed_drivers": [
+            "Demo Driver"
+          ],
+          "policy_number": "POL-A1234567",
+          "policyholder_id": "CUST-B1234567",
+          "policyholder_name": "Demo Driver",
+          "vin": "DEMO-VIN-01"
+        },
+        "resolved_at": null
+      },
+      "input": {
+        "clock": {
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "queued_at": "2026-06-02T12:01:02.123456+00:00"
+        },
+        "coverage": {
+          "cause_covered": true,
+          "coverage_confidence": 0.95,
+          "coverage_reasoning": "No exclusion reported",
+          "incident_type": "collision"
+        },
+        "decision": null,
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "Suspension noise after impact.",
+          "photo_descriptions": [
+            "Visible damage to hood, front_bumper, headlight, fender.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-02"
+        },
+        "history": [],
+        "ids": [
+          "a1234567",
+          "b1234567",
+          "c1234567"
+        ],
+        "incident": {
+          "anyone_injured": false,
+          "description": "Front impact at low speed.",
+          "driver_name": "Demo Driver",
+          "incident_date": "2026-06-01",
+          "incident_time": "09:15",
+          "is_drivable": true,
+          "location": "Demo Junction",
+          "other_party_info": "",
+          "other_party_involved": false,
+          "police_report_filed": false
+        },
+        "lookup_messages": [
+          "My identifier is DEMO-VIN-01."
+        ],
+        "parts": {
+          "photo_parts": [
+            "hood",
+            "front_bumper",
+            "headlight",
+            "fender"
+          ],
+          "reported_parts": [
+            "radiator",
+            "airbag_system"
+          ]
+        },
+        "policy": {
+          "collision": true,
+          "comprehensive": false,
+          "deductible": 500.0,
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "limits": 5000.0,
+          "listed_drivers": [
+            " Demo Driver "
+          ],
+          "policyholder_name": " Demo Driver ",
+          "vin": " demo-vin-01 "
+        },
+        "pricing": {
+          "fender": {
+            "labor_hours": 2.0,
+            "part_cost": 300
+          },
+          "front_bumper": {
+            "labor_hours": 2.5,
+            "part_cost": 450
+          },
+          "headlight": {
+            "labor_hours": 0.5,
+            "part_cost": 180
+          },
+          "hood": {
+            "labor_hours": 3.0,
+            "part_cost": 600
+          },
+          "suspension": {
+            "labor_hours": 5.0,
+            "part_cost": 900
+          }
+        }
+      },
+      "name": "vin_mismatch"
+    },
+    {
+      "expected": {
+        "evidence": {
+          "error": "At least 2 photos are required. Only 1 actual uploaded photo(s) were found \u2014 ask the customer to attach more."
+        },
+        "intake": {
+          "claim_id": "CLM-C1234567",
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          }
+        },
+        "lookup": {
+          "policy_number": "POL-A1234567",
+          "status": "found"
+        },
+        "policy": {
+          "coverage": {
+            "collision": true,
+            "comprehensive": false,
+            "deductible": 500.0,
+            "limits": 5000.0
+          },
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "listed_drivers": [
+            "Demo Driver"
+          ],
+          "policy_number": "POL-A1234567",
+          "policyholder_id": "CUST-B1234567",
+          "policyholder_name": "Demo Driver",
+          "vin": "DEMO-VIN-01"
+        }
+      },
+      "input": {
+        "clock": {
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "queued_at": "2026-06-02T12:01:02.123456+00:00"
+        },
+        "coverage": {
+          "cause_covered": true,
+          "coverage_confidence": 0.95,
+          "coverage_reasoning": "No exclusion reported",
+          "incident_type": "collision"
+        },
+        "decision": null,
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "Suspension noise after impact.",
+          "photo_descriptions": [
+            "Visible damage to hood, front_bumper, headlight, fender."
+          ],
+          "photo_refs": [
+            "evidence://sample/0"
+          ],
+          "vin": "DEMO-VIN-01"
+        },
+        "history": [],
+        "ids": [
+          "a1234567",
+          "b1234567",
+          "c1234567"
+        ],
+        "incident": {
+          "anyone_injured": false,
+          "description": "Front impact at low speed.",
+          "driver_name": "Demo Driver",
+          "incident_date": "2026-06-01",
+          "incident_time": "09:15",
+          "is_drivable": true,
+          "location": "Demo Junction",
+          "other_party_info": "",
+          "other_party_involved": false,
+          "police_report_filed": false
+        },
+        "lookup_messages": [
+          "My identifier is DEMO-VIN-01."
+        ],
+        "parts": {
+          "photo_parts": [
+            "hood",
+            "front_bumper",
+            "headlight",
+            "fender"
+          ],
+          "reported_parts": [
+            "radiator",
+            "airbag_system"
+          ]
+        },
+        "policy": {
+          "collision": true,
+          "comprehensive": false,
+          "deductible": 500.0,
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "limits": 5000.0,
+          "listed_drivers": [
+            " Demo Driver "
+          ],
+          "policyholder_name": " Demo Driver ",
+          "vin": " demo-vin-01 "
+        },
+        "pricing": {
+          "fender": {
+            "labor_hours": 2.0,
+            "part_cost": 300
+          },
+          "front_bumper": {
+            "labor_hours": 2.5,
+            "part_cost": 450
+          },
+          "headlight": {
+            "labor_hours": 0.5,
+            "part_cost": 180
+          },
+          "hood": {
+            "labor_hours": 3.0,
+            "part_cost": 600
+          },
+          "suspension": {
+            "labor_hours": 5.0,
+            "part_cost": 900
+          }
+        }
+      },
+      "name": "insufficient_photos"
+    },
+    {
+      "expected": {
+        "claims_log": null,
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "No further damage reported.",
+          "photo_descriptions": [
+            "Visible damage to mirror_cover.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01",
+          "vin_match": true
+        },
+        "final_status": "pending_review",
+        "history": [
+          {
+            "amount": 0.0,
+            "claim_id": "CLM-C1234567",
+            "date": "2026-06-01",
+            "type": "collision"
+          }
+        ],
+        "intake": {
+          "claim_id": "CLM-C1234567",
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          }
+        },
+        "lookup": {
+          "policy_number": "POL-A1234567",
+          "status": "found"
+        },
+        "package": {
+          "auto_approved": false,
+          "auto_denied": false,
+          "claim_id": "CLM-C1234567",
+          "cost_estimate": {
+            "estimated_cost_high": 0.0,
+            "estimated_cost_low": 0.0,
+            "exceeds_limit": false,
+            "insurable_amount": 0.0,
+            "part_provenance": {
+              "mirror_cover": {
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              }
+            },
+            "policy_limit": 5000.0,
+            "priced_parts": [],
+            "unknown_parts": [
+              "mirror_cover"
+            ]
+          },
+          "coverage_result": {
+            "cause_covered": true,
+            "coverage_confidence": 0.95,
+            "deductible": 500.0,
+            "reason": "Collision coverage applies; policy active on date of loss; no exclusions triggered (No exclusion reported).",
+            "status": "covered"
+          },
+          "evidence": {
+            "consistency_note": "Synthetic photo assessment",
+            "consistency_score": 0.9,
+            "customer_damage_description": "No further damage reported.",
+            "photo_descriptions": [
+              "Visible damage to mirror_cover.",
+              "Second view.",
+              "Close-up."
+            ],
+            "photo_refs": [
+              "evidence://sample/0",
+              "evidence://sample/1",
+              "evidence://sample/2"
+            ],
+            "vin": "DEMO-VIN-01",
+            "vin_match": true
+          },
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          },
+          "policy": {
+            "coverage": {
+              "collision": true,
+              "comprehensive": false,
+              "deductible": 500.0,
+              "limits": 5000.0
+            },
+            "created_at": "2026-01-01T12:00:00+00:00",
+            "effective_date": "2026-01-01",
+            "exclusions": [
+              "unlisted_driver"
+            ],
+            "expiration_date": "2026-12-31",
+            "listed_drivers": [
+              "Demo Driver"
+            ],
+            "policyholder_id": "CUST-B1234567",
+            "policyholder_name": "Demo Driver"
+          },
+          "policy_number": "POL-A1234567",
+          "priority_result": {
+            "priority": "high",
+            "reason": "Incomplete pricing requires adjuster review."
+          },
+          "queued_at": "2026-06-02T12:01:02.123456+00:00",
+          "recommendation": {
+            "reason": "Incomplete pricing requires adjuster review.",
+            "recommended_action": "needs_manual_review",
+            "recommended_amount": null
+          },
+          "risk_result": {
+            "hard_fraud_signals": [],
+            "reason": "No unusual claim frequency or pattern found.",
+            "risk_flag": "clean"
+          },
+          "status": "pending_review"
+        },
+        "policy": {
+          "coverage": {
+            "collision": true,
+            "comprehensive": false,
+            "deductible": 500.0,
+            "limits": 5000.0
+          },
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "listed_drivers": [
+            "Demo Driver"
+          ],
+          "policy_number": "POL-A1234567",
+          "policyholder_id": "CUST-B1234567",
+          "policyholder_name": "Demo Driver",
+          "vin": "DEMO-VIN-01"
+        },
+        "resolved_at": null
+      },
+      "input": {
+        "clock": {
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "queued_at": "2026-06-02T12:01:02.123456+00:00"
+        },
+        "coverage": {
+          "cause_covered": true,
+          "coverage_confidence": 0.95,
+          "coverage_reasoning": "No exclusion reported",
+          "incident_type": "collision"
+        },
+        "decision": null,
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "No further damage reported.",
+          "photo_descriptions": [
+            "Visible damage to mirror_cover.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01"
+        },
+        "history": [],
+        "ids": [
+          "a1234567",
+          "b1234567",
+          "c1234567"
+        ],
+        "incident": {
+          "anyone_injured": false,
+          "description": "Front impact at low speed.",
+          "driver_name": "Demo Driver",
+          "incident_date": "2026-06-01",
+          "incident_time": "09:15",
+          "is_drivable": true,
+          "location": "Demo Junction",
+          "other_party_info": "",
+          "other_party_involved": false,
+          "police_report_filed": false
+        },
+        "lookup_messages": [
+          "My identifier is DEMO-VIN-01."
+        ],
+        "parts": {
+          "photo_parts": [
+            "mirror_cover"
+          ],
+          "reported_parts": [
+            "radiator",
+            "airbag_system"
+          ]
+        },
+        "policy": {
+          "collision": true,
+          "comprehensive": false,
+          "deductible": 500.0,
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "limits": 5000.0,
+          "listed_drivers": [
+            " Demo Driver "
+          ],
+          "policyholder_name": " Demo Driver ",
+          "vin": " demo-vin-01 "
+        },
+        "pricing": {
+          "suspension": {
+            "labor_hours": 5.0,
+            "part_cost": 900
+          }
+        }
+      },
+      "name": "unknown_part"
+    },
+    {
+      "expected": {
+        "claims_log": {
+          "auto_approved": true,
+          "claim_id": "CLM-C1234567",
+          "final_decision": "approved:215.22",
+          "logged_at": "2026-06-02T12:01:02.123456+00:00",
+          "matched_system_suggestion": true,
+          "override_reason": "",
+          "policy_number": "POL-A1234567",
+          "system_priority": "low"
+        },
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "No further damage reported.",
+          "photo_descriptions": [
+            "Visible damage to hood, fender.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01",
+          "vin_match": true
+        },
+        "final_status": "auto_approved",
+        "history": [
+          {
+            "amount": 250.25,
+            "claim_id": "CLM-C1234567",
+            "date": "2026-06-01",
+            "type": "collision"
+          }
+        ],
+        "intake": {
+          "claim_id": "CLM-C1234567",
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          }
+        },
+        "lookup": {
+          "policy_number": "POL-A1234567",
+          "status": "found"
+        },
+        "package": {
+          "approved_amount": 215.22,
+          "auto_approved": true,
+          "auto_denied": false,
+          "claim_id": "CLM-C1234567",
+          "cost_estimate": {
+            "estimated_cost_high": 250.25,
+            "estimated_cost_low": 180.18,
+            "exceeds_limit": false,
+            "insurable_amount": 250.25,
+            "part_provenance": {
+              "fender": {
+                "estimated_cost_high": 125.12,
+                "estimated_cost_low": 90.09,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              },
+              "hood": {
+                "estimated_cost_high": 125.12,
+                "estimated_cost_low": 90.09,
+                "provenance": "photo_confirmed",
+                "score": 1.0
+              }
+            },
+            "policy_limit": 5000.0,
+            "priced_parts": [
+              "hood",
+              "fender"
+            ],
+            "unknown_parts": []
+          },
+          "coverage_result": {
+            "cause_covered": true,
+            "coverage_confidence": 0.95,
+            "deductible": 0.0,
+            "reason": "Collision coverage applies; policy active on date of loss; no exclusions triggered (No exclusion reported).",
+            "status": "covered"
+          },
+          "deductible": 0.0,
+          "evidence": {
+            "consistency_note": "Synthetic photo assessment",
+            "consistency_score": 0.9,
+            "customer_damage_description": "No further damage reported.",
+            "photo_descriptions": [
+              "Visible damage to hood, fender.",
+              "Second view.",
+              "Close-up."
+            ],
+            "photo_refs": [
+              "evidence://sample/0",
+              "evidence://sample/1",
+              "evidence://sample/2"
+            ],
+            "vin": "DEMO-VIN-01",
+            "vin_match": true
+          },
+          "incident": {
+            "anyone_injured": false,
+            "description": "Front impact at low speed.",
+            "driver_name": "Demo Driver",
+            "incident_date": "2026-06-01",
+            "incident_time": "09:15",
+            "is_drivable": true,
+            "location": "Demo Junction",
+            "other_party_info": "",
+            "other_party_involved": false,
+            "police_report_filed": false
+          },
+          "policy": {
+            "coverage": {
+              "collision": true,
+              "comprehensive": false,
+              "deductible": 0.0,
+              "limits": 5000.0
+            },
+            "created_at": "2026-01-01T12:00:00+00:00",
+            "effective_date": "2026-01-01",
+            "exclusions": [
+              "unlisted_driver"
+            ],
+            "expiration_date": "2026-12-31",
+            "listed_drivers": [
+              "Demo Driver"
+            ],
+            "policyholder_id": "CUST-B1234567",
+            "policyholder_name": "Demo Driver"
+          },
+          "policy_number": "POL-A1234567",
+          "priority_result": {
+            "priority": "low",
+            "reason": "Coverage is clear, no risk flags, and cost is within the low-priority range."
+          },
+          "queued_at": "2026-06-02T12:01:02.123456+00:00",
+          "recommendation": {
+            "reason": "Coverage is covered and risk is clean (priority: low).",
+            "recommended_action": "approve",
+            "recommended_amount": 215.22
+          },
+          "resolved_at": "2026-06-02T12:01:02.123456+00:00",
+          "risk_result": {
+            "hard_fraud_signals": [],
+            "reason": "No unusual claim frequency or pattern found.",
+            "risk_flag": "clean"
+          },
+          "status": "auto_approved"
+        },
+        "policy": {
+          "coverage": {
+            "collision": true,
+            "comprehensive": false,
+            "deductible": 0.0,
+            "limits": 5000.0
+          },
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "listed_drivers": [
+            "Demo Driver"
+          ],
+          "policy_number": "POL-A1234567",
+          "policyholder_id": "CUST-B1234567",
+          "policyholder_name": "Demo Driver",
+          "vin": "DEMO-VIN-01"
+        },
+        "resolved_at": "2026-06-02T12:01:02.123456+00:00"
+      },
+      "input": {
+        "clock": {
+          "created_at": "2026-01-01T12:00:00+00:00",
+          "logged_at": "2026-06-02T13:00:00+00:00",
+          "queued_at": "2026-06-02T12:01:02.123456+00:00"
+        },
+        "coverage": {
+          "cause_covered": true,
+          "coverage_confidence": 0.95,
+          "coverage_reasoning": "No exclusion reported",
+          "incident_type": "collision"
+        },
+        "decision": null,
+        "evidence": {
+          "consistency_note": "Synthetic photo assessment",
+          "consistency_score": 0.9,
+          "customer_damage_description": "No further damage reported.",
+          "photo_descriptions": [
+            "Visible damage to hood, fender.",
+            "Second view.",
+            "Close-up."
+          ],
+          "photo_refs": [
+            "evidence://sample/0",
+            "evidence://sample/1",
+            "evidence://sample/2"
+          ],
+          "vin": "DEMO-VIN-01"
+        },
+        "history": [],
+        "ids": [
+          "a1234567",
+          "b1234567",
+          "c1234567"
+        ],
+        "incident": {
+          "anyone_injured": false,
+          "description": "Front impact at low speed.",
+          "driver_name": "Demo Driver",
+          "incident_date": "2026-06-01",
+          "incident_time": "09:15",
+          "is_drivable": true,
+          "location": "Demo Junction",
+          "other_party_info": "",
+          "other_party_involved": false,
+          "police_report_filed": false
+        },
+        "lookup_messages": [
+          "My identifier is DEMO-VIN-01."
+        ],
+        "parts": {
+          "photo_parts": [
+            "hood",
+            "fender"
+          ],
+          "reported_parts": [
+            "radiator",
+            "airbag_system"
+          ]
+        },
+        "policy": {
+          "collision": true,
+          "comprehensive": false,
+          "deductible": 0.0,
+          "effective_date": "2026-01-01",
+          "exclusions": [
+            "unlisted_driver"
+          ],
+          "expiration_date": "2026-12-31",
+          "limits": 5000.0,
+          "listed_drivers": [
+            " Demo Driver "
+          ],
+          "policyholder_name": " Demo Driver ",
+          "vin": " demo-vin-01 "
+        },
+        "pricing": {
+          "fender": {
+            "labor_hours": 0,
+            "part_cost": 100.1
+          },
+          "hood": {
+            "labor_hours": 0,
+            "part_cost": 100.1
+          }
+        }
+      },
+      "name": "rounding"
+    }
+  ],
+  "version": 1
+}
