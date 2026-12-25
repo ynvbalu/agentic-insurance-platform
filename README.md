@@ -6,8 +6,8 @@ a decision. This demo uses **Google Agent Development Kit (ADK)** to coordinate
 four agents, the **Mistral API** for text and image analysis, and **AWS** for
 the cloud deployment.
 
-The [Java migration plan](docs/JAVA_MIGRATION.md) starts with a reusable
-proof of concept. The current application and quick start use Python.
+The [Java migration plan](docs/JAVA_MIGRATION.md) includes build instructions
+for the five Java 21 Maven modules. The application and quick start use Python.
 
 ## Start with Codex or Claude Code
 

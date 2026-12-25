@@ -1,10 +1,26 @@
 # Java migration plan
 
-**Status — planning only.** All steps are pending. Work on
-`feature/java-agentcore-deployment` alongside the Python application at
-`4bc31d4` (v1.0.0). The existing quick start still runs Python.
-Start with **1.1** when implementation is requested. This plan grants no
+**Step 1.1 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
+and five module boundaries are in place on `feature/java-agentcore-deployment`.
+The Python application at `4bc31d4` (v1.0.0) remains the reference for the
+quick start. Step 1.2 and all later steps are pending. This plan grants no
 permission to use a live model, provision AWS resources or publish a release.
+
+### Verify Step 1.1 locally
+
+Use JDK 21 and Maven (validated with 3.9.6). Run from the repository root.
+
+```sh
+mvn -f Insurance_Claims_Java/claims-core/pom.xml clean verify
+mvn -f Insurance_Claims_Java/pom.xml clean verify
+```
+
+The first build can download dependencies from Maven Central. Add `-o` for
+subsequent offline builds once dependencies and plugins are cached. The
+Spring Boot 3.5.16 parent pins the compiler plugin (3.14.1), Surefire (3.5.6),
+JUnit Jupiter (5.12.2) and Mockito (5.17.0). Each module contains a package
+marker and tests for its classpath boundaries. No service starts during these
+checks. The core builds independently without ADK.
 
 ## Scope and reuse
 
@@ -19,7 +35,7 @@ Build the proof of concept (PoC) directly in the planned Maven project
 `Insurance_Claims_Java/`. Keep working adapters, tests and Docker builds.
 Replace temporary test doubles through interfaces as real services are added.
 
-| Planned module | Responsibility | Python reference |
+| Module | Responsibility | Python reference |
 | --- | --- | --- |
 | `claims-core` | Domain records, money, business rules and storage interfaces. No ADK dependency. | [Shared domain package](../Insurance_Claims/packages/claims_core/) |
 | `claims-agents` | Four agents, prompts, tool wrappers, Mistral adapter and workflow | [Agent package](../Insurance_Claims/agent/insurance_claim_agent/) |
