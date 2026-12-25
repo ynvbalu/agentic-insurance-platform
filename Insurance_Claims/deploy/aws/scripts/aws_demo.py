@@ -343,7 +343,7 @@ def deploy(aws, expires, baseline, run, *, cleanup_only=False):
     apply_stacks(aws, data, expires, cleanup_only=cleanup_only)
 
 
-def arm_demo_cleanup(aws, expires):
+def arm_demo_cleanup(aws, expires, *, deployment=None):
     """Step 5.5 stops after the two control stacks and their durable checkpoint."""
     budget(aws, expires, minimum=2)
     core = snapshot(aws)
@@ -372,12 +372,17 @@ def arm_demo_cleanup(aws, expires):
         "application_baseline": application_snapshot(aws, core),
         "expires": expires.strftime("%Y-%m-%dT%H:%M:%S"),
     }
-    print(
-        f"Step 5.5 only. Seven controls in {REGION}. Run {run}. Cleanup at {expires.isoformat()}."
-    )
+    if deployment is not None:
+        from account_check import save
+
+        save(aws, {k: data[k] for k in ("baseline", "application_baseline")})
+        deployment.update(data)
+        data = deployment
+    print(f"Seven controls in {REGION}. Run {run}. Cleanup at {expires.isoformat()}.")
     confirm("arm cleanup " + run)
     write_local(data)
     apply_stacks(aws, data, expires, cleanup_only=True)
+    return data
 
 
 def resume(aws, run):

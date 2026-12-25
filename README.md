@@ -43,8 +43,9 @@ approval. [Read the test results](Insurance_Claims/docs/demo/claims-test.md).
 
 **Start with synthetic data.** The local demo needs a Mistral API key for live
 inference. It sends claim text and photos to Mistral. The offline tests and AWS
-preview run without cloud credentials. Live AWS deployment still requires
-operator steps and can incur charges.
+preview run without cloud credentials. Run `./demo aws plan` from the repository
+root. [Live AWS deployment](Insurance_Claims/deploy/aws/README.md) requires
+interactive approval and can incur charges.
 
 ## Projects
 
