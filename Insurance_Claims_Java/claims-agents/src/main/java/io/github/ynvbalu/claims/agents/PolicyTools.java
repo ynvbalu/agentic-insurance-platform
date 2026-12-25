@@ -2,6 +2,7 @@ package io.github.ynvbalu.claims.agents;
 
 import com.google.adk.tools.Annotations.Schema;
 
+import java.math.BigDecimal;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -9,10 +10,14 @@ import java.util.function.Function;
 
 /** One per turn. The injected lookup must be scoped to the authenticated customer. */
 public final class PolicyTools {
-    public record Policy(boolean active, Set<String> incidentTypes, int limitDollars) {
+    public record Policy(boolean active, Set<String> incidentTypes, BigDecimal limitDollars) {
+        public Policy(boolean active, Set<String> incidentTypes, int limitDollars) {
+            this(active, incidentTypes, BigDecimal.valueOf(limitDollars));
+        }
+
         public Policy {
             incidentTypes = Set.copyOf(incidentTypes);
-            if (limitDollars < 0) {
+            if (limitDollars.signum() < 0) {
                 throw new IllegalArgumentException("Negative policy limit");
             }
         }
@@ -39,6 +44,6 @@ public final class PolicyTools {
             throw new IllegalStateException("Policy lookup required");
         }
         boolean covered = selected.active() && selected.incidentTypes().contains(type);
-        return Map.of("covered", covered, "limit_dollars", covered ? selected.limitDollars() : 0);
+        return Map.of("covered", covered, "limit_dollars", covered ? selected.limitDollars() : BigDecimal.ZERO);
     }
 }

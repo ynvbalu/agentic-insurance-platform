@@ -37,7 +37,7 @@ public class RuntimeController {
     }
 
     record Message(String reply_text, String claim_id, String needs_more_photos,
-                   Map<String, String> outcome, boolean rate_limited) {}
+                   Map<String, Object> outcome, boolean rate_limited) {}
 
     @GetMapping("/ping")
     Map<String, String> ping() {
@@ -94,12 +94,17 @@ public class RuntimeController {
             var result = turns.submitMessage(user, session, input, text, photoRoot);
             if (result instanceof ClaimsWorkflow.Waiting waiting) {
                 String prompt = waiting.requestId().equals("policy_details") ? "Check your policy number."
-                        : "Supply the policy number, incident type, description and photos.";
+                        : "Supply your policy number, VIN, incident type, date, location, driver, damage, drivability, injury, other party and police report details, and at least two photos.";
                 return ResponseEntity.ok(new Message(prompt, null, null, null, false));
             }
             var completed = (ClaimsWorkflow.Completed) result;
             String claim = completed.handoffs().getFirst().context().claim().claimId();
             // Keep model summaries and internal recommendations out of the customer response.
+            var outcome = turns.customerOutcome(user, claim);
+            if (Boolean.TRUE.equals(outcome.get("auto_approved")) || Boolean.TRUE.equals(outcome.get("auto_denied"))) {
+                String reply = outcome.containsKey("auto_approved") ? "Your claim was approved." : "Your claim was denied.";
+                return ResponseEntity.ok(new Message(reply, claim, null, outcome, false));
+            }
             return ResponseEntity.ok(new Message("Your claim is with the claims team for review. "
                     + "An adjuster will review the evidence and any reported damage. "
                     + "No final decision has been made.", claim, null, Map.of("status", "pending_review"), false));

@@ -26,6 +26,10 @@ public final class MistralModel {
         return create(apiKey, clientBuilder());
     }
 
+    public static BaseLlm vision(String apiKey) {
+        return create(apiKey, clientBuilder(), VISION_NAME);
+    }
+
     /** The resolver must only return evidence authorized for this claim. */
     public static BaseLlm withPhotos(String apiKey, Function<String, byte[]> resolver) {
         return withPhotos(apiKey, resolver, clientBuilder());

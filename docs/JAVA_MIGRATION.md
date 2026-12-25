@@ -1,9 +1,9 @@
 # Java migration plan
 
-**Phase 1 and Steps 2.1–2.3 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
+**Phase 1 and Steps 2.1–2.4 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
 and five module boundaries are in place on `feature/java-agentcore-deployment`.
 The Python application at `4bc31d4` (v1.0.0) remains the reference for the
-quick start. Step 2.4 and later steps are pending. This plan grants no
+quick start. Step 2.5 and later steps are pending. This plan grants no
 permission to use a live model, provision AWS resources or publish a release.
 
 ### Verify Step 1.1 locally
@@ -192,15 +192,15 @@ An invocation accepts `user_id`, UUIDs `session_id` and `turn_id`, `text`
 and `images` (reference and MIME type pairs). When supplied, the
 `X-Amzn-Bedrock-AgentCore-Runtime-Session-Id` header must match the session.
 The PoC recognizes a policy number such as `POL-A1234567` and incident type
-such as `collision` in the text. It uses the existing synthetic policy
-fixture. Full conversational intake and business rules remain separate.
+such as `collision` in the text. Step 2.4 connects the default runtime to the local
+policy store. The original fixture remains available in offline tests.
 
 The default reference `s3://local-demo/photos/<session-id>/front.jpg` maps
 to `.local/runtime/photos/<session-id>/front.jpg` on disk. Set
 `claims.evidence-root` and `claims.directory` to change those roots.
-No S3 client is used. A completed workflow returns the pending-review
-message and keeps the assessment private. Timeouts and throttling return
-`rate_limited: true` and leave the turn available for retry.
+No S3 client is used. The runtime returns a customer-safe status and keeps
+the assessment private. Before submission, model timeouts and throttling
+return `rate_limited: true` and leave the turn available for retry.
 
 From the repository root, rerun the eight HTTP tests on a free port 8080
 after caching Maven dependencies. Omit the port option for ephemeral ports.
@@ -513,8 +513,34 @@ and photo store in a separate directory on the temporary volume. The
 first JVM writes a synthetic document and a WebP. Subsequent processes
 check the revision and compare the recovered photo byte for byte.
 
-The adapters are standalone at this point. Connecting them to the workflow
-tools belongs to Step 2.4. Durable session events belong to Step 2.5.
+### Step 2.4 — Connect the four agents to the claims services
+
+The Spring Boot runtime opens the Java SQLite database under
+`claims.directory`. It needs a synthetic policy, parts prices and uploaded
+photos. The offline [workflow tests](../Insurance_Claims_Java/agentcore-runtime/src/test/java/io/github/ynvbalu/claims/runtime/ServiceWorkflowTest.java)
+create these in a temporary directory and use scripted model responses.
+Run the Step 2.3 Maven command above. No key or cloud account is needed.
+
+1. Intake looks up the policy for the authenticated owner or checks the
+   customer-supplied VIN for a local policy without an owner binding. Supply
+   the incident details together, including the date in YYYY-MM-DD format,
+   driver, location, damage, drivability, injuries, other party and police
+   report information. The tool checks extracted text against the report.
+2. Assessment reads two to six distinct session photo references. Only the
+   outgoing vision request contains pixels. The structured response separates
+   visible parts, reported symptoms and hypotheses. The tool checks visible
+   parts against photo descriptions and reported parts against customer text.
+   Hypotheses stay in the assessment handoff and do not enter pricing.
+3. Escalation calls [ClaimService](../Insurance_Claims_Java/claims-core/src/main/java/io/github/ynvbalu/claims/core/ClaimService.java).
+   One transaction rechecks the policy and writes the package, history and
+   applicable automatic decision log. For `not_covered`, it skips risk
+   evaluation, VIN searches and pricing. It still records the submission.
+   A retry by the same owner retrieves the existing outcome.
+4. Reply uses the stored decision for the portal response. Model wording
+   cannot authorize payment. If wording generation fails after submission,
+   the recorded decision remains available.
+
+The runtime uses local storage. Versioned session events remain in Step 2.5.
 
 ## Phase 3 — Customer and adjuster portals
 

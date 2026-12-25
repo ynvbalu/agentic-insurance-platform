@@ -62,6 +62,10 @@ public final class DurableTurns {
         this.workflow = workflow;
     }
 
+    Map<String, Object> customerOutcome(String owner, String claimId) {
+        return workflow.customerOutcome(owner, claimId);
+    }
+
     public UUID open(String owner, String claimId) throws IOException {
         if (owner.isBlank() || claimId.isBlank()) {
             throw new IllegalArgumentException("Missing session identity");
