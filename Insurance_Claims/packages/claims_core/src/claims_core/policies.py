@@ -4,6 +4,7 @@ import math
 import uuid
 from datetime import date, datetime, timezone
 
+from . import aws
 from .storage import get_store
 
 # These keys are also used by the agent's coverage checks.
@@ -81,6 +82,12 @@ def create_policy(
     def insert(transaction):
         if transaction.get("policies", policy_number) is not None:
             raise PolicyAlreadyExists(policy_number)
+        if aws.aws_mode():
+            # The isolated demo has one provisioned customer. Never accept an owner from a request.
+            owner = transaction.get("demo_identity", "customer")
+            if not owner or not owner.get("subject"):
+                raise PolicyValidationError("Customer binding is unavailable.")
+            transaction.set("policy_owners", policy_number, {"subject": owner["subject"]})
         transaction.set("policies", policy_number, record)
 
     get_store().atomic(insert)

@@ -176,6 +176,32 @@ and extra access log buckets off. It uses service-managed encryption for the
 other stores. Record these scanner findings for review. The demo requires
 synthetic data and is unsuitable for real insurance records.
 
+### Step 6.10 security review
+
+Run `python scripts/security_scan.py --history` from `Insurance_Claims` in
+the locked environment with Gitleaks on PATH. Scan the same shareable files
+with Trivy including development dependencies. Keep the raw findings visible.
+Never publish scan output containing private paths or credentials.
+
+The offline template scan reports 18 findings across the demo and rehearsal.
+These are open risks for a production deployment.
+
+| Control | Findings | Disposable demo behavior |
+| --- | --- | --- |
+| Customer-managed keys | 2 S3, 3 DynamoDB, 3 ECR, 3 CloudWatch Logs, 1 Secrets Manager | Service encryption remains enabled. S3 also supports the existing key option above. No key is provisioned. |
+| Point-in-time recovery | 3 DynamoDB | Synthetic records are disposable. No backup retention after teardown is requested. |
+| S3 access logs | 2 buckets | No separate log destination or retained request records. Public access is blocked and ACLs are disabled. |
+| Container Insights | 1 cluster | Extra monitoring is off. Application logs remain available during the demo. |
+
+Before using these controls outside a disposable demo, review key policies,
+logging destinations, retention, cost and teardown. Never let demo cleanup
+delete a shared key or log destination.
+
+The Pillow dependency has a medium finding in ImageMath integer operations
+(CVE-2026-137940). Photo validation only decodes JPEG, PNG and WebP. Tests
+exercise those formats with the arithmetic modules unavailable. Keep this
+finding open until a patched release can be locked and rescanned.
+
 ## Step 5.5 — Arm only the demo controls
 
 After approval and a fresh Mistral key check, use

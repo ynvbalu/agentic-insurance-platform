@@ -68,6 +68,8 @@ def _reserve(tx, turn, key, fingerprint, lease):
         if previous["fingerprint"] != fingerprint:
             raise HTTPException(409, "Turn ID already used")
         return previous["result"]
+    if state["photo_count"] + len(turn.images) > 6:
+        raise HTTPException(400, "At most six photos allowed")
     if state.get("outcome"):
         raise HTTPException(409, "Claim already submitted")
     if state.get("lease_until", 0) > time.time():

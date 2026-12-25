@@ -49,6 +49,19 @@ def start_claim_intake(
     )
 
 
+def _customer_input(context):
+    invocation = context.get_invocation_context()
+    contents = [e.content for e in invocation.session.events if e.author == "user"]
+    contents.append(invocation.user_content)
+    return invocation.session.user_id, [
+        part.text
+        for content in contents
+        if content and content.role == "user"
+        for part in content.parts or []
+        if part.text and not part.thought
+    ]
+
+
 def identify_policy(policy_number: str, tool_context: ToolContext) -> dict:
     """Find and retain the customer's policy; ask again if not found.
 
@@ -56,7 +69,10 @@ def identify_policy(policy_number: str, tool_context: ToolContext) -> dict:
         policy_number: Customer-provided policy number, e.g. POL-100234.
         tool_context: Injected session context.
     """
-    return claims.identify_policy(policy_number, tool_context.state)
+    subject, messages = _customer_input(tool_context)
+    return claims.identify_policy(
+        policy_number, tool_context.state, subject=subject, messages=messages
+    )
 
 
 def record_damage_evidence(
@@ -81,6 +97,10 @@ def record_damage_evidence(
         vin: VIN supplied by the customer, never inferred from a photo.
         tool_context: Injected session context; supplies actual photo references.
     """
+    _, messages = _customer_input(tool_context)
+    vin = vin.strip().upper()
+    if not tool_context.state.get("policy") or not claims.supplied(vin, messages):
+        return {"error": "Verify the policy and request the VIN directly from the customer."}
     return claims.record_damage_evidence(
         photo_descriptions,
         customer_damage_description,

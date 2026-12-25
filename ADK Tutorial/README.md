@@ -104,6 +104,6 @@ Commit `uv.lock` so everyone installs the same versions.
 
 ## Requirements
 
-- uv (which manages the Python 3.11+ toolchain for you)
+- uv (which manages the Python 3.11.5+ toolchain for you)
 - A Gemini API key
 - VS Code with the Python and Jupyter extensions

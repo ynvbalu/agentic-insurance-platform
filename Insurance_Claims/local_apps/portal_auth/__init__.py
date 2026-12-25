@@ -12,6 +12,7 @@ import jwt
 from claims_core import aws
 from claims_core.config import load_environment
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
@@ -61,7 +62,7 @@ class Cognito:
         if nonce and claims.get("nonce") != nonce:
             raise jwt.InvalidTokenError()
         groups = claims.get("cognito:groups")
-        if not isinstance(groups, list) or self.role not in groups:
+        if groups != [self.role]:
             raise PermissionError
         return claims["sub"]
 
@@ -146,6 +147,10 @@ def create_portal(title: str, role: str, router, static: Path) -> FastAPI:
     auth = Cognito(role) if aws.aws_mode() else None
     app = FastAPI(title=title)
 
+    @app.exception_handler(RequestValidationError)
+    async def invalid_input(request, exc):
+        return JSONResponse({"detail": "Invalid request"}, 422)
+
     @app.middleware("http")
     async def protect(request: Request, call_next):
         if request.url.path == "/healthz" and request.method == "GET":
@@ -153,7 +158,17 @@ def create_portal(title: str, role: str, router, static: Path) -> FastAPI:
         elif auth:
             response = await auth.protect(request, call_next)
         else:
-            response = await call_next(request)
+            peer = request.client.host if request.client else ""
+            host = request.url.hostname
+            loopback = peer in {"127.0.0.1", "::1"} and host in {"localhost", "127.0.0.1", "::1"}
+            internal = peer == "testclient" and host == "testserver"
+            origin = request.headers.get("origin")
+            if not (loopback or internal) or (
+                origin is not None and origin != str(request.base_url).rstrip("/")
+            ):
+                response = JSONResponse({"detail": "Local access only"}, 403)
+            else:
+                response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Content-Type-Options"] = "nosniff"

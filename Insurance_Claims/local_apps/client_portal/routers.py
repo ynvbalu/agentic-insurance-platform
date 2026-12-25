@@ -3,10 +3,12 @@
 import asyncio
 import hashlib
 import uuid
+from io import BytesIO
 
 from claims_core.evidence import save_customer_photo
 from claims_core.storage import get_store
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from PIL import Image
 
 from . import runner_service
 from .schemas import MessageResponse, StartSessionRequest, StartSessionResponse
@@ -16,6 +18,34 @@ router = APIRouter(prefix="/api")
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
 _SESSION_COLLECTION = "client_sessions"
+
+
+def validate_photo(data: bytes, mime: str | None):
+    formats = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
+    if mime not in formats or not data:
+        raise HTTPException(400, "Unsupported photo")
+    try:
+        with Image.open(BytesIO(data), formats=[formats[mime]]) as photo:
+            if photo.width * photo.height > 20_000_000 or getattr(photo, "is_animated", False):
+                raise ValueError
+            if mime == "image/webp" and int.from_bytes(data[4:8], "little") + 8 != len(data):
+                raise ValueError
+            if mime == "image/jpeg" and not data.endswith(b"\xff\xd9"):
+                raise ValueError
+            if mime == "image/png" and not data.endswith(b"IEND\xaeB`\x82"):
+                raise ValueError
+            photo.verify()
+        with Image.open(BytesIO(data), formats=[formats[mime]]) as photo:
+            photo.load()
+    except (
+        OSError,
+        ValueError,
+        SyntaxError,
+        Image.DecompressionBombError,
+        EOFError,
+        OverflowError,
+    ) as exc:
+        raise HTTPException(400, "Invalid photo") from exc
 
 
 def _turn_id(request: Request) -> str:
@@ -58,7 +88,7 @@ async def _send_turn(user_id: str, session_id: str, text: str, images: list, **k
     try:
         return await runner_service.send_turn(user_id, session_id, text, images, **kwargs)
     except runner_service.AgentTurnError as exc:
-        raise HTTPException(status_code=502, detail=f"claims agent failed: {exc}") from exc
+        raise HTTPException(status_code=502, detail="Claims assistant unavailable") from exc
 
 
 @router.post("/session", response_model=StartSessionResponse)
@@ -153,13 +183,25 @@ async def post_message(
     remote = state.get("backend") == "agentcore"
     turn_id = _turn_id(request) if remote else None
     image_refs = []
-    for index, image in enumerate(images):
+    if len(images) > 6:
+        raise HTTPException(400, "At most six photos allowed")
+    if (
+        images
+        and state["photo_count"] + len(images) > 6
+        and not (
+            remote
+            and await asyncio.to_thread(get_store().read, "agent_turns", f"{session_id}:{turn_id}")
+        )
+    ):
+        raise HTTPException(400, "At most six photos allowed")
+    batch = []
+    for image in images:
         data = await image.read(MAX_IMAGE_BYTES + 1)
         if len(data) > MAX_IMAGE_BYTES:
-            raise HTTPException(
-                status_code=413, detail=f"{image.filename} exceeds the 10MB per-photo limit"
-            )
-        mime_type = image.content_type or "image/jpeg"
+            raise HTTPException(413, "Photo exceeds the 10 MB limit")
+        await asyncio.to_thread(validate_photo, data, image.content_type)
+        batch.append((data, image.content_type))
+    for index, (data, mime_type) in enumerate(batch):
         try:
             photo_id = state["photo_count"]
             if remote:
@@ -168,7 +210,7 @@ async def post_message(
                 save_customer_photo, session_id, photo_id, data, mime_type
             )
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise HTTPException(status_code=400, detail="Invalid photo") from exc
         state["photo_count"] += 1
         image_refs.append((ref, mime_type))
 

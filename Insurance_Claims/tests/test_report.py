@@ -104,6 +104,8 @@ def test_event_capture_and_both_renderers(report, tmp_path):
     ev.save(CID, rows, True)
     module.main()
     base = tmp_path / ".local/reports/claim-1234"
+    for suffix in (".html", ".pdf"):
+        assert base.with_suffix(suffix).stat().st_mode & 0o077 == 0
     html = base.with_suffix(".html").read_text()
     reader = PdfReader(BytesIO(base.with_suffix(".pdf").read_bytes()))
     assert len(reader.pages) == 2 and not reader.attachments

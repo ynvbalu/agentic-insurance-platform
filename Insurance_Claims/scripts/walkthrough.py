@@ -130,7 +130,7 @@ def guide(app, customer_url, adjuster_url, *, record=None):
         print("Keep the chat open. Wait for the greeting before sending the incident.")
         step(3, "Copy this incident into chat and send it. Expect a request for evidence.")
         print(
-            f"I am Taylor Demo. My policy is {number}. On {today - timedelta(days=1)} "
+            f"I am Taylor Demo. My policy is {number}. My VIN is {vin}. On {today - timedelta(days=1)} "
             "at 2 PM on Kirk Street in Springfield I hit a stationary pole while driving "
             "for personal use. My car cannot be driven. No injuries or other parties. "
             "I filed a police report. I confirm these details are correct. Please open my claim."

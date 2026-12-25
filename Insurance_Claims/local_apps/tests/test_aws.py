@@ -76,6 +76,7 @@ def demo(monkeypatch):
         )
         secret = aws.client("secretsmanager").create_secret(Name="demo", SecretString="offline")
         monkeypatch.setenv("MISTRAL_SECRET_ARN", secret["ARN"])
+        get_store().collection("demo_identity").document("customer").set({"subject": "taylor"})
         yield get_store()
     get_store.cache_clear()
     runtime._load_runtime_secret.cache_clear()
@@ -405,6 +406,7 @@ def test_claim_across_restart_and_lost_response(demo, sign, monkeypatch):
     first = client.post(
         path + "/message", data={"text": "Hit a pole, car cannot drive."}, files=files[:2]
     )
+    assert "DEMO123" not in first.text + str(demo.read("adk_sessions", sid)["snapshot"])
     claim = first.json()["claim_id"]
     assert claim and claim == runner_service.claim_id(sid)
     assert stages == ["intake"] * 4
@@ -610,3 +612,39 @@ def test_upload_limits_and_denial_refresh(demo, sign, monkeypatch):
     staff = portal("adjuster", sign("adjuster"))
     assert staff.post(f"/api/claims/{claim}/decision", json={"action": "deny"}).status_code == 200
     assert client.get(path + "/history").json()["outcome"] == {"status": "denied"}
+
+
+def test_exclusive_role_and_independent_policy_owner(demo, sign):
+    from claims_core import claims
+
+    for role in ("customer", "adjuster"):
+        mixed = portal(role, sign(**{"cognito:groups": ["customer", "adjuster"]}))
+        assert mixed.get("/api/identity").status_code == 403
+    demo.collection("policies").document("POL-A").set({"vin": "VEHICLE123"})
+    state = {}
+
+    def lookup(user):
+        return claims.identify_policy("POL-A", state, subject=user, messages=["VEHICLE123"])
+
+    unknown = lookup("taylor")
+    demo.collection("policy_owners").document("POL-A").set({"subject": "taylor"})
+    assert lookup("someone-else") == unknown and not state
+    result = claims.identify_policy("POL-A", state, subject="taylor", messages=[])
+    assert result["status"] == "found"
+    assert "VEHICLE123" not in str((result, state))
+
+
+def test_assistant_cannot_supply_customer_vin():
+    from insurance_claim_agent import tools
+
+    def message(role, text):
+        return SimpleNamespace(role=role, parts=[SimpleNamespace(text=text, thought=False)])
+
+    event = SimpleNamespace(author="intake", content=message("model", "VIN CAR123"))
+    session = SimpleNamespace(user_id="taylor", events=[event])
+    invocation = SimpleNamespace(session=session, user_content=message("user", "I have a claim."))
+    context = SimpleNamespace(
+        state={"policy": {"coverage": {}}}, get_invocation_context=lambda: invocation
+    )
+    result = tools.record_damage_evidence([], "damage", 1.0, "", "CAR123", context)
+    assert "error" in result and "evidence" not in context.state
