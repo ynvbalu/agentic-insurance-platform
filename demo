@@ -7,6 +7,9 @@ app="$root/Insurance_Claims"
 if [[ ${1:-} == aws ]]; then
     cd "$app" || exit 1
     shift
+    if [[ ${1:-} == status || ${1:-} == walkthrough || ${1:-} == test ]]; then
+        exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B deploy/aws/scripts/cloud_demo.py "$@"
+    fi
     if [[ ${1:-} == plan || ${1:-} == deploy ]]; then
         exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B deploy/aws/scripts/deployment.py "$@"
     fi
@@ -43,7 +46,7 @@ if [[ $# == 2 && $1 == local && $2 =~ ^(setup|start|status|stop|walkthrough)$ ]]
     exec .venv/bin/python -B scripts/local_demo.py "$2"
 fi
 if [[ $# != 1 || $1 != doctor ]]; then
-    echo 'Usage: ./demo aws {plan|deploy|preflight|destroy|cleanup-status|resume-cleanup|verify-cleanup} [--dry-run] | ./demo doctor | ./demo report [--claim ID] | ./demo local {setup|start|status|stop|walkthrough}' >&2
+    echo 'Usage: ./demo aws {plan|deploy|status|walkthrough|test|preflight|destroy|cleanup-status|resume-cleanup|verify-cleanup} [--dry-run] | ./demo doctor | ./demo report [--claim ID | --aws-run RUN --mode api|browser] | ./demo local {setup|start|status|stop|walkthrough}' >&2
     exit 2
 fi
 
