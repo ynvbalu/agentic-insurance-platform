@@ -1,9 +1,9 @@
 # Java migration plan
 
-**Phase 1 and Steps 2.1–2.2 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
+**Phase 1 and Steps 2.1–2.3 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
 and five module boundaries are in place on `feature/java-agentcore-deployment`.
 The Python application at `4bc31d4` (v1.0.0) remains the reference for the
-quick start. Step 2.3 and later steps are pending. This plan grants no
+quick start. Step 2.4 and later steps are pending. This plan grants no
 permission to use a live model, provision AWS resources or publish a release.
 
 ### Verify Step 1.1 locally
@@ -321,7 +321,7 @@ Replace temporary test doubles through interfaces as real services are added.
 
 | Module | Responsibility | Python reference |
 | --- | --- | --- |
-| `claims-core` | Domain records, money, business rules and storage interfaces. No ADK dependency. | [Shared domain package](../Insurance_Claims/packages/claims_core/) |
+| `claims-core` | Domain records, money, business rules, storage interfaces and adapters. No ADK dependency. | [Shared domain package](../Insurance_Claims/packages/claims_core/) |
 | `claims-agents` | Four agents, prompts, tool wrappers, Mistral adapter and workflow | [Agent package](../Insurance_Claims/agent/insurance_claim_agent/) |
 | `customer-portal` | Customer authentication, chat, uploads and signed runtime calls | [Customer portal](../Insurance_Claims/local_apps/client_portal/) |
 | `adjuster-portal` | Policy creation, review queue, decisions and history | [Adjuster portal](../Insurance_Claims/local_apps/adjuster_portal/) |
@@ -403,7 +403,7 @@ Run both checks from the repository root with the existing Python environment
 and Maven cache. The Python check rebuilds the outputs in memory and fails
 on any difference. Only use `--write` after reviewing an intentional contract
 change. The [Java fixture tests](../Insurance_Claims_Java/claims-core/src/test/java/io/github/ynvbalu/claims/core/PythonContractTest.java)
-read the same JSON with test-only Jackson and check the shape and reference
+read the same JSON with Jackson and check the shape and reference
 values. Step 2.2 also evaluates each case with the Java rules.
 
 ```sh
@@ -452,8 +452,8 @@ insufficient photos and missing pricing.
 
 ### Step 2.2 — Deterministic rules in Java
 
-The core takes fixed inputs, timestamps and prior records from its caller.
-It has no runtime dependency on ADK, a model, a database or a cloud SDK.
+The deterministic rules take fixed inputs, timestamps and prior records from
+their caller. They require no running database, model or cloud service.
 
 - [ClaimRules](../Insurance_Claims_Java/claims-core/src/main/java/io/github/ynvbalu/claims/core/ClaimRules.java)
   validates policy terms and evidence, checks local VIN lookup, applies
@@ -475,6 +475,46 @@ also exercise the date and confidence cutoffs, driver exclusions, policy
 limits, vehicle reuse, unsupported parts and repeated submissions.
 The recorded cases agree. Exact decimal arithmetic can differ from Python
 binary floating point on other inputs near half-cent boundaries.
+
+### Step 2.3 — Storage adapters and offline checks
+
+The [storage package](../Insurance_Claims_Java/claims-core/src/main/java/io/github/ynvbalu/claims/core/storage/)
+provides two independent interfaces. Use a private directory reserved for
+Java demo data. The tests use temporary directories and synthetic records.
+
+| Interface | Local adapter | AWS SDK for Java v2 adapter |
+| --- | --- | --- |
+| `DocumentStore` | `SqliteStore` uses SQLite JDBC 3.55.0.0 and a separate `claims-java.sqlite3` database with WAL and immediate write transactions. | `DynamoStore` uses consistent reads, paginated queries and conditional transaction writes keyed by `collection` and `id`. |
+| `PhotoStore` | `LocalPhotoStore` writes a temporary file and atomically replaces the destination under `photos/<session>/`. | `S3PhotoStore` validates the bucket, prefix, session, filename and MIME extension before accessing a reference. |
+
+A document contains JSON and a positive revision. `putIfRevision` uses zero
+for a missing document. Repeated writes within a transaction advance its
+revision once. A stale expected revision fails the transaction. DynamoDB
+also checks documents read without modification and previously missing keys.
+Only conflicts can replay the callback, up to six attempts. Keep photo
+uploads, model calls and other external side effects outside that callback.
+Document transactions do not roll back photo files or objects.
+
+The caller supplies and closes SDK 2.61.7 clients. Tests supply anonymous
+credentials, an in-memory DynamoDB transport and a loopback S3 server.
+They require no AWS sign-in. The SQLite tests force a database error on the
+second write and verify that reopening the store shows no partial decision.
+They also exercise concurrent writers, nested updates and duplicate history
+entries. The [storage tests](../Insurance_Claims_Java/claims-core/src/test/java/io/github/ynvbalu/claims/core/storage/)
+run with the normal offline build. Cache Maven dependencies first as in
+Step 1.1, then run from the repository root.
+
+```sh
+mvn -o -B -ntp -f Insurance_Claims_Java/pom.xml clean verify
+```
+
+The Step 1.8 ARM64 smoke script also checks the packaged SQLite driver
+and photo store in a separate directory on the temporary volume. The
+first JVM writes a synthetic document and a WebP. Subsequent processes
+check the revision and compare the recovered photo byte for byte.
+
+The adapters are standalone at this point. Connecting them to the workflow
+tools belongs to Step 2.4. Durable session events belong to Step 2.5.
 
 ## Phase 3 — Customer and adjuster portals
 

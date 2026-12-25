@@ -7,6 +7,9 @@ import com.google.genai.types.Content;
 import com.google.genai.types.Part;
 import io.github.ynvbalu.claims.agents.ClaimsWorkflow;
 import io.github.ynvbalu.claims.agents.PolicyTools;
+import io.github.ynvbalu.claims.core.storage.DocumentStore.Key;
+import io.github.ynvbalu.claims.core.storage.LocalPhotoStore;
+import io.github.ynvbalu.claims.core.storage.SqliteStore;
 import io.reactivex.rxjava3.core.Flowable;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.annotation.Bean;
@@ -100,9 +103,31 @@ public final class ContainerSmoke {
         return message;
     }
 
+    // Test the packaged native JDBC driver and photo store independently of the workflow.
+    private static void storage(String phase) throws IOException {
+        var directory = DATA.resolve("storage-check");
+        var documents = new SqliteStore(directory);
+        var photos = new LocalPhotoStore(directory);
+        var key = new Key("evidence", "first");
+        if (phase.equals("start")) {
+            String ref = photos.save("fixture", "first", Files.readAllBytes(Path.of("/smoke/0.webp")), "image/webp");
+            String json = JSON.writeValueAsString(Map.of("ref", ref));
+            documents.atomic(tx -> {
+                tx.putIfRevision(key, 0, json);
+                return null;
+            });
+        } else {
+            var row = documents.read(key).orElseThrow();
+            byte[] bytes = photos.load("fixture", row.fields().required("ref").asText(), "image/webp");
+            check(row.revision() == 1 && Arrays.equals(bytes, Files.readAllBytes(Path.of("/smoke/0.webp"))),
+                    "SQLite and photo recovery");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         check("aarch64".equals(System.getProperty("os.arch")), "ARM64 JVM");
         check(System.getenv("MISTRAL_API_KEY") == null, "unexpected key");
+        storage(args[0]);
         Path identity = DATA.resolve("session-id");
         if (args[0].equals("resume")) {
             try (var app = new SpringApplicationBuilder(RuntimeApplication.class, Offline.class).run()) {
