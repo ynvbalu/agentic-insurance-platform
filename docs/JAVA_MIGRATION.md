@@ -1,0 +1,186 @@
+# Java migration plan
+
+**Status — planning only.** All steps are pending. Work on
+`feature/java-agentcore-deployment` alongside the Python application at
+`4bc31d4` (v1.0.0). The existing quick start still runs Python.
+Start with **1.1** when implementation is requested. This plan grants no
+permission to use a live model, provision AWS resources or publish a release.
+
+## Scope and reuse
+
+Deliver the same synthetic claims demonstration in Java 21 and Spring Boot.
+Keep Google ADK, Mistral, both browser interfaces and the
+[existing AWS architecture](../Insurance_Claims/docs/architecture.md).
+Use the [claims policy](../Insurance_Claims/docs/claims_handling_policy.md)
+and [Python walkthrough](DEMO_WALKTHROUGH.md) as the behavioral reference.
+Keep Python available for comparison and rollback throughout the migration.
+
+Build the proof of concept (PoC) directly in the planned Maven project
+`Insurance_Claims_Java/`. Keep working adapters, tests and Docker builds.
+Replace temporary test doubles through interfaces as real services are added.
+
+| Planned module | Responsibility | Python reference |
+| --- | --- | --- |
+| `claims-core` | Domain records, money, business rules and storage interfaces. No ADK dependency. | [Shared domain package](../Insurance_Claims/packages/claims_core/) |
+| `claims-agents` | Four agents, prompts, tool wrappers, Mistral adapter and workflow | [Agent package](../Insurance_Claims/agent/insurance_claim_agent/) |
+| `customer-portal` | Customer authentication, chat, uploads and signed runtime calls | [Customer portal](../Insurance_Claims/local_apps/client_portal/) |
+| `adjuster-portal` | Policy creation, review queue, decisions and history | [Adjuster portal](../Insurance_Claims/local_apps/adjuster_portal/) |
+| `agentcore-runtime` | HTTP entry point, durable turns, session restoration and readiness | [Runtime contract](../Insurance_Claims/local_apps/client_portal/agentcore_runtime.py) |
+
+Keep decisions in core services. Tools invoke those services. Locally the
+customer portal can invoke the workflow in process. In AWS only that portal
+invokes AgentCore. The adjuster writes decisions through the shared store.
+Retain the Python deployment and cleanup tooling initially. A fully Java
+operator toolchain and migration of existing customer records are out of scope.
+
+## Phase 1 — Reusable local proof of concept
+
+Prove the risky integrations before building the full portals. Start offline
+with synthetic fixtures. A live Mistral check consumes quota and sends text
+and images outside the machine. Use only an approved key supplied privately.
+No AWS account or deployment is needed for this phase.
+
+| Step | Planned work | Evidence required |
+| --- | --- | --- |
+| 1.1 | Create the Java 21 Maven parent and module boundaries above. Pin compatible Spring Boot, compiler and test versions. Add JUnit 5 and Mockito. | A clean build runs a test in each populated module. Core compiles independently of ADK. |
+| 1.2 | Connect ADK Java to Mistral through the ADK LangChain4j bridge. Start with ADK and its bridge at 2.0.1 and LangChain4j Mistral at 1.23.0. Check dependency convergence before locking versions. | Record a stubbed request and, with approval, one live text response from `mistral-small-latest`. No Google key or alternate provider is used. |
+| 1.3 | Port [photo handling](../Insurance_Claims/agent/insurance_claim_agent/model.py). Load image bytes only for the outgoing model request, deduplicate repeated references and preserve their turn order. | Three synthetic photos reach the model once each. Replaying the conversation adds no duplicates. Session storage and logs contain no image bytes. |
+| 1.4 | Wrap policy lookup and coverage checks as typed tools. Validate arguments, preserve call IDs and execute state changes serially. | A model turn requests tools, consumes their results and replies. Test combined images and tools, malformed arguments, timeouts and HTTP 429 retries. |
+| 1.5 | Recreate the [workflow](../Insurance_Claims/agent/insurance_claim_agent/agent.py) using Java ADK graph nodes. Pass the preceding result and typed claim context at each edge. | Intake → Assessment → Escalation → Reply produces three ordered handoffs for one claim. Missing information keeps intake waiting. |
+| 1.6 | Save a versioned checkpoint after each completed turn. Restore it in a new process. Check session ownership, turn IDs, request fingerprints and concurrent writes. | Restart during intake, supply the missing fact and complete the same claim. Identical retries replay one response. Conflicting reuse is rejected. |
+| 1.7 | Expose Spring Boot `GET /ping` and `POST /invocations` on port 8080. Match the Python request, response and error shapes. | Local HTTP contract tests cover health, valid turns, invalid uploads, wrong owners, duplicate requests and model unavailability. |
+| 1.8 | Package the runtime as an ARM64 Linux container and smoke-test it locally with Docker Buildx. | Confirm health, invocation, image decoding and restart recovery inside the container. Verify the image contains no credentials. |
+
+**Decision after 1.8.** Record versions, tested scenarios and any skipped
+live checks. A successful compile alone does not prove model compatibility.
+Resolve failures in the affected module before expanding the migration.
+
+- If the bridge loses tool IDs, image content or sequential execution,
+  implement a Mistral HTTP adapter behind ADK's `BaseLlm` and repeat 1.2–1.4.
+- If Java ADK resume cannot preserve intake state, persist the current stage,
+  missing fields and completed tool results in the application checkpoint.
+  Re-enter at the recorded stage and repeat 1.5–1.6.
+- Keep these choices behind interfaces. Do not silently change model providers
+  or rewrite the four agents into a different workflow.
+
+Design references include [ADK Java workflows](https://adk.dev/2.0/adk-java/),
+[ADK resume support](https://adk.dev/runtime/resume/) and the
+[AgentCore HTTP contract](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-http-protocol-contract.html).
+
+## Phase 2 — Business rules and persistence
+
+1. **2.1** Capture synthetic Python inputs and expected outputs for policies,
+   claims, evidence, coverage, risk, estimates, priority and decisions. Define
+   shared JSON names, status values, timestamps and rounding rules.
+2. **2.2** Port deterministic rules into `claims-core`. Use decimal money or
+   integer cents. Test expired policies, missing coverage, policy limits,
+   deductibles, duplicate claims and both automatic and manual outcomes.
+3. **2.3** Implement SQLite/JDBC and local photo storage in an isolated
+   directory. Implement DynamoDB and S3 adapters with AWS SDK for Java v2
+   against local doubles. Test conditional writes and transaction rollback.
+4. **2.4** Connect the real services to the PoC tools. Preserve distinctions
+   between reported damage, visible damage and model inference. Check that
+   an uncovered claim skips unnecessary risk and cost work.
+5. **2.5** Store versioned session events, evidence references and decisions.
+   Reject incompatible snapshots explicitly. Use new synthetic sessions for
+   Java and leave existing Python data untouched.
+
+**Exit check.** The same fixed inputs produce the same rule outcomes in both
+languages. Retrying a turn or decision creates no duplicate record.
+
+## Phase 3 — Customer and adjuster portals
+
+1. **3.1** Inventory the existing browser API calls. Capture routes, cookies,
+   JSON, multipart uploads, redirects, error codes and refresh behavior.
+   Reuse the HTML, CSS and JavaScript with a documented source of truth.
+2. **3.2** Implement customer chat and evidence upload with Spring MVC.
+   Preserve loopback-only local access, VIN lookup, evidence validation
+   and the six-photo limit. Support local and signed AgentCore backends.
+3. **3.3** Implement adjuster policy creation, queue, photo review, approval,
+   denial and history. Enforce a single decision atomically and reject
+   over-limit requests on the server.
+4. **3.4** Integrate Spring Security with the existing Cognito clients and
+   groups. Test role separation, session ownership, logout, CSRF protection
+   and direct requests for another customer's evidence using local fixtures.
+5. **3.5** Run both Java portals locally against separate test data. Keep
+   the existing browser URLs where possible and detect occupied ports.
+   Never stop unrelated local processes.
+
+**Exit check.** A reviewer can complete the acceptance scenario below in
+both portals. A customer cannot read internal notes or approve a claim.
+
+## Phase 4 — Verification, packaging and documentation
+
+1. **4.1** Run unit, repository, HTTP contract, integration and browser tests.
+   Compare Python and Java on the same fixtures. Test interrupted sessions,
+   concurrent decisions and model failures. Separate live tests from CI.
+2. **4.2** Produce sanitized HTML and PDF evidence from actual Java events.
+   Preserve the claim timeline, tool results, handoffs and the distinct
+   human decision. Exclude private identifiers, credentials and raw images.
+3. **4.3** Build an AMD64 image shared by both Fargate portals and the ARM64
+   AgentCore image. Smoke-test both portal modes and the runtime. Check JVM
+   startup time, memory use, health probes and image dependencies.
+4. **4.4** Extend offline validation and GitHub Actions for Maven, dependency
+   checks, secret scanning, image scans and template checks. Run the existing
+   Python suite too. Review [known security findings](SECURITY.md) separately
+   and investigate new findings before deployment.
+5. **4.5** Adapt the [AWS tooling](../Insurance_Claims/deploy/aws/) to select
+   Java explicitly. Preserve Python defaults, image identity checks, run
+   ownership, inventory checkpoints and teardown safeguards. Preview both
+   deployment modes and failure recovery offline.
+6. **4.6** Document Java prerequisites, local setup, start, status, walkthrough,
+   reporting and stop. Update the assistant guides and test from a fresh clone.
+   Record which assistants and live checks were actually exercised.
+
+**Exit check.** Both implementations remain usable. A fresh checkout can
+reproduce Java setup and the offline tests without cloud credentials.
+
+## Phase 5 — AWS acceptance, cleanup and release
+
+All live steps require the appropriate authorization. Follow the
+[deployment guide](AWS_DEPLOYMENT.md) and [cleanup guide](AWS_CLEANUP.md).
+The commands currently documented for Python do not yet deploy Java.
+
+1. **5.1** Preview resources and costs offline. With approval, check the
+   temporary AWS identity, region, Free Plan eligibility, credits, quotas,
+   permissions, Mistral access and baseline inventory. Review cost exposure
+   and obtain deployment and teardown approval for this exact run.
+2. **5.2** Provision cleanup controls first. Verify the independent executor,
+   EventBridge Scheduler deadline and CodeBuild target. Keep the four-hour
+   demo timer separate from any 30-minute rehearsal.
+3. **5.3** Deploy storage, secrets, IAM and ECR through CloudFormation. Push
+   the two reviewed images. Verify AgentCore health and photo handling before
+   deploying both Fargate services and enabling Cognito access.
+4. **5.4** Run the acceptance scenario on AWS. Check CloudWatch service logs,
+   saved workflow events, S3 evidence and DynamoDB decisions. Verify both
+   portal views and save sanitized reports before teardown.
+5. **5.5** On failure stop provisioning. Use the approved cleanup path for
+   the exact run and preserve its original baseline. On success perform the
+   same teardown after inspection. Avoid racing the timer and manual cleanup.
+   Wait for pending ECS revisions, resume cleanup and remove the independent
+   executor after verifying dependencies. Repeat cleanup and compare the
+   final inventory twice. Record remaining credits and unresolved differences.
+6. **5.6** Validate automatic cleanup separately in an approved timed run.
+   Confirm the scheduled job completed and verify the final operator steps.
+   If this test is deferred, describe the gap explicitly.
+7. **5.7** Review the code, comparison results, known limitations and cleanup
+   evidence. Keep Python v1.0.0 intact. Obtain separate approval for merge
+   and any Java release. To roll back, use the Python revision with a fresh
+   deployment and compatible data after verifying Java teardown.
+
+## Acceptance scenario for both languages
+
+Follow the [guided demo](DEMO_WALKTHROUGH.md) with a fresh synthetic
+collision policy, a $5,000 limit and a $500 deductible. Use three sample
+photos and report suspension noise. Pause intake before providing all the
+facts, restart the runtime, then finish the same claim.
+
+- Confirm four agents and three handoffs under one claim ID. Check that
+  assessment waited for complete intake. Compare facts and decisions rather
+  than requiring identical model wording or estimates.
+- Use a controlled manual-review fixture to verify rejection above $5,000.
+  The human adjuster may approve **$4,859** once. No money moves.
+- Confirm one resolved decision, an empty pending entry for that claim,
+  duplicate rejection and the refreshed customer outcome.
+- Record the revision, test mode, pass or fail result, evidence location
+  and unresolved issues for each phase. Keep private artifacts outside Git.
