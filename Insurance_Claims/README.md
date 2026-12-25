@@ -10,7 +10,7 @@ The local workflow needs no Google API key.
 
 [View the $4,859 claim walkthrough (PDF)](docs/demo/Claims-Demo.pdf) for screenshots of the customer portal, adjuster review and agent timeline.
 
-[Phase 6 implementation plan](docs/phase-6-implementation-plan.md) — planned setup, deployment and cleanup automation for Codex and Claude Code.
+[Phase 6 implementation plan](docs/phase-6-implementation-plan.md) — setup, deployment and cleanup milestones for Codex and Claude Code.
 
 ## How the agents communicate
 
@@ -74,9 +74,8 @@ flowchart TD
   Scheduler starts a CodeBuild cleanup job after four hours for the demo.
   Verify deletion and remove the independent execution role separately.
 
-From the repository root, use `./demo aws plan` for the offline preview and
-`./demo aws deploy --account "$ACCOUNT"` only with explicit approval. Review the [AWS plan](docs/aws-deployment-plan.md)
-and [deployment and cleanup guide](deploy/aws/README.md) before provisioning.
+Follow [AWS deployment](../docs/AWS_DEPLOYMENT.md) and review
+[cleanup and recovery](../docs/AWS_CLEANUP.md) before provisioning.
 
 ## Repository layout
 
@@ -95,69 +94,16 @@ dependencies.
 
 ## Local setup
 
-Use Python 3.12 and [uv](https://docs.astral.sh/uv/). Run commands from the
-`Insurance_Claims/` folder.
-
-```bash
-uv sync --all-packages
-cp .env.example .env
-```
-
-Set `MISTRAL_API_KEY` in the ignored `.env` file. Keep `AGENT_BACKEND=local`
-and `CLAIMS_STORE=local`. The four Google ADK agents use only Mistral through
-LiteLLM. The default is `MISTRAL_MODEL=mistral-small-latest`. Claim text and
-photos go to Mistral for inference. Use demo data and restart the customer
-portal after changing the configuration.
-
-Initialize the local records from the checked-in examples:
-
-```bash
-uv run --package claims-core claims-data seed --source data/seed --apply --with-evidence
-```
-
-The local database lives at `.local/data/claims.sqlite3`; bundled example
-photos are copied to its evidence directory. Seed data is never updated by
-the application. See [data storage](docs/data.md) for backend configuration
-and imports.
-
-## Run
-
-For ADK's development UI:
-
-```bash
-uv run --package insurance-claim-agent adk web agent
-```
-
-Open <http://localhost:8000> and select `insurance_claim_agent`.
-
-For the two portals, use separate terminals:
-
-```bash
-uv run --package claims-local-apps --extra local-agent python -m uvicorn client_portal.app:app --port 8002 --reload
-```
-
-```bash
-uv run --package claims-local-apps python -m uvicorn adjuster_portal.app:app --port 8001 --reload
-```
-
-Open <http://localhost:8002> for customer chat and <http://localhost:8001>
-for the adjuster queue. Local chat sessions are held in memory; claim records
-persist in the database. The portals have no login and are intended for localhost.
-
-## Optional Vertex AI deployment
-
-Follow the [Vertex deployment guide](docs/deployment.md), then set
-`AGENT_BACKEND=vertex` and `AGENT_ENGINE_ID` in the local `.env`. Configure
-the local portals and deployed agent to use the same Firestore database and
-GCS evidence bucket. The portals continue running locally.
+Start at the [repository root](../README.md#quick-start). Follow
+[local setup](../docs/LOCAL_SETUP.md) and the
+[guided claim](../docs/DEMO_WALKTHROUGH.md). For implementation details see
+[data storage](docs/data.md). The [Vertex deployment reference](docs/deployment.md)
+is outside the Mistral and AWS workflow.
 
 ## Verify
 
-```bash
-uv run --all-packages pytest
-uv run --all-packages ruff check .
-uv run --all-packages ruff format --check .
-```
+Use [offline validation](../docs/LOCAL_SETUP.md#offline-validation) and
+review [security findings](../docs/SECURITY.md) before sharing.
 
 ## Workflow and rules
 
