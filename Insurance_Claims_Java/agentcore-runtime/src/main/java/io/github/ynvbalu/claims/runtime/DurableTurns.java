@@ -78,7 +78,17 @@ public final class DurableTurns {
     }
 
     public Result submit(String owner, UUID id, Turn turn) throws IOException {
-        String fingerprint = fingerprint(turn);
+        return submit(owner, id, turn, fingerprint(turn), true);
+    }
+
+    // The Python wire format carries no revision. Commit against the current locked revision
+    // and fingerprint the entire validated message before extracting intake fields.
+    Result submitMessage(String owner, UUID id, Turn turn, String text, String root) throws IOException {
+        return submit(owner, id, turn, fingerprint(List.of(text, root, turn.evidence())), false);
+    }
+
+    private Result submit(String owner, UUID id, Turn turn, String fingerprint, boolean checkRevision)
+            throws IOException {
         var saved = store.update(id, current -> {
             if (current == null || !id.equals(current.id()) || !current.owner().equals(owner)) {
                 throw new SecurityException("Session not found");
@@ -89,18 +99,21 @@ public final class DurableTurns {
             var prior = current.receipts().get(turn.turnId());
             if (prior != null) {
                 if (!prior.fingerprint().equals(fingerprint)) {
-                    throw new IllegalStateException("Turn ID already used");
+                    throw new Conflict("Turn ID already used");
                 }
                 return current;
             }
-            if (turn.expectedRevision() != current.receipts().size()) {
+            if (checkRevision && turn.expectedRevision() != current.receipts().size()) {
                 throw new IllegalStateException("Stale revision");
+            }
+            if (current.claim().evidence().size() + turn.evidence().size() > 6) {
+                throw new TooManyPhotos();
             }
             Waiting pending = null;
             if (!current.receipts().isEmpty()) {
                 pending = current.receipts().get(current.lastTurn()).waiting();
                 if (pending == null) {
-                    throw new IllegalStateException("Claim already submitted");
+                    throw new Conflict("Claim already submitted");
                 }
             }
             var claim = merge(current.claim(), turn);
@@ -114,12 +127,17 @@ public final class DurableTurns {
         return saved.receipts().get(turn.turnId()).result();
     }
 
+    static final class Conflict extends IllegalStateException {
+        Conflict(String message) {
+            super(message);
+        }
+    }
+
+    static final class TooManyPhotos extends IllegalArgumentException {}
+
     private static Claim merge(Claim claim, Turn turn) {
         var refs = new LinkedHashSet<>(claim.evidence());
         refs.addAll(turn.evidence());
-        if (refs.size() > 6) {
-            throw new IllegalArgumentException("At most six photos");
-        }
         return new Claim(claim.claimId(), field(turn.policyNumber(), claim.policyNumber()),
                 field(turn.incidentType(), claim.incidentType()), field(turn.description(), claim.description()),
                 List.copyOf(refs));
@@ -129,7 +147,7 @@ public final class DurableTurns {
         return update == null || update.isBlank() ? previous : update;
     }
 
-    private static String fingerprint(Turn turn) throws IOException {
+    private static String fingerprint(Object turn) throws IOException {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(JSON.writeValueAsBytes(turn)));
         } catch (NoSuchAlgorithmException e) {

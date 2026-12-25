@@ -1,9 +1,9 @@
 # Java migration plan
 
-**Steps 1.1–1.6 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
+**Steps 1.1–1.7 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
 and five module boundaries are in place on `feature/java-agentcore-deployment`.
 The Python application at `4bc31d4` (v1.0.0) remains the reference for the
-quick start. Step 1.7 and later steps are pending. This plan grants no
+quick start. Step 1.8 and later steps are pending. This plan grants no
 permission to use a live model, provision AWS resources or publish a release.
 
 ### Verify Step 1.1 locally
@@ -178,6 +178,44 @@ for four model requests. Confirm one test ran with no skips.
 CLAIMS_MISTRAL_RECOVERY_LIVE=true mvn -o -f Insurance_Claims_Java/pom.xml \
   -pl agentcore-runtime -am -Dtest=RecoveryLiveIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
+
+### Step 1.7 — Spring Boot HTTP contract verified locally
+
+[RuntimeApplication](../Insurance_Claims_Java/agentcore-runtime/src/main/java/io/github/ynvbalu/claims/runtime/RuntimeApplication.java)
+listens on `127.0.0.1:8080` by default. The
+[controller](../Insurance_Claims_Java/agentcore-runtime/src/main/java/io/github/ynvbalu/claims/runtime/RuntimeController.java)
+serves `GET /ping` and `POST /invocations`. The portal must first open an
+owner-bound session through `DurableTurns.open`. The HTTP interface trusts
+a local caller to supply the authenticated user ID. Keep it on loopback.
+
+An invocation accepts `user_id`, UUIDs `session_id` and `turn_id`, `text`
+and `images` (reference and MIME type pairs). When supplied, the
+`X-Amzn-Bedrock-AgentCore-Runtime-Session-Id` header must match the session.
+The PoC recognizes a policy number such as `POL-A1234567` and incident type
+such as `collision` in the text. It uses the existing synthetic policy
+fixture. Full conversational intake and business rules remain separate.
+
+The default reference `s3://local-demo/photos/<session-id>/front.jpg` maps
+to `.local/runtime/photos/<session-id>/front.jpg` on disk. Set
+`claims.evidence-root` and `claims.directory` to change those roots.
+No S3 client is used. A completed workflow returns the pending-review
+message and keeps the assessment private. Timeouts and throttling return
+`rate_limited: true` and leave the turn available for retry.
+
+From the repository root, rerun the seven HTTP tests on a free port 8080
+after caching Maven dependencies. Omit the port option for ephemeral ports.
+
+```sh
+mvn -o -f Insurance_Claims_Java/pom.xml -pl agentcore-runtime -am \
+  -Dclaims.test.port=8080 -Dtest=RuntimeApplicationTest,RuntimeHttpTest \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+All 50 offline tests passed. The HTTP tests used real loopback requests,
+temporary sessions and a simulated model for the four-agent path. They
+covered startup, health, intake, completion, retries, conflicts, malformed
+input, invalid evidence, owner checks, timeouts, throttling and model failure.
+No live model or cloud account was needed. Step 1.8 remains pending.
 
 ## Scope and reuse
 

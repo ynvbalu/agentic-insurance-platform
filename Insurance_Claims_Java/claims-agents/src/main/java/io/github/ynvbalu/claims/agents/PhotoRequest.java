@@ -11,7 +11,7 @@ import java.util.function.Function;
 
 /** Resolve authorized references on an outgoing copy, never on session history. */
 final class PhotoRequest {
-    private static final Set<String> TYPES = Set.of("image/jpeg", "image/png", "image/webp");
+    private static final Set<String> TYPES = Set.of("image/jpeg", "image/png", "image/webp", "image/heic");
 
     private PhotoRequest() {}
 
