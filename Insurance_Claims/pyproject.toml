@@ -2,7 +2,13 @@
 members = ["agent", "local_apps", "packages/claims_core"]
 
 [dependency-groups]
-dev = ["moto[dynamodb,s3,secretsmanager]>=5.1,<6", "pytest>=8.3,<9", "ruff>=0.12"]
+dev = [
+    "moto[dynamodb,s3,secretsmanager]>=5.1,<6",
+    "pypdf>=6,<7",
+    "pytest>=8.3,<9",
+    "reportlab>=4,<5",
+    "ruff>=0.12",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "agent/tests", "local_apps/tests", "packages/claims_core/tests", "deploy/aws/tests"]

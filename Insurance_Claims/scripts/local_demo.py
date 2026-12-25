@@ -247,13 +247,14 @@ def main():
         serve(sys.argv[2], int(sys.argv[3]))
         return
     if command == "walkthrough":
+        from demo_evidence import save
         from walkthrough import guide
 
         if not STATE.is_dir() or not status():
             raise DemoError("Start both managed portals with ./demo local start first.")
         # Do not hold the lifecycle lock while the user works in the browser.
         try:
-            guide(APP, *(f"http://{HOST}:{port}" for _, port in PORTALS.values()))
+            guide(APP, *(f"http://{HOST}:{port}" for _, port in PORTALS.values()), record=save)
         except (EOFError, KeyboardInterrupt):
             sys.exit("Walkthrough interrupted. Existing records and portals were left intact.")
         except httpx.HTTPError as exc:
