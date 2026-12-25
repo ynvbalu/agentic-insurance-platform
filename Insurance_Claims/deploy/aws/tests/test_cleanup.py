@@ -1580,7 +1580,17 @@ def test_recover_failed_executor(cloud, case):
 
 
 @pytest.mark.parametrize(
-    "case", ["normal", "baseline", "image", "taskRoleArn", "executionRoleArn", "pending"]
+    "case",
+    [
+        "normal",
+        "express",
+        "foreign",
+        "baseline",
+        "image",
+        "taskRoleArn",
+        "executionRoleArn",
+        "pending",
+    ],
 )
 def test_portal_revisions(cloud, monkeypatch, case):
     prefix = f"claims-demo-{RUN}-"
@@ -1590,7 +1600,12 @@ def test_portal_revisions(cloud, monkeypatch, case):
     before = {s: [] for s in ("ACTIVE", "INACTIVE", "DELETE_IN_PROGRESS")}
     for portal in app_cleanup.PORTALS:
         for i in range(2):
-            arn = f"arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/{prefix}{portal}:{i + 1}"
+            family = prefix + portal
+            if case == "express":
+                family = prefix + family
+            elif case == "foreign":
+                family += "-other"
+            arn = f"arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/{family}:{i + 1}"
             tasks[arn] = dict(
                 taskDefinitionArn=arn,
                 status="DELETE_IN_PROGRESS" if case == "pending" else "ACTIVE",
@@ -1628,13 +1643,13 @@ def test_portal_revisions(cloud, monkeypatch, case):
     ecs.delete_task_definitions.side_effect = lambda taskDefinitions: dict(
         taskDefinitions=[tasks[taskDefinitions[0]]]
     )
-    if case not in ("normal", "baseline", "pending"):
+    if case not in ("normal", "express", "baseline", "pending"):
         with pytest.raises(inv.Blocked):
             app_cleanup.clean_revisions(cloud, data)
         ecs.deregister_task_definition.assert_not_called()
         return
     app_cleanup.clean_revisions(cloud, data)
-    count = {"normal": 4, "baseline": 3, "pending": 0}[case]
+    count = {"normal": 4, "express": 4, "baseline": 3, "pending": 0}[case]
     assert (
         ecs.deregister_task_definition.call_count == ecs.delete_task_definitions.call_count == count
     )
@@ -2216,3 +2231,21 @@ def test_disposable_security_controls(name):
             assert item["Properties"]["RetentionInDays"] == "1"
         if item["Type"] == "AWS::Cognito::UserPool":
             assert item["Properties"]["AdminCreateUserConfig"]["AllowAdminCreateUserOnly"] == "true"
+
+
+def test_rolled_back_portal_requires_exact_delete_event(cloud, monkeypatch):
+    sid = stack_id(inv.stack_name("customer", RUN))
+    service = f"arn:aws:ecs:{REGION}:{ACCOUNT}:service/claims-demo-{RUN}/claims-demo-{RUN}-customer"
+    data = dict(run=RUN, customer=sid, application_resources={"customer": {}})
+    event = dict(
+        StackId=sid,
+        LogicalResourceId="Service",
+        ResourceType="AWS::ECS::ExpressGatewayService",
+        ResourceStatus="DELETE_COMPLETE",
+        PhysicalResourceId=service,
+    )
+    monkeypatch.setattr(app_cleanup, "rows", lambda *a, **kw: [event])
+    assert app_cleanup.deleted_portal(cloud, data, "customer", service)
+    assert not app_cleanup.deleted_portal(cloud, data, "customer", service + "-other")
+    event["ResourceStatus"] = "DELETE_IN_PROGRESS"
+    assert not app_cleanup.deleted_portal(cloud, data, "customer", service)

@@ -172,6 +172,27 @@ def shared_roles(aws, data, added):
     return sorted(verified)
 
 
+def deleted_portal(aws, data, role, item):
+    # A failed create can roll back before any stack outputs are recorded.
+    recorded = data["application_resources"].get(role)
+    if recorded is None:
+        return False
+    if recorded.get("Service") or recorded.get("ServiceArn"):
+        return item in (recorded.get("Service"), recorded.get("ServiceArn"))
+    sid = data.get(role, "")
+    name = stack_name(role, data["run"])
+    if not sid.startswith(f"arn:aws:cloudformation:{REGION}:{aws.account}:stack/{name}/"):
+        return False
+    return any(
+        e.get("StackId") == sid
+        and e.get("LogicalResourceId") == "Service"
+        and e.get("ResourceType") == "AWS::ECS::ExpressGatewayService"
+        and e.get("ResourceStatus") == "DELETE_COMPLETE"
+        and e.get("PhysicalResourceId") == item
+        for e in rows(aws("cloudformation"), "describe_stack_events", "StackEvents", StackName=sid)
+    )
+
+
 def stale_tags(aws, data, active):
     """Recheck only exact recorded IDs after the foundation has disappeared."""
     items = data.get("application_resources", {}).get("application", {})
@@ -234,15 +255,10 @@ def stale_tags(aws, data, active):
         ):
             continue
         base = f"arn:aws:ecs:{REGION}:{aws.account}:"
-        if item in {
-            base + f"service/{name}/{name}-{k}"
+        if any(
+            item == base + f"service/{name}/{name}-{k}" and deleted_portal(aws, data, k, item)
             for k in PORTALS
-            if item
-            in (
-                data["application_resources"].get(k, {}).get("Service"),
-                data["application_resources"].get(k, {}).get("ServiceArn"),
-            )
-        }:
+        ):
             kind = "services"
         elif re.fullmatch(base + f"task/{name}/[0-9a-f]{{32}}", item):
             kind = "tasks"
@@ -506,7 +522,9 @@ def clean_revisions(aws, data):
                 uri.startswith(image)
                 and re.fullmatch("[a-f0-9]{40}", tag)
                 and any(
-                    arn.startswith(base + role)
+                    # Express can generate <cluster>-<service> as the task family.
+                    arn.rsplit(":", 1)[0] in (base + role, base + prefix + role)
+                    and re.fullmatch(r"[1-9][0-9]*", arn.rsplit(":", 1)[1])
                     and role in data.get("application_resources", {})
                     and data.get("portal_revisions", {}).get(role, tag) == tag
                     and task["taskRoleArn"] == roles + role + "-task"
