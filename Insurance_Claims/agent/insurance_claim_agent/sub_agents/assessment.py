@@ -26,7 +26,11 @@ This is internal work: do not ask questions or address the customer.
    in one list; the tool computes confidence scores itself.
    Map damage to keys such as front_bumper, rear_bumper, headlight, taillight,
    fender, hood, windshield, door_panel, quarter_panel, side_mirror, wheel_rim,
-   trunk_lid, frame, airbag_system, radiator, and engine.
+   trunk_lid, frame, suspension, airbag_system, radiator, and engine.
+   Use suspension for reported suspension grinding. Never infer an airbag,
+   radiator, or other part from the type of collision or a different symptom.
+   Check that photo parts appear in the photo notes and reported parts in
+   the customer's words. Never fill gaps with guesses.
    Preserve the specific part named in customer_damage_description: radiator
    damage maps to radiator, not engine. These have separate pricing entries.
    Do not substitute engine for another under-hood part or infer engine damage

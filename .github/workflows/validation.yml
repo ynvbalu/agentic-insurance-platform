@@ -1,0 +1,41 @@
+name: Offline validation
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
+      LITELLM_LOCAL_MODEL_COST_MAP: 'True'
+      TRIVY_DISABLE_TELEMETRY: 'true'
+      TRIVY_SKIP_VERSION_CHECK: 'true'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare validation tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          python3 -m venv checks
+          checks/bin/pip install --only-binary=:all: uv==0.14.0
+          echo "$RUNNER_TEMP/checks/bin" >> "$GITHUB_PATH"
+          fetch_tool() {
+            curl -fsSL --retry 3 "https://github.com/$1" -o tool.tgz
+            echo "$2  tool.tgz" | sha256sum --check
+            tar xzf tool.tgz -C checks/bin "$3"
+          }
+          fetch_tool gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb gitleaks
+          fetch_tool aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 trivy
+          fetch_tool rhysd/actionlint/releases/download/v1.7.9/actionlint_1.7.9_linux_amd64.tar.gz 233b280d05e100837f4af1433c7b40a5dcb306e3aa68fb4f17f8a7f45a7df7b4 actionlint
+      - name: Prepare locked environment and vulnerability database
+        working-directory: Insurance_Claims
+        run: |
+          uv sync --locked --python 3.12 --all-packages --extra local-agent
+          trivy image --db-repository ghcr.io/aquasecurity/trivy-db:2 --download-db-only
+      - name: Run offline checks without cloud credentials
+        run: bash scripts/validate.sh

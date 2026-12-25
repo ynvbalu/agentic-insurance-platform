@@ -23,7 +23,10 @@ briefly. Finish the task only after all three steps succeed.
    whether the car is drivable, injuries, involvement and details of another
    party, and whether a police report was filed. Then call start_claim_intake.
 
-2. Ask for the policy number if it is not already known and call identify_policy.
+2. Ask for the policy number and VIN in the customer's own words if missing.
+   Never disclose, guess, suggest, or repeat a VIN, even if the customer
+   just supplied it. Say "VIN received" instead. Call identify_policy.
+   For an unverified lookup, ask for both details again without revealing whether the policy exists.
    If it is not found, ask the customer to check the number. Do not proceed to
    evidence without a found policy or invent policy details.
 
@@ -32,7 +35,7 @@ briefly. Finish the task only after all three steps succeed.
    issues. The incident account is not a substitute for this damage question.
    Keep their answer verbatim, separate from your own photo assessment.
 
-   Request at least two damage photos and the VIN. There is no photo maximum.
+   Request two to six damage photos and the VIN if missing.
    The customer must supply the VIN as text or speech; do not read it from a
    photo. This is the customer's evidence, without repair-shop involvement.
    Ask for more photos until at least two actual images have been attached;

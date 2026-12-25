@@ -17,6 +17,7 @@ const photoHintEl = document.getElementById("photoHint");
 
 let pendingPhotos = []; // [{file, url}]
 let awaiting = false;
+let retry = null;
 
 function renderClaimChip(claimId) {
   claimChipEl.innerHTML = claimId
@@ -75,7 +76,15 @@ photoInputEl.addEventListener("change", () => {
 
 function renderOutcome(outcome) {
   if (!outcome) return;
-  if (outcome.auto_approved) {
+  if (outcome.status === "approved" || outcome.status === "denied") {
+    const approved = outcome.status === "approved";
+    outcomeEl.innerHTML = `
+      <div class="outcome-card ${outcome.status}">
+        <h2>Your claim was ${outcome.status}</h2>
+        ${approved ? `<div class="amount">${money(outcome.approved_amount)}</div>` : ""}
+        <p>Your adjuster has completed the review.</p>
+      </div>`;
+  } else if (outcome.auto_approved) {
     outcomeEl.innerHTML = `
       <div class="outcome-card approved">
         <div class="big-icon">✅</div>
@@ -98,7 +107,9 @@ function renderOutcome(outcome) {
         <div class="big-icon">📨</div>
         <h2>Your claim is under review</h2>
         <p>A claims adjuster will review the details you've provided. We'll let you know what happens next.</p>
+        <button class="secondary" id="refreshDecision">Refresh decision</button>
       </div>`;
+    document.getElementById("refreshDecision").onclick = () => location.reload();
   }
   awaiting = true; // conversation is complete; keep the composer disabled
   updateComposerState();
@@ -124,6 +135,10 @@ async function loadHistory() {
     }
     if (state.outcome) renderOutcome(state.outcome);
   } catch (e) {
+    if (e.message !== "404") {
+      showError("Unable to load this claim. Please reload to try again.");
+      return;
+    }
     // Session unknown to this (possibly restarted) backend process.
     localStorage.removeItem("claims_session_id");
     document.querySelector(".page").innerHTML = `
@@ -139,6 +154,8 @@ async function sendMessage() {
   if (!text && pendingPhotos.length === 0) return;
 
   const hadPhotos = pendingPhotos.length > 0;
+  const signature = JSON.stringify([text, pendingPhotos.map(p => p.url)]);
+  const key = retry?.signature === signature ? retry.key : crypto.randomUUID();
   if (text) addBubble("customer", text);
   textInputEl.value = "";
   resizeTextInput();
@@ -151,20 +168,33 @@ async function sendMessage() {
   const form = new FormData();
   form.append("text", text);
   for (const p of pendingPhotos) form.append("images", p.file);
+  const photos = pendingPhotos;
   pendingPhotos = [];
   renderPhotoThumbs();
 
+  function restoreDraft() {
+    retry = {signature, key};
+    pendingPhotos = photos;
+    renderPhotoThumbs();
+    textInputEl.value = text;
+    resizeTextInput();
+    if (text) messagesEl.lastElementChild?.remove();
+    awaiting = false;
+    updateComposerState();
+  }
+
   try {
-    const result = await apiPostForm(`/api/session/${sessionId}/message`, form);
+    const result = await apiPostForm(`/api/session/${sessionId}/message`, form, key);
     setLoading(false);
 
     if (result.rate_limited) {
       showError("The claims assistant is busy right now — please try again in a moment.");
-      awaiting = false;
-      updateComposerState();
+      restoreDraft();
       return;
     }
 
+    retry = null;
+    for (const photo of photos) URL.revokeObjectURL(photo.url);
     if (result.claim_id) renderClaimChip(result.claim_id);
     if (result.reply_text) addBubble("assistant", result.reply_text);
     if (result.needs_more_photos) {
@@ -181,8 +211,7 @@ async function sendMessage() {
   } catch (e) {
     setLoading(false);
     showError("Something went wrong reaching the claims assistant. Please try again.");
-    awaiting = false;
-    updateComposerState();
+    restoreDraft();
   }
 }
 

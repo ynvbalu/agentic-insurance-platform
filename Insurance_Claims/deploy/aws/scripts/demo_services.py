@@ -1,0 +1,295 @@
+"""Service operations for an approved demo. Keep secrets out of stack inputs and logs."""
+
+import json
+import os
+import secrets
+import subprocess
+import tempfile
+import time
+import uuid
+from datetime import date, timedelta
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import httpx
+from application import ROOT, image_builds, pricing
+from botocore.config import Config
+from botocore.exceptions import ClientError
+from inventory import REGION, Blocked, require
+
+USERS = {"customer": "taylor-demo", "adjuster": "adjuster-demo"}
+
+
+def insert(aws, table, collection, key, record):
+    aws("dynamodb").put_item(
+        TableName=table,
+        Item={
+            "collection": {"S": collection},
+            "id": {"S": key},
+            "revision": {"N": "1"},
+            "document": {"S": json.dumps(record, allow_nan=False, separators=(",", ":"))},
+        },
+        ConditionExpression="attribute_not_exists(#id)",
+        ExpressionAttributeNames={"#id": "id"},
+    )
+
+
+def seed(aws, foundation):
+    table = foundation["TableName"]
+    customer = aws("cognito-idp").admin_get_user(
+        UserPoolId=foundation["PoolId"], Username=USERS["customer"]
+    )
+    (subject,) = (a["Value"] for a in customer["UserAttributes"] if a["Name"] == "sub")
+    require(customer["Enabled"] and subject, "Customer binding unavailable")
+    insert(aws, table, "demo_identity", "customer", {"subject": subject})
+    for key, row in pricing()["parts_pricing"].items():
+        insert(aws, table, "parts_pricing", key, row)
+    today = date.today()
+    number = "POL-" + secrets.token_hex(4).upper()
+    insert(aws, table, "policy_owners", number, {"subject": subject})
+    insert(
+        aws,
+        table,
+        "policies",
+        number,
+        dict(
+            policyholder_name="Taylor Demo",
+            policyholder_id="CUST-" + secrets.token_hex(4).upper(),
+            vin=f"5YJSA1E26HF{secrets.randbelow(1000000):06d}",
+            listed_drivers=["Taylor Demo"],
+            coverage=dict(collision=True, comprehensive=True, deductible=500, limits=5000),
+            effective_date=(today - timedelta(days=180)).isoformat(),
+            expiration_date=(today + timedelta(days=185)).isoformat(),
+            exclusions=[],
+            created_at=today.isoformat(),
+        ),
+    )
+    return number
+
+
+def command(argv, timeout=600, **kwargs):
+    return subprocess.run(
+        argv, cwd=ROOT, timeout=timeout, check=True, capture_output=True, **kwargs
+    ).stdout
+
+
+def build(foundation, revision, guard):
+    images = []
+    # Only tracked files at the exact approved commit enter the build context.
+    with tempfile.TemporaryDirectory() as folder:
+        archive = command(["git", "-C", "..", "archive", revision + ":Insurance_Claims"])
+        command(["tar", "-xf", "-", "-C", folder], input=archive)
+        require((Path(folder) / "Dockerfile").is_file(), "Missing Docker build context")
+        for args in image_builds(foundation, revision):
+            guard()
+            image = args[-2]
+            command([*args[:-1], folder], timeout=1200)
+            platform = (
+                command(
+                    ["docker", "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", image]
+                )
+                .decode()
+                .strip()
+            )
+            require(platform == args[4], "Built image architecture mismatch")
+            guard()
+            command(
+                [
+                    "trivy",
+                    "image",
+                    "--image-src",
+                    "docker",
+                    "--scanners",
+                    "vuln",
+                    "--severity",
+                    "HIGH,CRITICAL",
+                    "--exit-code",
+                    "1",
+                    image,
+                ]
+            )
+            images.append(image)
+    return images
+
+
+def scan(ecr, repository, revision):
+    for _ in range(60):
+        try:
+            result = ecr.describe_image_scan_findings(
+                repositoryName=repository, imageId={"imageTag": revision}
+            )
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] != "ScanNotFoundException":
+                raise
+        else:
+            status = result["imageScanStatus"]["status"]
+            if status == "COMPLETE":
+                counts = result["imageScanFindings"]["findingSeverityCounts"]
+                require(not any(counts.get(k) for k in ("HIGH", "CRITICAL")), "ECR image findings")
+                return result["imageId"]["imageDigest"]
+            require(status in ("PENDING", "IN_PROGRESS"), "ECR scan unavailable")
+        time.sleep(5)
+    raise Blocked("ECR scan incomplete")
+
+
+def publish(aws, images, run, revision, guard):
+    ecr = aws("ecr")
+    host = f"{aws.account}.dkr.ecr.{REGION}.amazonaws.com"
+    repos = [f"claims-demo-{run}-{suffix}" for suffix in ("portal", "runtime")]
+    require(images == [f"{host}/{repo}:{revision}" for repo in repos], "Unverified ECR destination")
+    (auth,) = ecr.get_authorization_token()["authorizationData"]
+    require(auth["proxyEndpoint"] == "https://" + host, "Unexpected ECR registry")
+    with tempfile.TemporaryDirectory() as folder:
+        # A transient config avoids changing the user's Docker keychain.
+        path = Path(folder) / "config.json"
+        path.write_text(json.dumps({"auths": {host: {"auth": auth["authorizationToken"]}}}))
+        path.chmod(0o600)
+        endpoint = (
+            command(["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"])
+            .decode()
+            .strip()
+        )
+        endpoint = os.environ.get("DOCKER_HOST") or endpoint
+        require(endpoint.startswith("unix://"), "Expected a local Docker engine")
+        for image in images:
+            guard()
+            command(["docker", "--config", folder, "--host", endpoint, "push", image])
+    return {repo: scan(ecr, repo, revision) for repo in repos}
+
+
+def probe(aws, foundation, runtime):
+    arn = runtime["RuntimeArn"]
+    rid = arn.split("/")[-1]
+    status = aws("bedrock-agentcore-control").get_agent_runtime(agentRuntimeId=rid)
+    require(status["status"] == "READY" and status["agentRuntimeArn"] == arn, "AgentCore not ready")
+    sid = str(uuid.uuid4())
+    user = "probe-" + uuid.uuid4().hex
+    insert(
+        aws,
+        foundation["TableName"],
+        "client_sessions",
+        sid,
+        dict(
+            backend="agentcore",
+            user_id=user,
+            transcript=[],
+            photo_count=0,
+            claim_id=None,
+            outcome=None,
+        ),
+    )
+    bucket = foundation["BucketName"]
+    key = f"photos/{sid}/0.webp"
+    photo = (ROOT / "data/seed/photos/CLM-93776584/0.webp").read_bytes()
+    aws("s3").put_object(
+        Bucket=bucket,
+        Key=key,
+        Body=photo,
+        ContentType="image/webp",
+        ExpectedBucketOwner=aws.account,
+    )
+    client = aws.session.client(
+        "bedrock-agentcore",
+        region_name=REGION,
+        config=Config(
+            connect_timeout=5,
+            read_timeout=300,
+            retries={"total_max_attempts": 1},
+            ignore_configured_endpoint_urls=True,
+        ),
+    )
+    for text, images in [
+        ("I need help with an auto claim. What details do you need?", []),
+        (
+            "Here is a synthetic damage photo. What other details are needed?",
+            [[f"s3://{bucket}/{key}", "image/webp"]],
+        ),
+    ]:
+        payload = dict(
+            user_id=user, session_id=sid, turn_id=str(uuid.uuid4()), text=text, images=images
+        )
+        response = client.invoke_agent_runtime(
+            agentRuntimeArn=arn,
+            runtimeSessionId=sid,
+            contentType="application/json",
+            accept="application/json",
+            payload=json.dumps(payload).encode(),
+        )
+        stream = response["response"]
+        try:
+            result = json.loads(stream.read())
+        finally:
+            stream.close()
+        require(
+            result.get("reply_text")
+            and not result.get("rate_limited")
+            and not result.get("outcome"),
+            "AgentCore probe failed",
+        )
+    item = aws("dynamodb").get_item(
+        TableName=foundation["TableName"],
+        ConsistentRead=True,
+        Key={"collection": {"S": "client_sessions"}, "id": {"S": sid}},
+    )["Item"]
+    state = json.loads(item["document"]["S"])
+    require(state["photo_count"] == 1 and state["user_id"] == user, "Photo checkpoint missing")
+
+
+def cognito(aws, foundation, passwords):
+    client = aws("cognito-idp")
+    pool = foundation["PoolId"]
+    require(
+        foundation["CustomerClientId"] != foundation["AdjusterClientId"], "Shared portal client"
+    )
+    for role, name in USERS.items():
+        args = dict(UserPoolId=pool, Username=name)
+        groups = client.admin_list_groups_for_user(**args)
+        require(
+            [g["GroupName"] for g in groups["Groups"]] == [role] and not groups.get("NextToken"),
+            "Unexpected role membership",
+        )
+        client.admin_set_user_password(**args, Password=passwords[role], Permanent=True)
+
+
+def health(aws, foundation, urls, services):
+    for role, url in urls.items():
+        client_id = foundation[role.title() + "ClientId"]
+        client = aws("cognito-idp").describe_user_pool_client(
+            UserPoolId=foundation["PoolId"], ClientId=client_id
+        )["UserPoolClient"]
+        callback = url + "/auth/callback"
+        require(
+            client["CallbackURLs"] == [callback]
+            and client["AllowedOAuthFlowsUserPoolClient"]
+            and client["AllowedOAuthFlows"] == ["code"]
+            and not client.get("ClientSecret"),
+            "Unsafe Cognito client",
+        )
+        arn = services[role]["ServiceArn"]
+        result = aws("ecs").describe_services(cluster=foundation["ClusterArn"], services=[arn])
+        (service,) = result["services"]
+        require(
+            not result.get("failures")
+            and service["serviceArn"] == arn
+            and service["status"] == "ACTIVE"
+            and service["runningCount"] == service["desiredCount"] == 1
+            and not service["pendingCount"],
+            "ECS service unstable",
+        )
+        with httpx.Client(base_url=url, follow_redirects=False, timeout=15) as browser:
+            require(
+                browser.get("/healthz").raise_for_status().json() == {"status": "ok"},
+                "Portal health failed",
+            )
+            require(browser.get("/api/identity").status_code == 401, "Anonymous API access")
+            login = browser.get("/")
+            target = urlsplit(login.headers["location"])
+            query = parse_qs(target.query)
+            require(
+                login.status_code == 303
+                and target._replace(query="").geturl() == foundation["Domain"] + "/oauth2/authorize"
+                and query["redirect_uri"] == [callback]
+                and query["client_id"] == [client_id]
+                and query["code_challenge_method"] == ["S256"],
+                "Login redirect mismatch",
+            )

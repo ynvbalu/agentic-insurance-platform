@@ -1,0 +1,149 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Disposable claims application foundation in Ohio
+Parameters:
+  EvidenceKeyArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|arn:aws:kms:us-east-2:[0-9]{12}:key/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|mrk-[0-9a-f]{32}))'
+    Description: Optional existing Ohio key for S3. Leave empty for SSE-S3.
+  RunId: {Type: String, AllowedPattern: '[a-f0-9]{16}'}
+  CustomerOrigin: {Type: String, Default: '', AllowedPattern: '(|https://[a-z0-9-]+\.ecs\.us-east-2\.on\.aws)'}
+  AdjusterOrigin: {Type: String, Default: '', AllowedPattern: '(|https://[a-z0-9-]+\.ecs\.us-east-2\.on\.aws)'}
+Conditions:
+  UseEvidenceKey: !Not [!Equals [!Ref EvidenceKeyArn, '']]
+  CustomerReady: !Not [!Equals [!Ref CustomerOrigin, '']]
+  AdjusterReady: !Not [!Equals [!Ref AdjusterOrigin, '']]
+Resources:
+  Evidence:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'claims-demo-${AWS::AccountId}-${RunId}-evidence'
+      VersioningConfiguration: {Status: Enabled}
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: !If
+              - UseEvidenceKey
+              - {SSEAlgorithm: 'aws:kms', KMSMasterKeyID: !Ref EvidenceKeyArn}
+              - {SSEAlgorithm: AES256}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+  Records:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub 'claims-demo-${RunId}-records'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: collection, AttributeType: S}
+        - {AttributeName: id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: collection, KeyType: HASH}
+        - {AttributeName: id, KeyType: RANGE}
+  Mistral:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      # Intentionally empty. Supply the value privately after stack creation.
+      Name: !Sub 'claims-demo/${RunId}/mistral'
+  RuntimeImages:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub 'claims-demo-${RunId}-runtime'
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: {ScanOnPush: true}
+      EmptyOnDelete: false
+  PortalImages:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub 'claims-demo-${RunId}-portal'
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: {ScanOnPush: true}
+      EmptyOnDelete: false
+  Pool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolTags: {RunId: !Ref RunId}
+      UserPoolName: !Sub 'claims-demo-${RunId}'
+      AdminCreateUserConfig: {AllowAdminCreateUserOnly: true}
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{Name: admin_only, Priority: 1}]
+  HostedLogin:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Sub 'claims-demo-${RunId}'
+      UserPoolId: !Ref Pool
+  CustomerGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties: {GroupName: customer, UserPoolId: !Ref Pool}
+  AdjusterGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties: {GroupName: adjuster, UserPoolId: !Ref Pool}
+  Customer:
+    Type: AWS::Cognito::UserPoolUser
+    Properties: {Username: taylor-demo, MessageAction: SUPPRESS, UserPoolId: !Ref Pool}
+  Adjuster:
+    Type: AWS::Cognito::UserPoolUser
+    Properties: {Username: adjuster-demo, MessageAction: SUPPRESS, UserPoolId: !Ref Pool}
+  CustomerMembership:
+    Type: AWS::Cognito::UserPoolUserToGroupAttachment
+    Properties: {Username: !Ref Customer, GroupName: !Ref CustomerGroup, UserPoolId: !Ref Pool}
+  AdjusterMembership:
+    Type: AWS::Cognito::UserPoolUserToGroupAttachment
+    Properties: {Username: !Ref Adjuster, GroupName: !Ref AdjusterGroup, UserPoolId: !Ref Pool}
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Sub 'claims-demo-${RunId}'
+  Infrastructure:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'claims-demo-${RunId}-infra'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSInfrastructureRoleforExpressGatewayServices
+  CustomerClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: Customer
+      UserPoolId: !Ref Pool
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+      SupportedIdentityProviders: [COGNITO]
+      AllowedOAuthFlowsUserPoolClient: !If [CustomerReady, true, false]
+      AllowedOAuthFlows: !If [CustomerReady, [code], !Ref AWS::NoValue]
+      AllowedOAuthScopes: !If [CustomerReady, [openid], !Ref AWS::NoValue]
+      CallbackURLs: !If [CustomerReady, [!Sub '${CustomerOrigin}/auth/callback'], !Ref AWS::NoValue]
+  AdjusterClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: Adjuster
+      UserPoolId: !Ref Pool
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+      SupportedIdentityProviders: [COGNITO]
+      AllowedOAuthFlowsUserPoolClient: !If [AdjusterReady, true, false]
+      AllowedOAuthFlows: !If [AdjusterReady, [code], !Ref AWS::NoValue]
+      AllowedOAuthScopes: !If [AdjusterReady, [openid], !Ref AWS::NoValue]
+      CallbackURLs: !If [AdjusterReady, [!Sub '${AdjusterOrigin}/auth/callback'], !Ref AWS::NoValue]
+Outputs:
+  AdjusterClientId: {Value: !Ref AdjusterClient}
+  CustomerClientId: {Value: !Ref CustomerClient}
+  PoolId: {Value: !Ref Pool}
+  Domain: {Value: !Sub 'https://${HostedLogin}.auth.${AWS::Region}.amazoncognito.com'}
+  SecretArn: {Value: !Ref Mistral}
+  RuntimeRepository: {Value: !GetAtt RuntimeImages.RepositoryUri}
+  PortalRepository: {Value: !GetAtt PortalImages.RepositoryUri}
+  ClusterArn: {Value: !GetAtt Cluster.Arn}
+  InfrastructureArn: {Value: !GetAtt Infrastructure.Arn}
+  TableName: {Value: !Ref Records}
+  BucketName: {Value: !Ref Evidence}

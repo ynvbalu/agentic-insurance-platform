@@ -198,3 +198,41 @@ def test_invalid_evidence_score_is_not_recorded(store, state, score):
     )
     assert "error" in result
     assert store.collection("vin_claims").list_all() == {}
+
+
+def test_assessment_does_not_substitute_unreported_damage(store, state):
+    import json
+    from pathlib import Path
+
+    prices = json.loads(
+        (Path(__file__).resolve().parents[2] / "data/seed/parts_pricing.json").read_text()
+    )
+    for key in ("front_bumper", "hood", "headlight", "suspension", "radiator", "airbag_system"):
+        store.collection("parts_pricing").document(key).set(prices[key])
+    visible, reported = claims.supported_parts(
+        ["front_bumper", "hood", "headlight", "radiator"],
+        ["airbag_system", "radiator"],
+        ["Torn front bumper", "Bent hood and broken left headlight", "No radiator damage."],
+        ["The front bumper is torn, hood bent and front suspension makes a grinding noise."],
+    )
+    assert reported == ["suspension"]
+    assert visible == ["front_bumper", "hood", "headlight"]
+    estimate = claims.estimate_repair_cost(visible, reported, state)
+    assert estimate["priced_parts"] == visible + reported
+    assert estimate["part_provenance"]["suspension"]["provenance"] == "claimed_only"
+    assert (estimate["estimated_cost_low"], estimate["estimated_cost_high"]) == (3105, 4312.5)
+
+
+def test_genuine_hidden_damage_is_preserved():
+    assert claims.supported_parts(
+        ["radiator"],
+        ["airbag_system", "engine", "unknown_part"],
+        [],
+        ["The radiator leaked and the air bags deployed. The engine is intact."],
+    ) == ([], ["airbag_system", "radiator"])
+    assert claims.supported_parts(
+        [],
+        ["airbag_system", "radiator", "engine"],
+        [],
+        ["Airbags did not deploy. No radiator damage. Broken engine mount."],
+    ) == ([], [])

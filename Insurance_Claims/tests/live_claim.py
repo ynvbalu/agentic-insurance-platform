@@ -109,7 +109,7 @@ def main(directory):
             c.post(
                 u + "/message",
                 data={
-                    "text": "I am Taylor Demo. On December 20 2026 at 2 PM on Kirk Street in Springfield I drove into a stationary pole. The car cannot be driven. No injuries, no other party, police report filed. I was driving for personal use. "
+                    "text": "I am Taylor Demo. My VIN is 5YJSA1E26HF000789. On December 20 2026 at 2 PM on Kirk Street in Springfield I drove into a stationary pole. The car cannot be driven. No injuries, no other party, police report filed. I was driving for personal use. "
                 },
             )
         )

@@ -273,3 +273,11 @@ id_ed25519*
 !/Insurance_Claims/data/seed/photos/CLM-93776584/
 /Insurance_Claims/data/seed/photos/CLM-93776584/*
 !/Insurance_Claims/data/seed/photos/CLM-93776584/[012].webp
+
+# Private run state and retired EC2 deployment artifacts
+/Insurance_Claims/deploy/aws/demo.yaml
+/Insurance_Claims/deploy/aws/start.sh
+**/aws-inventory.*
+**/aws-baseline.*
+**/credentials
+**/.envrc.local

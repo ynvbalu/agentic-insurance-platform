@@ -1,16 +1,77 @@
-# Shipping Agents
+# Agentic Insurance Platform
 
-Start with the [Google ADK tutorial](ADK%20Tutorial/README.md), then run the
-[insurance claims agent](Insurance_Claims/README.md) with its customer and adjuster portals.
+A customer reports a collision, uploads photos and follows the claim through
+review. An adjuster sees the evidence, checks the repair estimate and records
+a decision. This demo uses **Google Agent Development Kit (ADK)** to coordinate
+four agents, the **Mistral API** for text and image analysis, and **AWS** for
+the cloud deployment.
+
+## Start with Codex or Claude Code
+
+Open this checkout at the repository root and give either assistant this prompt.
+
+> Set up this application locally, walk me through the demonstration, and then help me deploy it into my AWS account following the repository instructions.
+
+Both assistants use the [same workflow and approval points](docs/AI_GUIDE.md).
+Use synthetic data. A deployment request starts with a preview and a review of costs.
+
+## Quick start
+
+Use Git, Bash, Python 3.12 and [uv](https://docs.astral.sh/uv/) on macOS,
+Linux or WSL. Keep a Mistral API key ready for the live demo. Run from the root.
+
+```sh
+./demo doctor
+./demo local setup
+```
+
+When prompted, enter the key privately in `Insurance_Claims/.env` and repeat
+setup. Setup checks the model with Mistral. Live claims send text and photos
+to Mistral and use your quota. No AWS account is needed for local use.
+
+```sh
+./demo local start
+./demo local status
+./demo local walkthrough
+./demo report
+./demo local stop
+```
+
+| Goal | Guide |
+| --- | --- |
+| Configure the portals or run offline tests | [Local setup](docs/LOCAL_SETUP.md) |
+| Follow one claim and save evidence | [Demo walkthrough](docs/DEMO_WALKTHROUGH.md) |
+| Preview costs, deploy with approval and test | [AWS deployment](docs/AWS_DEPLOYMENT.md) |
+| Destroy resources and verify deletion | [AWS cleanup](docs/AWS_CLEANUP.md) |
+| Review privacy and scan before sharing | [Security](docs/SECURITY.md) |
+| Recover an interrupted demo | [Troubleshooting](docs/TROUBLESHOOTING.md) |
+
+[View the $4,859 claim walkthrough (PDF)](Insurance_Claims/docs/demo/Claims-Demo.pdf) for screenshots of the customer portal, adjuster review and agent timeline.
+
+## How the four agents work together
+
+See the [four agents and their handoffs](docs/DEMO_WALKTHROUGH.md#how-the-four-agents-work-together)
+and the [implementation](Insurance_Claims/README.md#how-the-agents-communicate).
+
+## Technology stack
+
+| Layer | Technology |
+| --- | --- |
+| Agent workflow | Google ADK, Python 3.12 and LiteLLM for Mistral API calls |
+| Customer and adjuster portals | FastAPI, Uvicorn, HTML, CSS and JavaScript |
+| Local development | uv, SQLite and local photo storage |
+| AWS compute | Amazon Bedrock AgentCore Runtime for the four agents and Amazon ECS on AWS Fargate for both portals |
+| AWS identity and data | Amazon Cognito, DynamoDB, S3 and AWS Secrets Manager |
+| Deployment and operations | Docker, Amazon ECR, AWS CloudFormation, CloudWatch, EventBridge Scheduler and CodeBuild |
+
+## Projects
 
 | Project | Where to start |
 | --- | --- |
 | [ADK Tutorial](ADK%20Tutorial/) | Run [ADK fundamentals](ADK%20Tutorial/01_ADK_Fundamentals.ipynb) followed by [the claims workflow](ADK%20Tutorial/02_Insurance_Claims_Agent.ipynb). |
-| [Insurance_Claims](Insurance_Claims/) | Follow the [local setup](Insurance_Claims/README.md#local-setup) to seed the example database and launch the app. |
+| [Insurance_Claims](Insurance_Claims/) | Follow the [local setup](docs/LOCAL_SETUP.md) to seed the example database and launch the app. |
 
-Run each project's commands from its own folder. Each has a separate `uv.lock`
-and `.env.example`. Copy the template to `.env` in that folder and add your
-own credentials locally. The claims, policies, and photos are demonstration data.
 
-Before committing changes, clear notebook outputs and check the staged files
-for credentials or private records. Keep real customer data out of the sample folders.
+The tutorial and the application have separate lockfiles and environments.
+Use the root commands above for the claims demo. See the [implementation
+plan](Insurance_Claims/docs/phase-6-implementation-plan.md) for milestones.

@@ -91,7 +91,7 @@ function policySection(c) {
     <div class="fact-grid">
       ${fact("Policyholder", `${p.policyholder_name || ""} (${p.policyholder_id || ""})`)}
       ${fact("Policy number", c.policy_number)}
-      ${fact("VIN on file", p.vin)}
+      ${fact("VIN on file", p.vin || "Unavailable")}
       ${fact("Collision / comprehensive", `${cov.collision ? "Yes" : "No"} / ${cov.comprehensive ? "Yes" : "No"}`)}
       ${fact("Deductible", money(cov.deductible))}
       ${fact("Coverage limit", money(cov.limits))}

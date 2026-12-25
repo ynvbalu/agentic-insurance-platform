@@ -1,0 +1,153 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: One Express Mode portal per stack, sharing the demo cluster and subnets
+Parameters:
+  EvidenceKeyArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|arn:aws:kms:us-east-2:[0-9]{12}:key/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|mrk-[0-9a-f]{32}))'
+    Description: Optional existing Ohio key for S3. Leave empty for SSE-S3.
+  RunId: {Type: String, AllowedPattern: '[a-f0-9]{16}'}
+  Revision: {Type: String, AllowedPattern: '[a-f0-9]{40}'}
+  Portal: {Type: String, AllowedValues: [customer, adjuster]}
+  Origin: {Type: String, AllowedPattern: 'https://([a-z0-9-]+\.ecs\.us-east-2\.on\.aws|bootstrap\.invalid)'}
+  SubnetA: {Type: 'AWS::EC2::Subnet::Id'}
+  SubnetB: {Type: 'AWS::EC2::Subnet::Id'}
+  ClusterArn: {Type: String}
+  InfrastructureArn: {Type: String}
+  ClientId: {Type: String}
+  PoolId: {Type: String}
+  Domain: {Type: String}
+  BucketName: {Type: String}
+  TableName: {Type: String}
+  RuntimeArn: {Type: String, AllowedPattern: 'arn:aws:bedrock-agentcore:us-east-2:[0-9]{12}:runtime/claims_[a-f0-9]{16}-[A-Za-z0-9]+'}
+Conditions:
+  UseEvidenceKey: !Not [!Equals [!Ref EvidenceKeyArn, '']]
+  Customer: !Equals [!Ref Portal, customer]
+Resources:
+  PortalLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/claims-demo/${RunId}/${Portal}'
+      RetentionInDays: 1
+  Execution:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'claims-demo-${RunId}-${Portal}-execution'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {'aws:SourceAccount': !Ref 'AWS::AccountId'}
+      Policies:
+        - PolicyName: PullAndLog
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer, ecr:BatchCheckLayerAvailability]
+                Resource: !Sub 'arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/claims-demo-${RunId}-portal'
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt PortalLogs.Arn
+  Task:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'claims-demo-${RunId}-${Portal}-task'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {'aws:SourceAccount': !Ref 'AWS::AccountId'}
+      Policies:
+        - PolicyName: Claims
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:ConditionCheckItem]
+                Resource: !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TableName}'
+              - !If
+                - UseEvidenceKey
+                - Effect: Allow
+                  Action: !If [Customer, [kms:Decrypt, kms:GenerateDataKey], [kms:Decrypt]]
+                  Resource: !Ref EvidenceKeyArn
+                  Condition:
+                    StringEquals:
+                      kms:ViaService: s3.us-east-2.amazonaws.com
+                      kms:CallerAccount: !Ref AWS::AccountId
+                    StringLike:
+                      'kms:EncryptionContext:aws:s3:arn': !Sub 'arn:aws:s3:::${BucketName}/photos/*'
+                - !Ref AWS::NoValue
+              - Effect: Allow
+                Action: !If [Customer, [s3:GetObject, s3:PutObject], [s3:GetObject]]
+                Resource: !Sub 'arn:aws:s3:::${BucketName}/photos/*'
+              - !If
+                - Customer
+                - Effect: Allow
+                  Action: bedrock-agentcore:InvokeAgentRuntime
+                  Resource: [!Ref RuntimeArn, !Sub '${RuntimeArn}/runtime-endpoint/DEFAULT']
+                - !Ref AWS::NoValue
+  Service:
+    Type: AWS::ECS::ExpressGatewayService
+    Properties:
+      Cluster: !Ref ClusterArn
+      ServiceName: !Sub 'claims-demo-${RunId}-${Portal}'
+      ExecutionRoleArn: !GetAtt Execution.Arn
+      InfrastructureRoleArn: !Ref InfrastructureArn
+      TaskRoleArn: !GetAtt Task.Arn
+      NetworkConfiguration:
+        Subnets: [!Ref SubnetA, !Ref SubnetB]
+      Cpu: '512'
+      Memory: '2048'
+      ScalingTarget: {MinTaskCount: 1, MaxTaskCount: 1}
+      HealthCheckPath: /healthz
+      PrimaryContainer:
+        Image: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/claims-demo-${RunId}-portal:${Revision}'
+        ContainerPort: 8080
+        AwsLogsConfiguration: {LogGroup: !Ref PortalLogs, LogStreamPrefix: !Ref Portal}
+        Environment:
+          - {Name: PORTAL, Value: !If [Customer, client_portal, adjuster_portal]}
+          - {Name: PORTAL_ORIGIN, Value: !Ref Origin}
+          - {Name: COGNITO_DOMAIN, Value: !Ref Domain}
+          - {Name: COGNITO_CLIENT_ID, Value: !Ref ClientId}
+          - {Name: COGNITO_USER_POOL_ID, Value: !Ref PoolId}
+          - {Name: CLAIMS_AWS_TABLE, Value: !Ref TableName}
+          - {Name: CLAIMS_EVIDENCE_BUCKET, Value: !Ref BucketName}
+          - !If
+            - Customer
+            - {Name: AGENTCORE_RUNTIME_ARN, Value: !Ref RuntimeArn}
+            - !Ref AWS::NoValue
+Outputs:
+  Endpoint: {Value: !GetAtt Service.Endpoint}
+  ServiceArn: {Value: !GetAtt Service.ServiceArn}
+  ManagedBalancer:
+    Value: !GetAtt Service.ECSManagedResourceArns.IngressPath.LoadBalancerArn
+  ManagedListener:
+    Value: !GetAtt Service.ECSManagedResourceArns.IngressPath.ListenerArn
+  ManagedRule:
+    Value: !GetAtt Service.ECSManagedResourceArns.IngressPath.ListenerRuleArn
+  ManagedCertificate:
+    Value: !GetAtt Service.ECSManagedResourceArns.IngressPath.CertificateArn
+  ManagedScalingTarget:
+    Value: !GetAtt Service.ECSManagedResourceArns.AutoScaling.ScalableTarget
+  ManagedTargets:
+    Value: !Join [',', !GetAtt Service.ECSManagedResourceArns.IngressPath.TargetGroupArns]
+  ManagedBalancerGroups:
+    Value: !Join [',', !GetAtt Service.ECSManagedResourceArns.IngressPath.LoadBalancerSecurityGroups]
+  ManagedServiceGroups:
+    Value: !Join [',', !GetAtt Service.ECSManagedResourceArns.ServiceSecurityGroups]
+  ManagedPolicies:
+    Value: !Join [',', !GetAtt Service.ECSManagedResourceArns.AutoScaling.ApplicationAutoScalingPolicies]
+  ManagedAlarms:
+    Value: !Join [',', !GetAtt Service.ECSManagedResourceArns.MetricAlarms]
+  ManagedLogGroups:
+    Value: !Join [',', !GetAtt Service.ECSManagedResourceArns.LogGroups]

@@ -1,0 +1,84 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: One signed AgentCore runtime for the four claims agents
+Parameters:
+  EvidenceKeyArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|arn:aws:kms:us-east-2:[0-9]{12}:key/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|mrk-[0-9a-f]{32}))'
+    Description: Optional existing Ohio key for S3. Leave empty for SSE-S3.
+  RunId: {Type: String, AllowedPattern: '[a-f0-9]{16}'}
+  Revision: {Type: String, AllowedPattern: '[a-f0-9]{40}'}
+  SecretArn: {Type: String, AllowedPattern: 'arn:aws:secretsmanager:us-east-2:[0-9]{12}:secret:claims-demo/[a-f0-9]{16}/mistral-[A-Za-z0-9]{6}'}
+  TableName: {Type: String}
+  BucketName: {Type: String}
+Conditions:
+  UseEvidenceKey: !Not [!Equals [!Ref EvidenceKeyArn, '']]
+Resources:
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'claims-demo-${RunId}-runtime'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: bedrock-agentcore.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {'aws:SourceAccount': !Ref 'AWS::AccountId'}
+              ArnLike: {'aws:SourceArn': !Sub 'arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*'}
+      Policies:
+        - PolicyName: RunClaims
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref SecretArn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:ConditionCheckItem]
+                Resource: !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TableName}'
+              - !If
+                - UseEvidenceKey
+                - Effect: Allow
+                  Action: kms:Decrypt
+                  Resource: !Ref EvidenceKeyArn
+                  Condition:
+                    StringEquals:
+                      kms:ViaService: s3.us-east-2.amazonaws.com
+                      kms:CallerAccount: !Ref AWS::AccountId
+                    StringLike:
+                      'kms:EncryptionContext:aws:s3:arn': !Sub 'arn:aws:s3:::${BucketName}/photos/*'
+                - !Ref AWS::NoValue
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub 'arn:aws:s3:::${BucketName}/photos/*'
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer, ecr:BatchCheckLayerAvailability]
+                Resource: !Sub 'arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/claims-demo-${RunId}-runtime'
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents, logs:DescribeLogStreams, logs:CreateLogGroup]
+                Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/claims_${RunId}-*'
+  Runtime:
+    Type: AWS::BedrockAgentCore::Runtime
+    Properties:
+      AgentRuntimeName: !Sub 'claims_${RunId}'
+      RoleArn: !GetAtt RuntimeRole.Arn
+      AgentRuntimeArtifact:
+        ContainerConfiguration:
+          ContainerUri: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/claims-demo-${RunId}-runtime:${Revision}'
+      NetworkConfiguration: {NetworkMode: PUBLIC}
+      ProtocolConfiguration: HTTP
+      PlatformVersion: V2
+      EnvironmentVariables:
+        CLAIMS_AWS_TABLE: !Ref TableName
+        CLAIMS_EVIDENCE_BUCKET: !Ref BucketName
+        MISTRAL_SECRET_ARN: !Ref SecretArn
+        MISTRAL_MODEL: mistral-small-latest
+# AgentCore creates the DEFAULT group. Apply retention to it after creation.
+Outputs:
+  RuntimeLogGroup: {Value: !Sub '/aws/bedrock-agentcore/runtimes/${Runtime.AgentRuntimeId}-DEFAULT'}
+  RuntimeArn: {Value: !GetAtt Runtime.AgentRuntimeArn}

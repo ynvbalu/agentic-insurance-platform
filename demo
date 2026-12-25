@@ -1,0 +1,134 @@
+#!/bin/bash
+# Offline bootstrap check. Keep compatible with macOS Bash 3.2 and Linux/WSL.
+set +x
+set -u
+root=$(cd "$(dirname "$0")" && pwd) || exit 1
+app="$root/Insurance_Claims"
+if [[ ${1:-} == aws ]]; then
+    cd "$app" || exit 1
+    shift
+    if [[ ${1:-} == status || ${1:-} == walkthrough || ${1:-} == test ]]; then
+        exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B deploy/aws/scripts/cloud_demo.py "$@"
+    fi
+    if [[ ${1:-} == plan || ${1:-} == deploy ]]; then
+        exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B deploy/aws/scripts/deployment.py "$@"
+    fi
+    if [[ ${1:-} == preflight ]]; then
+        shift
+        exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B deploy/aws/scripts/account_check.py "$@"
+    fi
+    exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B deploy/aws/scripts/cleanup_operator.py "$@"
+fi
+if [[ ${1:-} == report ]]; then
+    cd "$app" || exit 1
+    if [[ ! -x .venv/bin/python ]]; then
+        echo 'Run ./demo local setup before generating a report.' >&2
+        exit 1
+    fi
+    shift
+    exec .venv/bin/python -B scripts/report.py "$@"
+fi
+if [[ $# == 2 && $1 == local && $2 =~ ^(setup|start|status|stop|walkthrough)$ ]]; then
+    cd "$app" || exit 1
+    if [[ $2 == setup ]]; then
+        if ! command -v uv >/dev/null; then
+            echo 'uv is required. Run ./demo doctor from the repository root.' >&2
+            exit 1
+        fi
+        # Keep the environment inside this checkout even in an activated shell.
+        UV_PROJECT_ENVIRONMENT="$app/.venv" uv sync --locked --python 3.12 \
+            --all-packages --extra local-agent || exit 1
+    fi
+    if [[ ! -x .venv/bin/python ]]; then
+        echo 'No local environment. Run ./demo local setup first.' >&2
+        exit 1
+    fi
+    exec .venv/bin/python -B scripts/local_demo.py "$2"
+fi
+if [[ $# != 1 || $1 != doctor ]]; then
+    echo 'Usage: ./demo aws {plan|deploy|status|walkthrough|test|preflight|destroy|cleanup-status|resume-cleanup|verify-cleanup} [--dry-run] | ./demo doctor | ./demo report [--claim ID | --aws-run RUN --mode api|browser] | ./demo local {setup|start|status|stop|walkthrough}' >&2
+    exit 2
+fi
+
+blocked=0
+missing=0
+
+# Never print tool output, which can include local paths or credentials.
+works() { "$@" >/dev/null 2>&1; }
+check() {
+    local scope=$1 tool=$2 purpose=$3 fix=$4
+    shift 4
+    if works "$@"; then
+        echo "[OK] $tool — $purpose"
+    else
+        echo "[Missing or unusable] $tool — $purpose. $fix"
+        missing=1
+        if [[ $scope == local ]]; then blocked=1; fi
+    fi
+}
+
+python312() {
+    local py
+    for py in python3.12 python3; do
+        "$py" -IB -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))' && return 0
+    done
+    uv --offline --no-cache python find --no-python-downloads 3.12
+}
+
+# Inspect a literal single-line assignment only. Never source or evaluate .env.
+has_key() {
+    local file=${CLAIMS_ENV_FILE:-"$app/.env"}
+    if [[ $file == '~/'* ]]; then file="$HOME/${file:2}"; fi
+    if [[ $file != /* ]]; then file="$app/$file"; fi
+    if [[ -n ${CLAIMS_ENV_FILE:-} && ! -f $file ]]; then return 1; fi
+    if [[ ${MISTRAL_API_KEY+x} ]]; then
+        [[ ${MISTRAL_API_KEY} =~ [^[:space:]] ]]
+        return
+    fi
+    [[ -f $file && -r $file ]] || return 1
+    awk '
+        /^[[:space:]]*(export[[:space:]]+)?MISTRAL_API_KEY[[:space:]]*=/ {
+            sub(/^[^=]*=[[:space:]]*/, "")
+            sub(/[[:space:]]*#.*/, "")
+            gsub(/^[[:space:]"\047]+|[[:space:]"\047]+$/, "")
+            present = (length > 0 && $0 !~ /[$`]/)
+        }
+        END { exit !present }
+    ' "$file" >/dev/null 2>&1
+}
+
+echo 'Local setup (macOS, Linux or WSL)'
+check local Git 'repository and revision checks' 'Install Git and add it to PATH.' git --version
+check local uv 'locked dependencies' 'Install uv or add its bin directory to PATH.' uv --version
+if ! command -v uv >/dev/null && [[ -x $app/.local/tools/bin/uv ]]; then
+    echo '  Existing uv found. From the repo root, use export PATH="$PWD/Insurance_Claims/.local/tools/bin:$PATH"'
+fi
+check local 'Python 3.12' 'application interpreter' 'Install Python 3.12 or use uv python install 3.12.' python312
+if has_key; then
+    echo '[Present] Mistral key for live inference (validity unchecked).'
+else
+    echo '[Needed for live inference] Set MISTRAL_API_KEY privately in Insurance_Claims/.env or your environment. Check CLAIMS_ENV_FILE if overridden.'
+fi
+
+echo 'AWS deployment only (optional locally)'
+check cloud 'Docker CLI' 'container builds' 'Install Docker Desktop or Docker Engine with the CLI.' docker --version
+check cloud 'Docker Buildx' 'AMD64 and ARM64 builds' 'Install the Docker Buildx plugin.' docker buildx version
+check cloud 'AWS CLI' 'AWS deployment operations' 'Install AWS CLI v2 or add it to PATH.' aws --version
+if ! command -v aws >/dev/null && [[ -x $app/.local/tools/aws-check/expanded/aws-cli.pkg/Payload/aws-cli/aws ]]; then
+    echo '  Existing AWS CLI found. From the repo root, use export PATH="$PWD/Insurance_Claims/.local/tools/aws-check/expanded/aws-cli.pkg/Payload/aws-cli:$PATH"'
+fi
+if [[ -n ${AWS_ACCESS_KEY_ID:-} && -n ${AWS_SECRET_ACCESS_KEY:-} && -n ${AWS_SESSION_TOKEN:-} ]]; then
+    echo '[Present] Temporary AWS session variables (validity unchecked).'
+else
+    echo '[Unverified] Temporary AWS authentication. Use your temporary sign-in or profile before authorized AWS preflight.'
+fi
+echo 'Offline only. AWS identity, Docker engine and build platforms have not been verified.'
+if (( missing )); then
+    echo 'Want help installing missing tools? Ask your assistant to explain the commands and wait for your approval.'
+fi
+if (( blocked )); then
+    echo 'Local setup tools incomplete. Correct the local tool checks and rerun ./demo doctor.'
+else
+    echo 'Local setup tools ready. Live inference separately requires a working Mistral key.'
+fi
+exit "$blocked"

@@ -3,7 +3,7 @@ name = "adk-tutorial"
 version = "0.1.0"
 description = "A hands-on introduction to Google Agent Development Kit (ADK)"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.11.5"
 dependencies = [
     "google-adk>=2.0.0",
     "google-genai>=2.34.0,<3",

@@ -1,15 +1,17 @@
-"""Document storage with atomic claim updates: SQLite locally, Firestore in GCP."""
+"""Document storage with atomic claim updates: SQLite, Firestore or DynamoDB."""
 
 import copy
 import json
 import os
 import sqlite3
+import time
 from contextlib import closing
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable, TypeVar
 
+from . import aws
 from .config import load_environment, local_data_dir
 
 T = TypeVar("T")
@@ -151,23 +153,25 @@ class LocalStore(_Store):
                 (_name(collection),),
             ).fetchall()
         rows = [(doc_id, json.loads(data)) for doc_id, data in rows]
-        for field, operator, expected in filters:
-            if operator not in ("==", "!=", "<", "<=", ">", ">=", "in"):
-                raise ValueError(f"Unsupported query operator: {operator}")
-            rows = [(key, data) for key, data in rows if _matches(data, field, operator, expected)]
-        if order_by:
-            rows = [
-                (key, data) for key, data in rows if _field(data, order_by.lstrip("-")) is not None
-            ]
-            rows.sort(
-                key=lambda row: _field(row[1], order_by.lstrip("-")),
-                reverse=order_by.startswith("-"),
-            )
-        if limit is not None:
-            if limit < 1:
-                raise ValueError("Query limit must be positive")
-            rows = rows[:limit]
-        return dict(rows)
+        return _filter_rows(rows, filters, order_by, limit)
+
+
+def _filter_rows(rows, filters, order_by, limit):
+    for field, operator, expected in filters:
+        if operator not in ("==", "!=", "<", "<=", ">", ">=", "in"):
+            raise ValueError(f"Unsupported query operator: {operator}")
+        rows = [(key, data) for key, data in rows if _matches(data, field, operator, expected)]
+    if order_by:
+        rows = [(key, data) for key, data in rows if _field(data, order_by.lstrip("-")) is not None]
+        rows.sort(
+            key=lambda row: _field(row[1], order_by.lstrip("-")),
+            reverse=order_by.startswith("-"),
+        )
+    if limit is not None:
+        if limit < 1:
+            raise ValueError("Query limit must be positive")
+        rows = rows[:limit]
+    return dict(rows)
 
 
 def _field(data: dict, path: str):
@@ -273,6 +277,9 @@ class FirestoreStore(_Store):
 def get_store():
     load_environment()
     backend = os.environ.get("CLAIMS_STORE", "local").lower()
+    if aws.aws_mode():
+        aws.validate_storage()
+        return DynamoStore(aws.required("CLAIMS_AWS_TABLE"))
     if backend == "local":
         return LocalStore(local_data_dir())
     if backend == "firestore":
@@ -281,5 +288,110 @@ def get_store():
             raise ValueError("GOOGLE_CLOUD_PROJECT is required for CLAIMS_STORE=firestore")
         return FirestoreStore(project, os.environ.get("CLAIMS_FIRESTORE_DATABASE", "(default)"))
     raise ValueError(
-        "CLAIMS_STORE must be 'local' or 'firestore'; use claims-data import-gcs for legacy JSON"
+        "CLAIMS_STORE must be 'local', 'dynamodb' or 'firestore'; use claims-data import-gcs for legacy JSON"
     )
+
+
+def _key(collection, doc_id):
+    return {"collection": {"S": _name(collection)}, "id": {"S": _name(doc_id)}}
+
+
+class _DynamoTransaction:
+    """Version every read, including missing keys, and commit all writes together."""
+
+    def __init__(self, store):
+        self.store = store
+        self.versions = {}
+        self.values = {}
+        self.writes = set()
+
+    def get(self, collection, doc_id):
+        key = (collection, doc_id)
+        if key not in self.versions:
+            self.values[key], self.versions[key] = self.store.fetch(*key)
+        return copy.deepcopy(self.values[key])
+
+    def set(self, collection, doc_id, data, merge=False):
+        key = (collection, doc_id)
+        self.values[key] = _merge(self.get(*key) or {}, data, merge)
+        self.writes.add(key)
+
+    def commit(self):
+        if not self.writes:
+            return
+        actions = []
+        for key, version in self.versions.items():
+            check = {"TableName": self.store.table}
+            if version is None:
+                check.update(
+                    ConditionExpression="attribute_not_exists(#id)",
+                    ExpressionAttributeNames={"#id": "id"},
+                )
+            else:
+                check.update(
+                    ConditionExpression="#revision = :rev",
+                    ExpressionAttributeNames={"#revision": "revision"},
+                    ExpressionAttributeValues={":rev": {"N": str(version)}},
+                )
+            if key in self.writes:
+                item = _key(*key)
+                item["revision"] = {"N": str((version or 0) + 1)}
+                item["document"] = {
+                    "S": json.dumps(self.values[key], allow_nan=False, separators=(",", ":"))
+                }
+                actions.append({"Put": {**check, "Item": item}})
+            else:
+                actions.append({"ConditionCheck": {**check, "Key": _key(*key)}})
+        self.store.client.transact_write_items(TransactItems=actions)
+
+
+class DynamoStore(_Store):
+    """One partition per collection. Query small demo partitions with SQLite semantics."""
+
+    def __init__(self, table: str, *, client=None):
+        self.table = table
+        self.client = client or aws.client("dynamodb")
+
+    def fetch(self, collection, doc_id):
+        item = self.client.get_item(
+            TableName=self.table, Key=_key(collection, doc_id), ConsistentRead=True
+        ).get("Item")
+        if not item:
+            return None, None
+        return json.loads(item["document"]["S"]), int(item["revision"]["N"])
+
+    def read(self, collection, doc_id):
+        return self.fetch(collection, doc_id)[0]
+
+    def atomic(self, callback):
+        for attempt in range(6):
+            tx = _DynamoTransaction(self)
+            result = callback(tx)
+            try:
+                tx.commit()
+                return result
+            except self.client.exceptions.TransactionCanceledException as exc:
+                codes = {r.get("Code") for r in exc.response.get("CancellationReasons", [])}
+                codes.discard("None")
+                if (
+                    not codes
+                    or codes - {"ConditionalCheckFailed", "TransactionConflict"}
+                    or attempt == 5
+                ):
+                    raise
+                time.sleep(0.01 * 2**attempt)
+
+    def query(self, collection, filters=(), order_by=None, limit=None):
+        pages = self.client.get_paginator("query").paginate(
+            TableName=self.table,
+            KeyConditionExpression="#c = :c",
+            ExpressionAttributeNames={"#c": "collection"},
+            ExpressionAttributeValues={":c": {"S": _name(collection)}},
+            ConsistentRead=True,
+        )
+        rows = [
+            (item["id"]["S"], json.loads(item["document"]["S"]))
+            for page in pages
+            for item in page["Items"]
+        ]
+        return _filter_rows(rows, filters, order_by, limit)
