@@ -7,7 +7,7 @@ the steps without executing them. For code or documentation work, limit
 validation to the requested scope.
 
 The [Phase 6 plan](../Insurance_Claims/docs/phase-6-implementation-plan.md)
-describes upcoming automation. Only `./demo doctor` is implemented so far.
+describes upcoming automation. The doctor, local lifecycle and guided walkthrough commands are available.
 For interruptions, start with [recovery](TROUBLESHOOTING.md).
 
 ## Check prerequisites from the repository root
@@ -31,7 +31,7 @@ engine and platform validation to the authorized deployment checks.
 
 1. From the repository root, check `git status --short --branch`. Preserve
    unrelated changes. The main project is [Insurance_Claims](../Insurance_Claims/README.md).
-   Run the shell examples below from that directory, including in new terminals.
+   Run `./demo` from the repository root and other examples from `Insurance_Claims/`.
 2. For a local run, check for an existing `.venv`, `.env`, local database and
    listeners on ports 8001 and 8002. Identify their owners before starting
    processes. Reuse healthy instances from this checkout. Keep existing data.
@@ -67,49 +67,45 @@ local run files and legacy EC2 files.
 
 ## Local setup and demonstration
 
-Use Python 3.12 and uv. Dependency installation needs internet access.
-From the repository root, enter `Insurance_Claims/` once. For a fresh setup:
+From the repository root, run `./demo doctor` and resolve local tool issues.
+Use Python 3.12 and uv. Dependency installation may need internet access.
 
-```sh
-uv sync --locked --all-packages --extra local-agent
-test -f .env || cp .env.example .env
-```
+1. Run `./demo local setup`. This syncs the locked environment and creates
+   `Insurance_Claims/.env` from the example only if missing. If prompted, have
+   the user enter `MISTRAL_API_KEY` privately in their editor, save and rerun
+   setup. An exported key takes precedence. Keep any `CLAIMS_ENV_FILE` or
+   `CLAIMS_DATA_DIR` overrides consistent across setup and start.
+2. Setup checks the configured model against Mistral's models endpoint without
+   submitting a claim. It seeds bundled records and photos only when the local
+   database is absent. These commands force the local backend and store for
+   child processes without editing existing settings.
+3. Run `./demo local start` and `./demo local status`. Both managed portals
+   must return healthy responses on loopback. Status exits 1 if either is
+   stopped or unhealthy. Keep these unauthenticated portals private.
+   If a port is occupied, identify its owner. Never stop an unrelated process.
+   Local process logs are under `Insurance_Claims/.local/portals/`.
+4. At the end, use `./demo local stop` and confirm both portals stopped.
+   Stop and restart to pick up configuration changes. Stored claims persist.
 
-Have the user set `MISTRAL_API_KEY` privately in the ignored `.env`. Keep
-`AGENT_BACKEND=local` and `CLAIMS_STORE=local`. Check for conflicting exported
-cloud settings without dumping values. No AWS or Google sign-in is needed.
-
-For offline tests, use the installed environment. The optional live test
-uses temporary records and sends synthetic inputs to Mistral.
-
-```sh
-AWS_EC2_METADATA_DISABLED=true LITELLM_LOCAL_MODEL_COST_MAP=True .venv/bin/python -m pytest -q
-```
-
+For offline tests from `Insurance_Claims/`, use
+`AWS_EC2_METADATA_DISABLED=true LITELLM_LOCAL_MODEL_COST_MAP=True .venv/bin/python -m pytest -q`.
 For an explicitly requested live model test, use
-`.venv/bin/python tests/live_claim.py`. See the [cohort guide](../Insurance_Claims/docs/demo/README.md)
-for expected variability. For an interactive demo, seed a fresh local store
-only after checking for existing records in `.local/data/claims.sqlite3`.
+`.venv/bin/python tests/live_claim.py`. This uses temporary records and sends
+synthetic inputs to Mistral. See the [cohort guide](../Insurance_Claims/docs/demo/README.md).
 
-```sh
-uv run --package claims-core claims-data seed --source data/seed --apply --with-evidence
-```
+For Step 6.4, run `./demo local walkthrough` at the repository root with
+both managed portals running. Restart older portals first. Keep the terminal
+open while using Chrome. The command creates a fresh synthetic policy after
+confirmation, prints sample messages and the photo directory, then checks
+the actual ADK session for the four agents and three handoffs. Only the
+adjuster submits the decision. Confirm the customer display after refreshing
+the original chat. Ctrl+C exits the guide without deleting records or stopping
+portals. Each new walkthrough uses a new policy and vehicle.
 
-Start each portal in its own terminal from `Insurance_Claims/`. Keep both on
-loopback because local mode has no authentication.
+Verify both pages load. Show the user the [adjuster queue](http://127.0.0.1:8001)
+and [customer chat](http://127.0.0.1:8002). Explain each step as it happens.
 
-```sh
-uv run --package claims-local-apps --extra local-agent python -m uvicorn client_portal.app:app --port 8002 --reload
-```
-
-```sh
-uv run --package claims-local-apps python -m uvicorn adjuster_portal.app:app --port 8001 --reload
-```
-
-Verify both pages load. Show the user the [adjuster queue](http://localhost:8001)
-and [customer chat](http://localhost:8002). Explain each step as it happens.
-
-1. In the adjuster portal create a synthetic active collision policy with a
+1. Let the walkthrough create a synthetic active collision policy with a
    $5,000 limit and $500 deductible. Use its new policy number throughout.
 2. In customer chat report a pole collision, an undrivable vehicle and front
    suspension noise. Supply the requested details and attach the

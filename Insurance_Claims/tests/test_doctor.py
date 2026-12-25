@@ -106,4 +106,4 @@ def test_only_local_version_commands(checkout):
 
 def test_rejects_other_commands(checkout):
     _, _, run = checkout
-    assert run()[0] == run("local", "setup")[0] == run("doctor", "--install")[0] == 2
+    assert run()[0] == run("local", "unknown")[0] == run("doctor", "--install")[0] == 2
