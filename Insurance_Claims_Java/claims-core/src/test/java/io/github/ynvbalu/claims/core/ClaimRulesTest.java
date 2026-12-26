@@ -102,4 +102,25 @@ class ClaimRulesTest {
         var other = new Claim("CLM-B", POLICY, claim.incident(), claim.evidence(), COLLISION);
         assertThrows(IllegalArgumentException.class, () -> submit(other, PARTS, Map.of(), List.of(), Set.of(), TIME, done));
     }
+
+    @Test
+    void modelAliasesArePricedOnceAndAmbiguousAssembliesRequireReview() {
+        var original = claim("2026-05-01", "Test Driver", COLLISION);
+        var evidence = new Evidence(List.of("Dented front fender and front wheel assembly damage",
+                "Damaged engine components"), "Impact", BigDecimal.ONE, "", "DEMO-1", List.of("a", "b"));
+        var input = new Claim("CLM-A", POLICY, original.incident(), evidence, COLLISION);
+        var parts = new Parts(List.of("front_fender", "fender", "front_wheel_assembly", "engine_components"),
+                List.of());
+        var price = new Price(BigDecimal.valueOf(100), BigDecimal.ONE);
+        var prices = Map.of("fender", price, "wheel_rim", price, "engine", price);
+        var outcome = submit(input, parts, prices, List.of(), Set.of(), TIME, null);
+        var estimate = outcome.assessment().costEstimate();
+        assertEquals(List.of("fender"), estimate.pricedParts());
+        assertEquals(List.of("front_wheel_assembly", "engine_components"), estimate.unknownParts());
+        assertEquals(new BigDecimal("275.00"), estimate.estimatedCostHigh());
+        assertEquals("pending_review", outcome.status());
+        assertEquals("needs_manual_review", outcome.assessment().recommendation().recommendedAction());
+        assertFalse(supported(new Parts(List.of("engine"), List.of()),
+                evidence.photoDescriptions(), List.of()).photoParts().contains("engine"));
+    }
 }

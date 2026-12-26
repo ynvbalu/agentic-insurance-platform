@@ -116,7 +116,9 @@ final class ClaimTools {
                 candidate.photoDescriptions(), List.of(report));
         return new DamageAssessment(candidate.photoDescriptions(), candidate.consistencyScore(),
                 candidate.consistencyNote(), supported.photoParts(), supported.reportedParts(),
-                candidate.inferredParts().stream().filter(part -> !supported.reportedParts().contains(part)).toList(),
+                candidate.inferredParts().stream().map(RepairRules::canonicalPart).distinct()
+                        .filter(part -> !supported.photoParts().contains(part) && !supported.reportedParts().contains(part))
+                        .toList(),
                 candidate.causeCovered(), candidate.coverageConfidence(), candidate.coverageReasoning());
     }
 

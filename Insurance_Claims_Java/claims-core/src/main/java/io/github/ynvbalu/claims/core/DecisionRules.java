@@ -57,7 +57,7 @@ public final class DecisionRules {
         var limit = cost.policyLimit();
         var half = limit.multiply(new BigDecimal("0.50"));
         var tenth = limit.movePointLeft(1);
-        if (cost.pricedParts().isEmpty()) reasons.add("Incomplete pricing requires adjuster review.");
+        if (cost.pricedParts().isEmpty() || !cost.unknownParts().isEmpty()) reasons.add("Incomplete pricing requires adjuster review.");
         if (!"covered".equals(coverage.status())) reasons.add("coverage status is '" + coverage.status() + "'");
         if (!"clean".equals(risk.riskFlag())) reasons.add("risk flag is not clean");
         String amount = "estimated cost high end ($" + dollars(high) + ")";

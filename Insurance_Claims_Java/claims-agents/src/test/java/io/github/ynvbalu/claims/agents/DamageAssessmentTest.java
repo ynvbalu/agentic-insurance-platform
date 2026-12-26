@@ -26,7 +26,10 @@ class DamageAssessmentTest {
         assertTrue(result.causeCovered());
         assertEquals(new BigDecimal("0.87"), result.coverageConfidence());
         assertThrows(UnsupportedOperationException.class, () -> result.photoParts().add("radiator"));
-        assertTrue(DamageAssessment.prompt(2).contains("2 nonempty strings"));
+        String prompt = DamageAssessment.prompt(2);
+        assertTrue(prompt.contains("2 nonempty strings"));
+        assertTrue(prompt.contains("fender") && prompt.contains("wheel_rim") && prompt.contains("wheel_hub"));
+        assertFalse(prompt.contains("labor_hours") || prompt.contains("part_cost"));
     }
 
     @Test

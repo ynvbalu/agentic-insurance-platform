@@ -36,7 +36,7 @@ public class RuntimeApplication {
         var service = new ClaimService(storage.documents(), clock);
         String key = fixture ? null : remote ? secret() : System.getenv("MISTRAL_API_KEY");
         boolean available = key != null && !key.isBlank();
-        var workflow = ClaimsWorkflow.backedBy(fixture ? new OfflineModel() : available ? MistralModel.create(key) : null,
+        var workflow = ClaimsWorkflow.backedBy(fixture ? new OfflineModel() : available ? MistralModel.runtimeText(key) : null,
                 fixture ? new OfflineModel() : available ? MistralModel.vision(key) : null, service,
                 ref -> read(storage, ref));
         return new DurableTurns(new DocumentSessions(storage.documents(), clock), workflow);

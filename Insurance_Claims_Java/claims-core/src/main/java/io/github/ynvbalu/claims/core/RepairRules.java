@@ -17,17 +17,31 @@ public final class RepairRules {
     private static final Map<String, String> ALIASES = Map.of(
             "headlight", "head\\s*(?:light|lamp)", "taillight", "tail\\s*(?:light|lamp)",
             "airbag_system", "air\\s*bag(?: system)?", "hood", "hood|bonnet",
-            "engine", "engine(?! mount)", "radiator", "radiator(?! support)");
+            "engine", "engine(?! (?:mount|components?|bay|compartment))", "radiator", "radiator(?! support)");
     private static final Pattern CLAUSE = Pattern.compile("[.!?,;\\n]|\\b(?:but|however)\\b");
     private static final Pattern NEGATION = Pattern.compile(
             "\\b(?:no|not|never|without|undamaged|intact|unbroken|unaffected|unharmed|fine|unsure|unclear|unconfirmed|unknown)\\b|n't\\b");
     private static final Pattern SYMPTOM = Pattern.compile(
             "(?i)\\b(?:grinding|noise|noisy|broken|damaged|rattling|bent)\\b");
 
+    // Directional variants share one price. A wheel assembly and unspecified engine
+    // components do not identify a specific catalog item and must remain unpriced.
+    public static String canonicalPart(String id) {
+        return switch (id) {
+            case "front_fender", "left_front_fender", "right_front_fender",
+                    "front_left_fender", "front_right_fender" -> "fender";
+            case "headlamp", "head_light", "front_headlight", "left_headlight", "right_headlight" -> "headlight";
+            case "tail_light", "tail_lamp", "taillamp" -> "taillight";
+            case "bonnet" -> "hood";
+            case "front_wheel_rim", "rear_wheel_rim" -> "wheel_rim";
+            default -> id;
+        };
+    }
+
     public record Parts(List<String> photoParts, List<String> reportedParts) {
         public Parts {
-            photoParts = List.copyOf(photoParts);
-            reportedParts = List.copyOf(reportedParts);
+            photoParts = photoParts.stream().map(RepairRules::canonicalPart).distinct().toList();
+            reportedParts = reportedParts.stream().map(RepairRules::canonicalPart).distinct().toList();
         }
     }
 

@@ -171,7 +171,7 @@ function costSection(c) {
   const rows = Object.entries(cost.part_provenance || {})
     .map(([part, info]) => {
       const price =
-        info.estimated_cost_low !== undefined
+        info.estimated_cost_low != null && info.estimated_cost_high != null
           ? `${money(info.estimated_cost_low)} – ${money(info.estimated_cost_high)}`
           : "not priced";
       return `<tr><td>${escapeHtml(part)}</td><td>${escapeHtml(info.provenance)}</td><td>${pct(info.score)}</td><td>${price}</td></tr>`;
@@ -185,6 +185,7 @@ function costSection(c) {
       ${fact("Insurable amount", money(cost.insurable_amount))}${cost.exceeds_limit ? `<span class="badge-danger">exceeds policy limit (${money(cost.policy_limit)})</span>` : ""}
       ${fact("Unknown parts", (cost.unknown_parts || []).join(", ") || "none")}
     </div>
+    ${cost.unknown_parts?.length ? '<p class="badge-danger">Partial estimate. Unpriced parts are excluded from the totals and require review.</p>' : ""}
     <table class="parts-table">
       <thead><tr><th>Part</th><th>Provenance</th><th>Confidence</th><th>Est. cost</th></tr></thead>
       <tbody>${rows}</tbody>

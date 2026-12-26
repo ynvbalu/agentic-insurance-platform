@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -22,6 +23,19 @@ public record DamageAssessment(
             .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+    private static final String CATALOG = catalog();
+
+    // The same packaged pricing seed supplies SQLite and the deployment bootstrap.
+    private static String catalog() {
+        try (var input = DamageAssessment.class.getResourceAsStream("/parts_pricing.json")) {
+            if (input == null) throw new IllegalStateException("Missing repair catalog");
+            var keys = JSON.readTree(input).properties().stream().map(java.util.Map.Entry::getKey).sorted().toList();
+            return String.join(", ", keys);
+        } catch (IOException invalid) {
+            throw new IllegalStateException("Invalid repair catalog", invalid);
+        }
+    }
+
     private static final Set<String> FIELDS = Set.of(
             "photo_descriptions", "consistency_score", "consistency_note", "photo_parts",
             "reported_parts", "inferred_parts", "cause_covered", "coverage_confidence", "coverage_reasoning");
@@ -44,6 +58,12 @@ public record DamageAssessment(
                 consistency_score: number from 0 to 1 measuring agreement across photos and the incident.
                 consistency_note: short string explaining discrepancies, or an empty string if none.
                 Use three disjoint arrays of unique lowercase snake_case component names. Use [] if empty.
+                For each identifiable part use the exact catalog ID and name it in the description:
+                %s.
+                A front fender is fender. Only name wheel_rim, wheel_hub or tire if that specific part
+                is damaged. Engine bay exposure alone is not engine damage. Never substitute a whole
+                assembly for an unspecified component. Keep observed out-of-catalog damage under a
+                precise snake_case ID for manual review. Put unconfirmed damage in inferred_parts only.
                 photo_parts: damaged parts directly visible and named in photo_descriptions.
                 reported_parts: additional parts explicitly reported damaged by the customer.
                 inferred_parts: possible hidden damage only. Never include hypotheses in the other arrays.
@@ -51,7 +71,7 @@ public record DamageAssessment(
                 coverage_confidence: number from 0 to 1 for that assessment.
                 coverage_reasoning: nonempty string explaining the policy basis.
                 Omit identifiers, VINs, photo references, customer quotes, prices and approval decisions.
-                """.formatted(photoCount);
+                """.formatted(photoCount, CATALOG);
     }
 
     public static DamageAssessment parse(String response, int photoCount) {

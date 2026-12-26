@@ -5,6 +5,8 @@ import com.google.adk.models.BaseLlmConnection;
 import com.google.adk.models.LlmRequest;
 import com.google.adk.models.LlmResponse;
 import com.google.adk.models.langchain4j.LangChain4j;
+import dev.langchain4j.exception.InternalServerException;
+import dev.langchain4j.exception.TimeoutException;
 import dev.langchain4j.model.mistralai.MistralAiChatModel;
 import io.reactivex.rxjava3.core.Flowable;
 
@@ -54,6 +56,43 @@ public final class MistralModel {
     // Tests use the same adapter and serialization against a loopback HTTP server.
     static BaseLlm create(String apiKey, MistralAiChatModel.MistralAiChatModelBuilder builder) {
         return create(apiKey, builder, NAME);
+    }
+
+    /** Runtime text calls only. The standalone policy tool owns its own retry policy. */
+    public static BaseLlm runtimeText(String apiKey) {
+        return runtimeText(apiKey, clientBuilder());
+    }
+
+    static BaseLlm runtimeText(String apiKey, MistralAiChatModel.MistralAiChatModelBuilder builder) {
+        var small = create(apiKey, builder, NAME);
+        var medium = create(apiKey, builder, VISION_NAME);
+        return new BaseLlm(NAME) {
+            @Override
+            public Flowable<LlmResponse> generateContent(LlmRequest request, boolean stream) {
+                if (stream) return small.generateContent(request, true);
+                // Retry only the failed model call, never an ADK turn or a claim tool.
+                return Flowable.defer(() -> small.generateContent(request, false))
+                        .onErrorResumeNext(error -> {
+                            if (!unavailable(error)) return Flowable.error(error);
+                            System.getLogger(MistralModel.class.getName()).log(System.Logger.Level.WARNING,
+                                    "Mistral Small unavailable. Retrying text once with Mistral Medium.");
+                            return medium.generateContent(request.toBuilder().model(VISION_NAME).build(), false);
+                        });
+            }
+
+            @Override
+            public BaseLlmConnection connect(LlmRequest request) {
+                return small.connect(request);
+            }
+        };
+    }
+
+    private static boolean unavailable(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof InternalServerException || cause instanceof TimeoutException
+                    || cause instanceof java.util.concurrent.TimeoutException) return true;
+        }
+        return false;
     }
 
     private static BaseLlm create(String apiKey, MistralAiChatModel.MistralAiChatModelBuilder builder,

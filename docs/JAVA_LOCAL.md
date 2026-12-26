@@ -99,9 +99,23 @@ Obtain permission before sending synthetic data to Mistral. Supply
 `MISTRAL_API_KEY` privately in the runtime environment. Use
 `./demo-java start --live`, `./demo-java status --live` and
 `./demo-java stop --live` for the separate `.local/live` directory.
-This uses Mistral Small for text and Medium for images. Availability,
+The runtime tries Mistral Small for text. A provider server error or timeout
+triggers one Medium attempt for that text call. It never repeats a tool or
+replays the claim to switch models. Authentication errors, invalid requests
+and throttling do not trigger fallback. Look for `Mistral Small unavailable`
+in `.local/live/runtime.log`. Images always use Medium. Availability,
 quotas and charges depend on the account. No Google key is required.
 The scripted case and its report do not establish live-model accuracy.
+
+## Reading a live estimate
+
+The vision prompt lists IDs from the bundled pricing catalog. The pricing
+rules collapse equivalent names such as front_fender and fender to one
+item and check the photo descriptions and reported symptoms. A generic
+wheel assembly or unspecified engine components have no single safe price.
+Review Unknown parts in the adjuster portal. An incomplete estimate totals
+only priced items and requires review before payment approval. Suspected
+damage alone never enters the estimate. Live results can vary.
 
 ## Offline validation and packaging
 

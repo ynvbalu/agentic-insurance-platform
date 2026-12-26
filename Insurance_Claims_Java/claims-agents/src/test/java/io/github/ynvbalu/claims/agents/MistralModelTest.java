@@ -8,6 +8,9 @@ import com.google.genai.types.Part;
 import com.sun.net.httpserver.HttpServer;
 import dev.langchain4j.model.mistralai.MistralAiChatModel;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -77,6 +80,43 @@ class MistralModelTest {
             assertEquals("text", content.at("/0/type").asText());
             assertEquals(PROMPT, content.at("/0/text").asText());
             assertFalse(body.get().contains("stub-only"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {200, 400, 401, 403, 429, 502, 503, 504})
+    void runtimeRetriesOnlyTransientServerFailures(int status) throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var requests = new CopyOnWriteArrayList<com.fasterxml.jackson.databind.node.ObjectNode>();
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                requests.add(new ObjectMapper().readValue(exchange.getRequestBody(),
+                        com.fasterxml.jackson.databind.node.ObjectNode.class));
+                int code = requests.size() == 1 || status == 503 ? status : 200;
+                var bytes = (code == 200 ? """
+                        {"id":"stub","object":"chat.completion","created":1,"model":"stub",
+                         "choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"READY"}}],
+                         "usage":{"prompt_tokens":6,"completion_tokens":1,"total_tokens":7}}
+                        """ : "{\"message\":\"unavailable\"}").getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(code, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        server.start();
+        try {
+            var model = MistralModel.runtimeText("stub-only", MistralAiChatModel.builder()
+                    .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1"));
+            if (status == 200 || status == 502 || status == 504) assertEquals("READY", ask(model));
+            else assertThrows(RuntimeException.class, () -> ask(model));
+            assertEquals(status >= 500 ? 2 : 1, requests.size());
+            assertEquals(MistralModel.NAME, requests.getFirst().remove("model").asText());
+            if (status >= 500) {
+                assertEquals(MistralModel.VISION_NAME, requests.getLast().remove("model").asText());
+                assertEquals(requests.getFirst(), requests.getLast());
+            }
         } finally {
             server.stop(0);
         }
