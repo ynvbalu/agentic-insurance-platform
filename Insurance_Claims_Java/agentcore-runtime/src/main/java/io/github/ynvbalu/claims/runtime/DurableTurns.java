@@ -11,7 +11,7 @@ import java.util.*;
 
 /** The caller supplies the authenticated owner and a workflow scoped to that owner. */
 public final class DurableTurns {
-    private static final int FORMAT = 1;
+    static final int FORMAT = 2;
     private static final ObjectMapper JSON = new ObjectMapper();
 
     public interface Store {
@@ -47,10 +47,41 @@ public final class DurableTurns {
         }
     }
 
+    /** Per-turn audit entries contain references only. Final adjuster decisions live in claims_log. */
+    public record Event(int version, UUID turnId, String text, List<String> evidence,
+                        String state, Map<String, Object> outcome, String recordedAt) {
+        public Event {
+            evidence = List.copyOf(evidence);
+            outcome = Map.copyOf(outcome);
+        }
+    }
+
     public record Checkpoint(int format, UUID id, String owner, Claim claim, String sessionJson,
-                             UUID lastTurn, Map<UUID, Receipt> receipts) {
+                             UUID lastTurn, Map<UUID, Receipt> receipts, List<Event> events) {
         public Checkpoint {
             receipts = Map.copyOf(receipts);
+            events = List.copyOf(events);
+        }
+
+        void verify() {
+            if (format != FORMAT || events.stream().anyMatch(event -> event.version != 1)) {
+                throw new IllegalStateException("Unsupported checkpoint version");
+            }
+            var turns = new HashSet<UUID>();
+            var photos = new LinkedHashSet<String>();
+            for (var event : events) {
+                var receipt = receipts.get(event.turnId);
+                if (!turns.add(event.turnId) || receipt == null
+                        || !(receipt.completed == null ? "waiting" : "completed").equals(event.state)) {
+                    throw new IllegalStateException("Invalid event history");
+                }
+                photos.addAll(event.evidence);
+            }
+            if (events.size() != receipts.size() || !List.copyOf(photos).equals(claim.evidence())
+                    || !Objects.equals(lastTurn, events.isEmpty() ? null : events.getLast().turnId)
+                    || events.isEmpty() != (sessionJson == null)) {
+                throw new IllegalStateException("Invalid checkpoint");
+            }
         }
     }
 
@@ -75,31 +106,33 @@ public final class DurableTurns {
             if (current != null) {
                 throw new IllegalStateException("Existing session");
             }
-            return new Checkpoint(FORMAT, id, owner, new Claim(claimId, null, null, null, List.of()),
-                    null, null, Map.of());
+            return initial(id, owner, claimId);
         });
         return id;
     }
 
+    static Checkpoint initial(UUID id, String owner, String claimId) {
+        return new Checkpoint(FORMAT, id, owner, new Claim(claimId, null, null, null, List.of()),
+                null, null, Map.of(), List.of());
+    }
+
     public Result submit(String owner, UUID id, Turn turn) throws IOException {
-        return submit(owner, id, turn, fingerprint(turn), true);
+        return submit(owner, id, turn, fingerprint(turn), true, Objects.toString(turn.description(), ""));
     }
 
     // The Python wire format carries no revision. Commit against the current locked revision
     // and fingerprint the entire validated message before extracting intake fields.
     Result submitMessage(String owner, UUID id, Turn turn, String text, String root) throws IOException {
-        return submit(owner, id, turn, fingerprint(List.of(text, root, turn.evidence())), false);
+        return submit(owner, id, turn, fingerprint(List.of(text, root, turn.evidence())), false, text);
     }
 
-    private Result submit(String owner, UUID id, Turn turn, String fingerprint, boolean checkRevision)
+    private Result submit(String owner, UUID id, Turn turn, String fingerprint, boolean checkRevision, String text)
             throws IOException {
         var saved = store.update(id, current -> {
             if (current == null || !id.equals(current.id()) || !current.owner().equals(owner)) {
                 throw new SecurityException("Session not found");
             }
-            if (current.format() != FORMAT) {
-                throw new IllegalStateException("Unsupported checkpoint version");
-            }
+            current.verify();
             var prior = current.receipts().get(turn.turnId());
             if (prior != null) {
                 if (!prior.fingerprint().equals(fingerprint)) {
@@ -120,13 +153,17 @@ public final class DurableTurns {
                     throw new Conflict("Claim already submitted");
                 }
             }
-            var claim = merge(current.claim(), turn);
+            var claim = merge(current.claim(), turn, !checkRevision);
             var next = workflow.turn(owner, id.toString(), claim, current.sessionJson(), pending);
             var receipts = new HashMap<>(current.receipts());
             receipts.put(turn.turnId(), new Receipt(fingerprint,
                     next.result() instanceof Waiting w ? w : null,
                     next.result() instanceof Completed c ? c : null));
-            return new Checkpoint(FORMAT, id, owner, claim, next.sessionJson(), turn.turnId(), receipts);
+            var events = new ArrayList<>(current.events());
+            boolean done = next.result() instanceof Completed;
+            events.add(new Event(1, turn.turnId(), text, turn.evidence(), done ? "completed" : "waiting",
+                    done ? customerOutcome(owner, claim.claimId()) : Map.of(), java.time.Instant.now().toString()));
+            return new Checkpoint(FORMAT, id, owner, claim, next.sessionJson(), turn.turnId(), receipts, events);
         });
         return saved.receipts().get(turn.turnId()).result();
     }
@@ -139,11 +176,15 @@ public final class DurableTurns {
 
     static final class TooManyPhotos extends IllegalArgumentException {}
 
-    private static Claim merge(Claim claim, Turn turn) {
+    private static Claim merge(Claim claim, Turn turn, boolean conversational) {
+        String description = field(turn.description(), claim.description());
+        if (conversational && claim.description() != null && turn.description() != null && !turn.description().isBlank()) {
+            description = claim.description() + "\n" + turn.description();
+        }
         var refs = new LinkedHashSet<>(claim.evidence());
         refs.addAll(turn.evidence());
         return new Claim(claim.claimId(), field(turn.policyNumber(), claim.policyNumber()),
-                field(turn.incidentType(), claim.incidentType()), field(turn.description(), claim.description()),
+                field(turn.incidentType(), claim.incidentType()), description,
                 List.copyOf(refs));
     }
 

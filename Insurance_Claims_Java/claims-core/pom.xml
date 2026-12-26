@@ -54,4 +54,13 @@
             <artifactId>url-connection-client</artifactId>
         </dependency>
     </dependencies>
+    <build>
+        <resources>
+            <resource><directory>src/main/resources</directory></resource>
+            <resource>
+                <directory>../../Insurance_Claims/data/seed</directory>
+                <includes><include>parts_pricing.json</include></includes>
+            </resource>
+        </resources>
+    </build>
 </project>

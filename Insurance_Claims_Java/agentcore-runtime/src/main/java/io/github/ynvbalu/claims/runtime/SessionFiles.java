@@ -20,6 +20,7 @@ import static java.nio.file.StandardOpenOption.WRITE;
 /** Private local POSIX directory. The stable lock file survives checkpoint replacement. */
 public final class SessionFiles implements DurableTurns.Store {
     private static final ObjectMapper JSON = new ObjectMapper()
+            .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES);
     private static final ReentrantLock[] STRIPES = new ReentrantLock[128];
@@ -36,6 +37,16 @@ public final class SessionFiles implements DurableTurns.Store {
                 PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
     }
 
+    static DurableTurns.Checkpoint decode(String document) throws IOException {
+        var tree = JSON.readTree(document);
+        if (!tree.path("format").isInt() || tree.path("format").intValue() != DurableTurns.FORMAT) {
+            throw new IllegalStateException("Unsupported checkpoint version");
+        }
+        var checkpoint = JSON.treeToValue(tree, DurableTurns.Checkpoint.class);
+        checkpoint.verify();
+        return checkpoint;
+    }
+
     @Override
     public DurableTurns.Checkpoint update(UUID id, DurableTurns.Change change) throws IOException {
         // FileChannel locks coordinate processes but overlapping locks in a JVM throw immediately.
@@ -45,7 +56,7 @@ public final class SessionFiles implements DurableTurns.Store {
              var lock = channel.lock()) {
             Path target = directory.resolve(id + ".json");
             var current = Files.notExists(target) ? null :
-                    JSON.readValue(Files.readAllBytes(target), DurableTurns.Checkpoint.class);
+                    decode(Files.readString(target));
             var next = change.apply(current);
             if (next != current) {
                 Path temp = Files.createTempFile(directory, id.toString(), ".tmp");

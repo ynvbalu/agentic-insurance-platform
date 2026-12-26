@@ -61,7 +61,7 @@ class DurableTurnsTest {
         String original = Files.readString(file);
         Files.writeString(file, Files.readString(directory.resolve(other + ".json")));
         assertThrows(SecurityException.class, () -> service.submit(OWNER, id, FIRST));
-        Files.writeString(file, original.replace("\"format\":1", "\"format\":99"));
+        Files.writeString(file, original.replace("\"format\":2", "\"format\":1"));
         assertThrows(IllegalStateException.class, () -> service.submit(OWNER, id, FIRST));
         Files.writeString(file, "{");
         assertThrows(IOException.class, () -> service.submit(OWNER, id, FIRST));
