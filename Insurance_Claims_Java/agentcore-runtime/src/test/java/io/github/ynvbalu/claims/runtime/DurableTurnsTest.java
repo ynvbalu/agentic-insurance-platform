@@ -145,7 +145,7 @@ class DurableTurnsTest {
             if (!needsKey) {
                 builder.environment().remove("MISTRAL_API_KEY");
             }
-            builder.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            builder.redirectErrorStream(true).redirectOutput(live ? ProcessBuilder.Redirect.DISCARD : ProcessBuilder.Redirect.INHERIT);
             var process = builder.start();
             try {
                 assertTrue(process.waitFor(needsKey ? 270 : 30, TimeUnit.SECONDS), phase);

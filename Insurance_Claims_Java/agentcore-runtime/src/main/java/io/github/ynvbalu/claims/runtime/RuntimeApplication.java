@@ -3,8 +3,8 @@ package io.github.ynvbalu.claims.runtime;
 import io.github.ynvbalu.claims.agents.ClaimsWorkflow;
 import io.github.ynvbalu.claims.agents.MistralModel;
 import io.github.ynvbalu.claims.core.ClaimService;
-import io.github.ynvbalu.claims.core.storage.LocalPhotoStore;
-import io.github.ynvbalu.claims.core.storage.SqliteStore;
+import io.github.ynvbalu.claims.core.storage.ClaimStorage;
+import software.amazon.awssdk.services.secretsmanager.SecretsManagerClient;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
@@ -24,17 +24,45 @@ public class RuntimeApplication {
     }
 
     @Bean
-    DurableTurns turns(@Value("${claims.directory:.local/runtime}") Path directory) throws IOException {
-        var store = new SessionFiles(directory.resolve("sessions"));
-        String key = System.getenv("MISTRAL_API_KEY");
+    ClaimStorage storage(@Value("${claims.directory:.local/runtime}") Path directory) throws IOException {
+        return ClaimStorage.open(directory);
+    }
+
+    @Bean
+    DurableTurns turns(ClaimStorage storage, @Value("${claims.fixture:false}") boolean fixture) {
+        boolean remote = System.getenv("CLAIMS_AWS_TABLE") != null;
+        if (fixture && remote) throw new IllegalArgumentException("Fixture requires local storage");
+        var clock = Clock.systemUTC();
+        var service = new ClaimService(storage.documents(), clock);
+        String key = fixture ? null : remote ? secret() : System.getenv("MISTRAL_API_KEY");
         boolean available = key != null && !key.isBlank();
-        var service = new ClaimService(new SqliteStore(directory), Clock.systemUTC());
-        var workflow = ClaimsWorkflow.backedBy(available ? MistralModel.create(key) : null,
-                available ? MistralModel.vision(key) : null, service, ref -> read(directory, ref));
-        return new DurableTurns(store, workflow);
+        var workflow = ClaimsWorkflow.backedBy(fixture ? new OfflineModel() : available ? MistralModel.create(key) : null,
+                fixture ? new OfflineModel() : available ? MistralModel.vision(key) : null, service,
+                ref -> read(storage, ref));
+        return new DurableTurns(new DocumentSessions(storage.documents(), clock), workflow);
+    }
+
+    private static String secret() {
+        String arn = System.getenv("MISTRAL_SECRET_ARN");
+        if (arn == null || !arn.matches("arn:aws:secretsmanager:us-east-2:[0-9]{12}:secret:[A-Za-z0-9_/.+=@-]+")) {
+            throw new IllegalStateException("Invalid secret configuration");
+        }
+        try (var client = SecretsManagerClient.create()) {
+            String value = client.getSecretValue(request -> request.secretId(arn)).secretString();
+            if (value == null || value.isBlank()) throw new IllegalStateException("Missing model credential");
+            return value;
+        }
     }
 
     static byte[] read(Path root, String ref) {
+        try (var storage = ClaimStorage.open(root)) {
+            return read(storage, ref);
+        } catch (IOException error) {
+            throw new IllegalArgumentException("Evidence unavailable");
+        }
+    }
+
+    private static byte[] read(ClaimStorage storage, String ref) {
         try {
             if (!ref.matches("evidence://[A-Za-z0-9_-]{1,200}/[A-Za-z0-9_-]{1,200}\\.(jpg|png|heic|webp)")) {
                 throw new IllegalArgumentException("Invalid evidence");
@@ -47,9 +75,8 @@ public class RuntimeApplication {
                 case "heic" -> "image/heic";
                 default -> "image/webp";
             };
-            var store = new LocalPhotoStore(root);
-            String file = root.toRealPath().resolve("photos").resolve(relative).toString();
-            byte[] bytes = store.load(session, file, mime);
+            String file = storage.reference(session, relative.substring(session.length() + 1));
+            byte[] bytes = storage.photos().load(session, file, mime);
             if (ref.endsWith(".webp")) {
                 verifyWebP(bytes);
             }

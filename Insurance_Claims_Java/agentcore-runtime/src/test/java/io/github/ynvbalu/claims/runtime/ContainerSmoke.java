@@ -58,7 +58,7 @@ public final class ContainerSmoke {
                     throw new UnsupportedOperationException();
                 }
             };
-            return new DurableTurns(new SessionFiles(DATA.resolve("sessions")),
+            return new DurableTurns(new DocumentSessions(new SqliteStore(DATA), java.time.Clock.systemUTC()),
                     new ClaimsWorkflow(model, model, number -> "POL-A1234567".equals(number)
                             ? Optional.of(new PolicyTools.Policy(true, Set.of("collision"), 5000)) : Optional.empty()));
         }
@@ -142,7 +142,7 @@ public final class ContainerSmoke {
         } else {
             health();
             if (args[0].equals("start")) {
-                var turns = new DurableTurns(new SessionFiles(DATA.resolve("sessions")), null);
+                var turns = new DurableTurns(new DocumentSessions(new SqliteStore(DATA), java.time.Clock.systemUTC()), null);
                 String id = turns.open(OWNER, CLAIM).toString();
                 Files.writeString(identity, id);
                 Path photos = Files.createDirectories(DATA.resolve("photos").resolve(id));

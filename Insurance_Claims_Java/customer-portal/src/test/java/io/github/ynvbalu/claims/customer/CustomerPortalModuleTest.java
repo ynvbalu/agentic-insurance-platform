@@ -17,6 +17,6 @@ class CustomerPortalModuleTest {
     @Test
     void loadsRequiredModules() throws ClassNotFoundException {
         Class.forName("io.github.ynvbalu.claims.core.ClaimsCorePackage");
-        Class.forName("io.github.ynvbalu.claims.agents.ClaimsAgentsPackage");
+        Class.forName("io.github.ynvbalu.claims.portal.PortalStorage");
     }
 }

@@ -33,7 +33,8 @@ public class RuntimeController {
         if (!photoRoot.startsWith("s3://") || !photoRoot.endsWith("/photos/")) {
             throw new IllegalArgumentException("Expected an evidence root ending in /photos/");
         }
-        this.photoRoot = photoRoot;
+        String bucket = System.getenv("CLAIMS_EVIDENCE_BUCKET");
+        this.photoRoot = bucket == null ? photoRoot : "s3://" + bucket + "/photos/";
     }
 
     record Message(String reply_text, String claim_id, String needs_more_photos,
@@ -93,21 +94,12 @@ public class RuntimeController {
         try {
             var result = turns.submitMessage(user, session, input, text, photoRoot);
             if (result instanceof ClaimsWorkflow.Waiting waiting) {
-                String prompt = waiting.requestId().equals("policy_details") ? "Check your policy number."
-                        : "Supply your policy number, VIN, incident type, date, location, driver, damage, drivability, injury, other party and police report details, and at least two photos.";
-                return ResponseEntity.ok(new Message(prompt, null, null, null, false));
+                return ResponseEntity.ok(new Message(reply(waiting.requestId(), null), null, null, null, false));
             }
             var completed = (ClaimsWorkflow.Completed) result;
             String claim = completed.handoffs().getFirst().context().claim().claimId();
-            // Keep model summaries and internal recommendations out of the customer response.
             var outcome = turns.customerOutcome(user, claim);
-            if (Boolean.TRUE.equals(outcome.get("auto_approved")) || Boolean.TRUE.equals(outcome.get("auto_denied"))) {
-                String reply = outcome.containsKey("auto_approved") ? "Your claim was approved." : "Your claim was denied.";
-                return ResponseEntity.ok(new Message(reply, claim, null, outcome, false));
-            }
-            return ResponseEntity.ok(new Message("Your claim is with the claims team for review. "
-                    + "An adjuster will review the evidence and any reported damage. "
-                    + "No final decision has been made.", claim, null, Map.of("status", "pending_review"), false));
+            return ResponseEntity.ok(new Message(reply(null, outcome), claim, null, outcome, false));
         } catch (SecurityException e) {
             return error(404, "Session not found");
         } catch (DurableTurns.Conflict e) {
@@ -122,6 +114,19 @@ public class RuntimeController {
             }
             return error(502, "Claims workflow failed");
         }
+    }
+
+    // Build the public transcript from trusted tool state, never from private model summaries.
+    static String reply(String request, Map<String, Object> outcome) {
+        if (request != null) {
+            return request.equals("policy_details") ? "Check your policy number and VIN."
+                    : "Supply your policy number, VIN, incident type, date, location, driver, damage, drivability, "
+                    + "injury, other party and police report details, and at least two photos.";
+        }
+        if (Boolean.TRUE.equals(outcome.get("auto_approved"))) return "Your claim was approved.";
+        if (Boolean.TRUE.equals(outcome.get("auto_denied"))) return "Your claim was denied.";
+        return "Your claim is with the claims team for review. "
+                + "An adjuster will review the evidence and any reported damage. No final decision has been made.";
     }
 
     private static UUID uuid(JsonNode value) {
