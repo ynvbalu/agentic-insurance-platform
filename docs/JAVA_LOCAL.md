@@ -137,6 +137,6 @@ bash Insurance_Claims_Java/scripts/validate.sh
 The two plans are offline previews. Python is the default. The Java plan
 builds a shared AMD64 portal image and an ARM64 AgentCore image from the
 approved revision. See [deployment selection](../Insurance_Claims/deploy/aws/README.md).
-Stop before live account access or provisioning until Phase 5 is separately
-approved. Java cloud acceptance, including Cognito sign-in, live runtime
-handoffs and teardown verification, remains outstanding.
+Each live deployment requires separate approval. The Java AWS walkthrough
+verified sign-in, agent handoffs and the manual approval flow. See the
+[Phase 5 results and remaining checks](JAVA_MIGRATION.md#phase-5--aws-acceptance-cleanup-and-release).

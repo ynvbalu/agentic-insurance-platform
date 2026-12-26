@@ -7,8 +7,11 @@ four agents, the **Mistral API** for text and image analysis, and **AWS** for
 the cloud deployment.
 
 For **Java 21 and Spring Boot**, use the [local walkthrough](docs/JAVA_LOCAL.md)
-and [migration plan](docs/JAVA_MIGRATION.md). The Java demo runs offline
-with scripted model responses. Live Java AWS acceptance is pending.
+and [migration plan](docs/JAVA_MIGRATION.md). The offline demo uses scripted responses.
+The live AWS walkthrough with Mistral Medium reached manual approval and
+customer confirmation. See the sanitized [HTML trace](docs/demo/claim-trace-CB20.html)
+or [two-page PDF](docs/demo/claim-trace-CB20.pdf). Negative scenarios and
+cleanup verification remain open.
 The quick start below uses Python.
 
 ## Start with Codex or Claude Code

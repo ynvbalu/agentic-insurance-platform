@@ -35,7 +35,7 @@ use the same two image targets and unchanged deployment sequence. They record
 the implementation and revision with the original run inventory. Cleanup
 always uses the original run ID and needs no implementation flag.
 
-Java live acceptance is deferred to Phase 5. The two-turn deployment probe
+See the [Java acceptance results](../../../docs/JAVA_MIGRATION.md). The two-turn deployment probe
 checks session and photo persistence. The separate Python `aws test` and
 `aws walkthrough` commands cannot validate Java checkpoints and stop before
 submitting a claim on a Java run. Check both portals manually during the
@@ -44,7 +44,8 @@ authorized Java acceptance run and use the Java event format for evidence.
 For a separately authorized live deployment use a clean, reviewed Git commit,
 the local Python environment, Git, tar, Docker Buildx with a local Unix socket,
 Trivy on PATH, a temporary AWS profile in Ohio and the private Mistral key.
-Use the default `mistral-small-latest` model. Complete the
+Python defaults to `mistral-small-latest`. The Java AWS walkthrough used
+Mistral Medium for text and photos. Complete the
 [account checks](#read-only-account-validation) and review cost, data transfer,
 public HTTPS endpoints, and full teardown on failure with the user first.
 

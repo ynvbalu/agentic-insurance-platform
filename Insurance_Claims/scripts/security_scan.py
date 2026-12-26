@@ -30,6 +30,8 @@ def risk(name, data):
     if name.lower().endswith(".pdf"):
         # Require independent review of changed PDFs, including embedded screenshots.
         reviewed = {
+            "docs/demo/claim-trace-CB20.pdf":
+                "45ac66ad024cf6a7b136ce63988549de7170d1dcd9374a9501a3a9922f2fe33a",
             "Insurance_Claims/docs/demo/Claims-Demo.pdf":
                 "d462cd893208ae08ee3bb1595fd26ac99720b75e76f0101e0c50eb0e24503985",
             "Insurance_Claims/docs/demo/aws-manual-claim-5F14.pdf":

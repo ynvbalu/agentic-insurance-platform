@@ -1,6 +1,6 @@
 # Java migration plan
 
-**Local implementation through Step 4.6. Phase 5 is pending.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
+**Phase 5 in progress. The live Java claim reached approval.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
 and six module boundaries are in place on `feature/java-agentcore-deployment`.
 The Python application at `4bc31d4` (v1.0.0) remains the reference for the
 quick start. See the [Java local guide](JAVA_LOCAL.md) for the Java path. This plan grants no
@@ -615,6 +615,30 @@ both portals. A customer cannot read internal notes or approve a claim.
 reproduce Java setup and the offline tests without cloud credentials.
 
 ## Phase 5 — AWS acceptance, cleanup and release
+
+### Progress on 26 December 2026 (UTC)
+
+| Step | Evidence and remaining work |
+| --- | --- |
+| 5.1–5.3 | Account checks, four-hour cleanup schedule, AgentCore and both Cognito-protected Fargate portals ran. The live runtime used Mistral Medium for text and photos. |
+| 5.4 | The synthetic claim ending CB20 reached manual review. The adjuster approved $4,740.50 and the customer confirmed completion after refresh. Live negative scenarios and a controlled AWS restart remain unverified. |
+| 5.5 | Verify teardown against the baseline twice, including old ECS revisions and the independent executor. A scheduled deadline alone does not establish cleanup. |
+| 5.6 | Separate automatic cleanup rehearsal pending. |
+| 5.7 | Merge and release deferred. |
+
+The [HTML trace](demo/claim-trace-CB20.html) and [PDF](demo/claim-trace-CB20.pdf)
+cover the same synthetic claim. The live amount differs from the $4,859
+offline fixture. All three photos matched stored evidence. Four agents
+completed three handoffs in a 13.382-second portal request. DynamoDB
+contained one decision and no pending review for this claim.
+
+To follow a submission in CloudWatch, match the customer portal and AgentCore
+JSON events by `turn_id` and order them by timestamp. Inspect `stage` and
+`duration_ms`. Adjuster requests have separate IDs. One earlier decision
+request failed with only the error type recorded. Its cause and association
+with this claim remain unconfirmed.
+
+### Operator checklist
 
 All live steps require the appropriate authorization. Follow the
 [deployment guide](AWS_DEPLOYMENT.md) and [cleanup guide](AWS_CLEANUP.md).
