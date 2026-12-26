@@ -1,0 +1,128 @@
+# Run the Java insurance demo
+
+The default Java demonstration uses scripted responses with the real ADK
+workflow, Spring Boot services and SQLite. It requires no AWS account,
+model key or Python application. Use synthetic data only. The separate
+[Python quick start](../README.md#quick-start) remains the repository default.
+
+## Setup and lifecycle
+
+Use JDK 21, Maven 3.9, Python 3.12 for the launcher, Bash and Chrome on
+macOS or Linux. Open a checkout containing [the Maven parent](../Insurance_Claims_Java/pom.xml).
+Start at the repository root. The first setup downloads Maven dependencies.
+If they are already cached, substitute `mvn -o -B -ntp clean verify` for setup.
+
+~~~sh
+cd Insurance_Claims_Java
+./demo-java setup
+./demo-java start
+./demo-java status
+~~~
+
+The launcher checks all ports before starting any service. An occupied port
+stops startup. Use status for this checkout and leave unrelated processes
+alone. Each JVM runs a private copy of its JAR. Stop and start to pick up
+a rebuild. Keep the same data folder to resume after a restart.
+
+| Component | Loopback URL | Responsibility |
+| --- | --- | --- |
+| Adjuster | http://127.0.0.1:8001 | Create policies, inspect photos and record a decision. |
+| Customer | http://127.0.0.1:8002 | File a claim, attach photos and see the decision. |
+| Runtime | http://127.0.0.1:8080/ping | Host the ADK graph and claim tools. |
+
+Open both portals in Chrome. Keep the customer tab and its local cookie.
+Use the same hostname throughout. One browser profile can use both ports.
+See [the HTTP contract](JAVA_PORTALS.md) for request fields and access controls.
+
+## Reproduce the synthetic case
+
+1. Sign in as adjuster. Open Policies and create a collision policy for
+   **Test Driver**, VIN **DEMO-1**. Add **Test Driver** to the listed drivers.
+   Set the dates to **2026-01-01** and **2026-12-31**, deductible **500**
+   and limit **5000**. Copy the generated policy number.
+2. Sign in as client and start a new claim. Replace the placeholder below
+   with the policy number. Send this message alone.
+
+   > My policy is POL-REPLACE. I had a collision.
+
+3. Wait for the assistant to ask for details. Run `./demo-java restart-runtime`.
+   Refresh the chat and verify the previous turn is present.
+4. Attach all three [sample WebP photos](../Insurance_Claims/data/seed/photos/CLM-93776584/).
+   Send the exact fixture text below. The scripted model only handles this case.
+
+   > VIN DEMO-1. Test Driver at Junction on 2026-09-03. Front impact with suspension noise. Not drivable, no injuries, no other party, no police report.
+
+5. In the adjuster queue, inspect the three photos and verify that suspension
+   is reported. Expect an estimate of $3,591.00 to $4,987.50. The customer
+   should see pending review. An amount above $5,000 must be rejected.
+6. The decision belongs to the reviewer. If approving the test case, choose
+   Approve, enter **4859**, add notes and confirm once. Verify one resolved
+   history row and refresh the customer's decision. No money moves.
+
+~~~sh
+./demo-java stop
+~~~
+
+Logs, photo files and the private database stay in `.local/fixture/`.
+The Java process never opens the Python database. For a clean repeat, stop
+the demo, keep the original directory and use a new checkout. The optional
+browser test below creates a separate directory on each run.
+
+## Chrome verification and reports
+
+Install Node.js 22 and Chrome. Run these commands from `Insurance_Claims_Java`.
+Keep the optional browser dependency under the ignored local folder.
+
+~~~sh
+npm install --prefix .local/browser-tools --ignore-scripts --no-audit --no-fund playwright@1.62.1
+export NODE_PATH="$PWD/.local/browser-tools/node_modules"
+python3 scripts/report.py
+~~~
+
+The report expects one completed manual-review case in the fixture directory.
+It renders `.local/fixture/report.html` and `report.pdf` from the saved
+Java timeline, three handoffs, assessment and separate decision log. Review
+before sharing. Keep logs, database files and raw photos private.
+
+For automated testing, stop the demo first. `node scripts/browser.cjs`
+creates isolated data, starts headless Chrome, checks both portals through
+the rejected over-limit amount and shuts down its three JVMs. It leaves
+the claim pending. Only with specific authorization for one synthetic
+approval, add `--approve-synthetic-once`. The script prints a directory
+such as `.local/browser-Ab1234`. Use its basename with
+`python3 scripts/report.py browser-Ab1234`. This case labels the approval
+as automated.
+
+## Optional live model
+
+Obtain permission before sending synthetic data to Mistral. Supply
+`MISTRAL_API_KEY` privately in the runtime environment. Use
+`./demo-java start --live`, `./demo-java status --live` and
+`./demo-java stop --live` for the separate `.local/live` directory.
+This uses Mistral Small for text and Medium for images. Availability,
+quotas and charges depend on the account. No Google key is required.
+The scripted case and its report do not establish live-model accuracy.
+
+## Offline validation and packaging
+
+For repository validation, prepare the locked Python environment and scanner
+tools as described in [security checks](SECURITY.md). Use Docker with Buildx,
+ARM64 and AMD64 support. Cache Maven dependencies, the Trivy vulnerability
+and Java databases and both base images first. The base builds fetch and
+patch the pinned Java 21 image. Run from the repository root.
+
+~~~sh
+docker buildx build --platform linux/amd64 --target patched --load -t claims-java-portals-base:security Insurance_Claims_Java
+docker buildx build --platform linux/arm64 --target patched --load -t claims-java-base:security Insurance_Claims_Java
+bash scripts/validate.sh
+bash Insurance_Claims_Java/scripts/validate.sh
+./demo aws plan
+./demo aws plan --implementation java
+~~~
+
+The two plans are offline previews. Python is the default. The Java plan
+builds a shared AMD64 portal image and an ARM64 AgentCore image from the
+approved revision. See [deployment selection](../Insurance_Claims/deploy/aws/README.md).
+Stop before live account access or provisioning until Phase 5 is separately
+approved. Java cloud acceptance, including Cognito sign-in, live runtime
+handoffs and teardown verification, remains outstanding.

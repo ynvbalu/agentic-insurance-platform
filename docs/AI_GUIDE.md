@@ -6,6 +6,15 @@ stage. Respect any stop point. If the user only asks for a plan, describe
 the steps without executing them. For code or documentation work, limit
 validation to the requested scope.
 
+## Java option
+
+Use [the Java guide](JAVA_LOCAL.md) for Java 21, Spring Boot and Maven.
+The scripted browser test stops at review unless the user authorizes a
+single synthetic decision. Do not enable live inference or AWS implicitly.
+Preview with `./demo aws plan --implementation java`. The Python-only
+cloud walkthrough cannot read Java session events. Keep all checkout
+data, run directories, reports and credentials private.
+
 ## Establish current state
 
 1. From the repository root, check `git status --short --branch`. Preserve

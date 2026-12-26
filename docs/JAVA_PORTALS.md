@@ -22,6 +22,12 @@ originals once and rebuild. Keep the two origins separate, even in development.
 | POST /api/claims/{id}/decision | JSON action approve or deny, amount for approval and reason. Redirect in the browser to history.html after success. |
 | GET /api/history | Resolved claims and decision metadata filtered by date_from, date_to and override_only. |
 
+In the Java demo, local customer access also requires the HttpOnly
+`claims_local` cookie scoped to `/api/session`. The portal calls the runtime
+over loopback HTTP locally and signs AgentCore requests using the AWS SDK
+in cloud mode. Cloud sign-out uses POST /auth/logout followed by the
+registered /signed-out redirect.
+
 The customer browser sends a UUID Idempotency-Key on creation and each
 message. Preserve this key on retry. The start page keeps claims_start_id
 in sessionStorage until success. It then saves claims_session_id in

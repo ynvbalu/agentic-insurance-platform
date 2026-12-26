@@ -1,9 +1,9 @@
 # Java migration plan
 
-**Phase 1 and Steps 2.1–2.4 complete.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
-and five module boundaries are in place on `feature/java-agentcore-deployment`.
+**Local implementation through Step 4.6. Phase 5 is pending.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
+and six module boundaries are in place on `feature/java-agentcore-deployment`.
 The Python application at `4bc31d4` (v1.0.0) remains the reference for the
-quick start. Step 2.5 and later steps are pending. This plan grants no
+quick start. See the [Java local guide](JAVA_LOCAL.md) for the Java path. This plan grants no
 permission to use a live model, provision AWS resources or publish a release.
 
 ### Verify Step 1.1 locally
@@ -323,12 +323,13 @@ Replace temporary test doubles through interfaces as real services are added.
 | --- | --- | --- |
 | `claims-core` | Domain records, money, business rules, storage interfaces and adapters. No ADK dependency. | [Shared domain package](../Insurance_Claims/packages/claims_core/) |
 | `claims-agents` | Four agents, prompts, tool wrappers, Mistral adapter and workflow | [Agent package](../Insurance_Claims/agent/insurance_claim_agent/) |
+| `portal-common` | Shared storage, CSRF, identity and Cognito authorization | [Portal security](../Insurance_Claims/local_apps/portal_auth/) |
 | `customer-portal` | Customer authentication, chat, uploads and signed runtime calls | [Customer portal](../Insurance_Claims/local_apps/client_portal/) |
 | `adjuster-portal` | Policy creation, review queue, decisions and history | [Adjuster portal](../Insurance_Claims/local_apps/adjuster_portal/) |
 | `agentcore-runtime` | HTTP entry point, durable turns, session restoration and readiness | [Runtime contract](../Insurance_Claims/local_apps/client_portal/agentcore_runtime.py) |
 
 Keep decisions in core services. Tools invoke those services. Locally the
-customer portal can invoke the workflow in process. In AWS only that portal
+customer portal calls a separate runtime over loopback HTTP. In AWS only that portal
 invokes AgentCore. The adjuster writes decisions through the shared store.
 Retain the Python deployment and cleanup tooling initially. A fully Java
 operator toolchain and migration of existing customer records are out of scope.
@@ -540,7 +541,31 @@ Run the Step 2.3 Maven command above. No key or cloud account is needed.
    cannot authorize payment. If wording generation fails after submission,
    the recorded decision remains available.
 
-The runtime uses local storage. Versioned session events remain in Step 2.5.
+### Step 2.5 — Versioned turns and recovery
+
+The runtime records format 2 checkpoints under `java_sessions`. Version 1
+events retain ordered turn IDs, timestamps, evidence references, waiting or
+completed state and the customer outcome. A short lease isolates concurrent
+updates. Only references cross the session boundary. The decision is stored
+separately under `claims_log`. Incompatible checkpoints fail explicitly.
+Use a fresh Java session. Existing Python records are never migrated.
+
+### Local verification record
+
+| Phase | Local evidence and limitations |
+| --- | --- |
+| 2 | Commit `6815e73` added shared storage and versioned session tests. All 13 Python reference scenarios were checked offline. |
+| 3 | Steps 3.1–3.5 culminated in `67363ee`. Both portals run on loopback with [shared assets](JAVA_PORTALS.md). The security code accompanies the first portal so the intermediate build can compile. Step 3.4 adds its independent security tests. |
+| 4 | Chrome exercise `a328c18` and report generator `6643e8b` verified the synthetic three-photo case. A scripted model produced four visible parts, one reported symptom and one unpriced hypothesis. The server rejected $5,001. A single user-authorized automated $4,859 approval appeared in history and after customer refresh. The isolated run's HTML and PDF are private under `.local/browser-*/`. |
+| 4.3 | Commit `23f156a` packaged both targets. One local Docker run reached healthy in 47 s for customer, 31 s for adjuster and 5 s for runtime. Observed memory was about 332, 325 and 127 MiB respectively. These are local measurements with AMD64 emulation. |
+| 4.4–4.6 | Commits `c7d43e6` and `1b8363c` cover CI and deployment selection. Codex tested a fresh local clone of `1b8363c` with cached dependencies and no application data or credentials. The [validation commands](JAVA_LOCAL.md#offline-validation-and-packaging) passed locally. Claude Code, hosted GitHub Actions, live Mistral through the new portals and live AWS have not been exercised for this phase. |
+
+The final local suite passed 121 Java tests and 310 Python tests. Both
+Java image scans were clean. The repository scan retained the 19 existing
+findings. The fresh clone passed all Java tests, start, status, occupied
+port refusal, restart, stop and the Chrome walkthrough up to pending review.
+A separate export of the same approved Git tree built all three JARs offline.
+The browser approval was exercised once in the original checkout only.
 
 ## Phase 3 — Customer and adjuster portals
 
@@ -593,7 +618,8 @@ reproduce Java setup and the offline tests without cloud credentials.
 
 All live steps require the appropriate authorization. Follow the
 [deployment guide](AWS_DEPLOYMENT.md) and [cleanup guide](AWS_CLEANUP.md).
-The commands currently documented for Python do not yet deploy Java.
+Python remains the default. Explicit Java selection is documented in the
+[operator guide](../Insurance_Claims/deploy/aws/README.md).
 
 1. **5.1** Preview resources and costs offline. With approval, check the
    temporary AWS identity, region, Free Plan eligibility, credits, quotas,

@@ -14,3 +14,7 @@ follow these same commands and approval boundaries.
   and AWS account details out of chat, reports and commits.
 - Treat the Phase 6 plan as a roadmap. Use only commands implemented in this
   checkout. Report what actually ran, what remains and any verification gaps.
+
+For Java requests, follow the [Java local guide](docs/JAVA_LOCAL.md).
+Use scripted responses by default. A synthetic adjuster decision still
+requires specific permission. Stop before live AWS access unless approved.
