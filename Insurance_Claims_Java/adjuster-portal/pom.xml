@@ -15,8 +15,32 @@
     <dependencies>
         <dependency>
             <groupId>io.github.ynvbalu.claims</groupId>
-            <artifactId>claims-core</artifactId>
+            <artifactId>portal-common</artifactId>
             <version>${project.version}</version>
         </dependency>
     </dependencies>
+
+    <build>
+        <finalName>claims-adjuster</finalName>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../../Insurance_Claims/local_apps/adjuster_portal/static</directory>
+                <targetPath>static</targetPath>
+                <includes>
+                    <include>*.html</include>
+                    <include>js/*.js</include>
+                    <include>css/*.css</include>
+                </includes>
+            </resource>
+        </resources>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
 </project>
