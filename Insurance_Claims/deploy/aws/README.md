@@ -7,7 +7,37 @@ image builds, model calls or a real timer.
 
 ```sh
 ./demo aws plan
+./demo aws plan --implementation java
 ```
+
+Python remains the default. Step 4.5 adds an explicit Java selection
+for `plan`, `preflight` and `deploy`. The latter two require separate live
+authorization. Use the same `--implementation java` flag for each command.
+Java also requires JDK 21, Maven with cached dependencies and access to
+`mistral-medium-latest` for photo assessment. Before requesting live
+approval, verify the project offline from the repository root.
+
+```sh
+mvn -o -B -ntp -f Insurance_Claims_Java/pom.xml clean verify
+./demo aws cleanup-status --dry-run
+./demo aws resume-cleanup --dry-run
+./demo aws verify-cleanup --dry-run
+```
+
+The Java build extracts the approved commit into a private temporary
+directory. It includes Java sources, module build files, the contract fixture,
+shared browser assets, prices and the three synthetic photos. Maven runs
+offline with a restricted environment. Docker receives only the Java context
+and its three packaged JARs via the Java `.dockerignore`. Both implementations
+use the same two image targets and unchanged deployment sequence. They record
+the implementation and revision with the original run inventory. Cleanup
+always uses the original run ID and needs no implementation flag.
+
+Java live acceptance is deferred to Phase 5. The two-turn deployment probe
+checks session and photo persistence. The separate Python `aws test` and
+`aws walkthrough` commands cannot validate Java checkpoints and stop before
+submitting a claim on a Java run. Check both portals manually during the
+authorized Java acceptance run and use the Java event format for evidence.
 
 For a separately authorized live deployment use a clean, reviewed Git commit,
 the local Python environment, Git, tar, Docker Buildx with a local Unix socket,
@@ -37,9 +67,10 @@ approval flag is provided. The four-hour timer includes stack reviews and builds
 3. Buildx uses the approved Git archive for AMD64 portals and ARM64 AgentCore.
    Each image must pass Trivy before publication. ECR scan completion is required.
    High or critical findings stop deployment. The runtime probe sends two
-   synthetic turns including one sample photo through AgentCore to Mistral.
+   synthetic turns including one sample photo through AgentCore. Java waits
+   for complete intake before calling Mistral.
 4. Both Fargate portals start with a placeholder origin. The command checks
-   memberships, sets passwords, binds each HTTPS origin, enables exact callbacks,
+   memberships, sets passwords, binds each HTTPS origin, enables exact callback and logout URLs,
    and checks ECS, health, anonymous API denial and login redirects. It prints
    the two URLs and policy number only after checks pass. Sign in with the
    matching user. Full authenticated claims testing is separate.

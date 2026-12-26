@@ -40,6 +40,7 @@ def status(aws, data):
     require(
         data["mode"] == "demo" and data["operator"] == inv.operator(aws), "Wrong run or identity"
     )
+    print("Implementation:", data.get("implementation", "python"))
     expiry = datetime.fromisoformat(data["expires"] + "+00:00")
     left = int((expiry - inv.now()).total_seconds())
     print(
@@ -448,6 +449,10 @@ def main(argv=None):
     if args.action == "status":
         return
     require(f, "Demo not ready")
+    require(
+        data.get("implementation", "python") == "python",
+        "The Python ADK verifier cannot read Java events. Use the Java acceptance guide.",
+    )
     print(
         "Synthetic claim only. Sends messages and photos to Mistral. Uses AWS resources and model quota."
     )

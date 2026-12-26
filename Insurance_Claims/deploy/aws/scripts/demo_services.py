@@ -1,13 +1,16 @@
 """Service operations for an approved demo. Keep secrets out of stack inputs and logs."""
 
+import io
 import json
 import os
+import re
 import secrets
 import subprocess
+import tarfile
 import tempfile
 import time
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -34,7 +37,8 @@ def insert(aws, table, collection, key, record):
     )
 
 
-def seed(aws, foundation):
+def seed(aws, foundation, implementation="python"):
+    require(implementation in ("python", "java"), "Invalid implementation")
     table = foundation["TableName"]
     customer = aws("cognito-idp").admin_get_user(
         UserPoolId=foundation["PoolId"], Username=USERS["customer"]
@@ -61,29 +65,89 @@ def seed(aws, foundation):
             effective_date=(today - timedelta(days=180)).isoformat(),
             expiration_date=(today + timedelta(days=185)).isoformat(),
             exclusions=[],
-            created_at=today.isoformat(),
+            created_at=datetime.now(UTC).isoformat()
+            if implementation == "java"
+            else today.isoformat(),
         ),
     )
     return number
 
 
-def command(argv, timeout=600, **kwargs):
+def command(argv, timeout=600, *, cwd=ROOT, **kwargs):
     return subprocess.run(
-        argv, cwd=ROOT, timeout=timeout, check=True, capture_output=True, **kwargs
+        argv, cwd=cwd, timeout=timeout, check=True, capture_output=True, **kwargs
     ).stdout
 
 
-def build(foundation, revision, guard):
+# Export only reviewed build inputs. Maven uses the two shared UI directories,
+# pricing fixture and three bundled photos for resources and offline tests.
+JAVA_INPUTS = (
+    "Insurance_Claims_Java/pom.xml",
+    "Insurance_Claims_Java/Dockerfile",
+    "Insurance_Claims_Java/.dockerignore",
+    ":(glob)Insurance_Claims_Java/*/pom.xml",
+    ":(glob)Insurance_Claims_Java/*/src/**/*.java",
+    ":(glob)Insurance_Claims_Java/*/src/main/resources/application.properties",
+    "Insurance_Claims_Java/portal-common/src/main/resources/claims-logout.js",
+    "Insurance_Claims_Java/claims-core/src/test/resources/contracts/claims-v1.json",
+    "Insurance_Claims/data/seed/parts_pricing.json",
+    *(f"Insurance_Claims/data/seed/photos/CLM-93776584/{i}.webp" for i in range(3)),
+    *(
+        f":(glob)Insurance_Claims/local_apps/{portal}/static/{asset}"
+        for portal in ("client_portal", "adjuster_portal")
+        for asset in ("*.html", "js/*.js", "css/*.css")
+    ),
+)
+
+
+def java_context(folder, revision):
+    root = Path(folder)
+    archive = command(["git", "-C", "..", "archive", revision, "--", *JAVA_INPUTS])
+    with tarfile.open(fileobj=io.BytesIO(archive)) as source:
+        require(all(item.isfile() or item.isdir() for item in source), "Unexpected build link")
+        source.extractall(root, filter="data")
+    context = root / "Insurance_Claims_Java"
+    require(
+        all((context / name).is_file() for name in (".dockerignore", "Dockerfile", "pom.xml")),
+        "Missing Java build inputs",
+    )
+    # The approved revision runs Maven tests locally, without inherited API keys,
+    # cloud profiles, project data folders, live-test switches or Java options.
+    env = {
+        k: os.environ[k] for k in ("PATH", "HOME", "JAVA_HOME", "TMPDIR", "LANG") if k in os.environ
+    }
+    env.update(
+        AWS_CONFIG_FILE=os.devnull,
+        AWS_SHARED_CREDENTIALS_FILE=os.devnull,
+        AWS_EC2_METADATA_DISABLED="true",
+    )
+    command(
+        ["mvn", "-o", "-B", "-ntp", "-f", "Insurance_Claims_Java/pom.xml", "clean", "verify"],
+        cwd=root,
+        env=env,
+        timeout=1200,
+    )
+    return str(context)
+
+
+def build(foundation, revision, guard, implementation="python"):
+    require(implementation in ("python", "java"), "Invalid implementation")
+    require(re.fullmatch("[0-9a-f]{40}", revision), "Expected a full commit SHA")
     images = []
     # Only tracked files at the exact approved commit enter the build context.
     with tempfile.TemporaryDirectory() as folder:
-        archive = command(["git", "-C", "..", "archive", revision + ":Insurance_Claims"])
-        command(["tar", "-xf", "-", "-C", folder], input=archive)
-        require((Path(folder) / "Dockerfile").is_file(), "Missing Docker build context")
-        for args in image_builds(foundation, revision):
+        if implementation == "java":
+            guard()
+            context = java_context(folder, revision)
+        else:
+            archive = command(["git", "-C", "..", "archive", revision + ":Insurance_Claims"])
+            command(["tar", "-xf", "-", "-C", folder], input=archive)
+            context = folder
+        require((Path(context) / "Dockerfile").is_file(), "Missing Docker build context")
+        for args in image_builds(foundation, revision, implementation):
             guard()
             image = args[-2]
-            command([*args[:-1], folder], timeout=1200)
+            command([*args[:-1], context], timeout=1200)
             platform = (
                 command(
                     ["docker", "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", image]
@@ -260,6 +324,7 @@ def health(aws, foundation, urls, services):
         callback = url + "/auth/callback"
         require(
             client["CallbackURLs"] == [callback]
+            and client.get("LogoutURLs") == [url + "/signed-out"]
             and client["AllowedOAuthFlowsUserPoolClient"]
             and client["AllowedOAuthFlows"] == ["code"]
             and not client.get("ClientSecret"),

@@ -39,16 +39,17 @@ def origins(endpoints):
     return result
 
 
-def image_builds(foundation, revision):
+def image_builds(foundation, revision, implementation="python"):
     """Return argv for review only. Never include build secrets or a push flag."""
     require(re.fullmatch("[0-9a-f]{40}", revision), "Expected a full commit SHA")
+    require(implementation in ("python", "java"), "Invalid implementation")
     for name, arch, target in (
         ("Portal", "amd64", "aws-portal"),
         ("Runtime", "arm64", "agentcore"),
     ):
         image = foundation[name + "Repository"] + ":" + revision
         args = ["docker", "buildx", "build", "--platform", "linux/" + arch, "--target", target]
-        if name == "Portal":
+        if name == "Portal" and implementation == "python":
             args.extend(["--build-arg", "AGENT_EXTRA="])
         yield args + ["--provenance=false", "--load", "-t", image, "."]
 
@@ -104,7 +105,7 @@ def stack_inputs(
         )
 
 
-def preview(template):
+def preview(template, implementation="python"):
     """Resolve the output names symbolically without looking up account details."""
     import yaml
 
@@ -120,7 +121,11 @@ def preview(template):
     foundation = outputs("application")
     revision = "0" * 40
     print("Pricing:", len(pricing()["parts_pricing"]), "parts")
-    for command in image_builds(foundation, revision):
+    print("Implementation:", implementation)
+    if implementation == "java":
+        print("Java 21, Maven offline verification, Mistral Small text and Medium vision.")
+        print("Approved Git snapshot → Insurance_Claims_Java/Dockerfile")
+    for command in image_builds(foundation, revision, implementation):
         print("Image preview:", command[4], command[6])
     for endpoints in (None, {role: role + ".ecs.us-east-2.on.aws" for role in PORTALS}):
         for name, kind, params in stack_inputs(

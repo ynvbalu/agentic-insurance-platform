@@ -22,8 +22,8 @@ from dotenv import dotenv_values
 from inventory import Blocked, require
 
 
-def plan():
-    aws_demo.main("deploy", ["--demo"])
+def plan(implementation="python"):
+    aws_demo.main("deploy", ["--demo"], implementation=implementation)
     print(
         f"Ohio light demo estimate ${account_check.estimate():.2f}–$1.00. $2 minimum credits. No billing guarantee."
     )
@@ -154,6 +154,7 @@ def stack(aws, data, kind, params, *, update=False):
 
 def deploy_application(aws, data, key, passwords):
     run, revision = data["run"], data["commit"]
+    implementation = data.get("implementation", "python")
 
     def protect():
         guard(aws, data)
@@ -177,9 +178,9 @@ def deploy_application(aws, data, key, passwords):
     )
     aws("secretsmanager").put_secret_value(SecretId=foundation["SecretArn"], SecretString=key)
     stage("seed")
-    data["demo_policy"] = services.seed(aws, foundation)
+    data["demo_policy"] = services.seed(aws, foundation, implementation)
     stage("build")
-    images = services.build(foundation, revision, protect)
+    images = services.build(foundation, revision, protect, implementation)
     stage("publish")
     data["digests"] = services.publish(aws, images, run, revision, protect)
     stage("runtime")
@@ -224,6 +225,8 @@ def deploy_application(aws, data, key, passwords):
 
 def deploy(args):
     require(sys.stdin.isatty(), "Live deployment requires an interactive terminal")
+    if args.implementation == "java":
+        require(shutil.which("mvn"), "Install Maven and cache the Java dependencies first")
     require(account_check.validate(args) == 0, "Failed preflight")
     aws = inv.AWS(args.account)
     require(shutil.which("trivy"), "Install Trivy before deploying")
@@ -259,8 +262,9 @@ def deploy(args):
     print(
         "Approve this revision, private Mistral configuration, image publication, synthetic probe and automatic teardown on failure."
     )
+    print("Implementation:", args.implementation)
     aws_demo.confirm("deploy " + revision)
-    data = {"commit": revision}
+    data = {"commit": revision, "implementation": args.implementation}
     try:
         aws_demo.arm_demo_cleanup(aws, aws_demo.deadline(demo=True), deployment=data)
         print(
@@ -294,13 +298,15 @@ def deploy(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="./demo aws", allow_abbrev=False)
     commands = parser.add_subparsers(dest="action", required=True)
-    commands.add_parser("plan")
+    preview = commands.add_parser("plan", allow_abbrev=False)
     live = commands.add_parser("deploy", allow_abbrev=False)
+    for command in (preview, live):
+        command.add_argument("--implementation", choices=("python", "java"), default="python")
     live.add_argument("--account", required=True)
     live.add_argument("--mistral-tpm", type=int)
     live.add_argument("--mistral-rps", type=float)
     args = parser.parse_args(argv)
-    plan()
+    plan(args.implementation)
     if args.action == "deploy":
         deploy(args)
 

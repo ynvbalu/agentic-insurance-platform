@@ -6,8 +6,9 @@ import io
 import json
 import socket
 import sys
+import tarfile
 import zipfile
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -1231,6 +1232,14 @@ def test_demo_image_and_callback_inputs():
         spec = yaml.load(deploy.template(name), Loader=yaml.BaseLoader)
         return {key: key for key in spec["Outputs"]}
 
+    clients = yaml.load(deploy.template("application"), Loader=yaml.BaseLoader)["Resources"]
+    for role in ("Customer", "Adjuster"):
+        props = clients[role + "Client"]["Properties"]
+        assert props["LogoutURLs"] == [
+            role + "Ready",
+            ["${" + role + "Origin}/signed-out"],
+            "AWS::NoValue",
+        ]
     foundation = outputs("application")
     revision = "a" * 40
     portal, runtime = application.image_builds(foundation, revision)
@@ -1861,6 +1870,11 @@ def test_mistral_limits_no_inference(monkeypatch, capsys):
         output = capsys.readouterr().out
         assert "WARNING Mistral rate limits unverified" in output
         assert "synthetic-test-value" not in output
+    with pytest.raises(inv.Blocked, match="mistral-medium-latest"):
+        account_check.mistral(None, None, "java")
+    response.json.return_value["data"].append(dict(item, id="mistral-medium-latest"))
+    account_check.mistral(None, None, "java")
+    assert "Medium vision" in capsys.readouterr().out
     response.status_code = 401
     with pytest.raises(inv.Blocked, match="HTTP 401"):
         account_check.mistral(None, None)
@@ -1886,7 +1900,17 @@ def test_demo_plan_offline(monkeypatch, capsys):
         "7 controls",
     ):
         assert text in output
-    for args in (["plan", "--account", ACCOUNT], ["deploy"], ["deploy", "--apply"]):
+    assert "Implementation: python" in output
+    full_demo.main(["plan", "--implementation", "java"])
+    java = capsys.readouterr().out
+    assert "240 minutes" in java and "Implementation: java" in java
+    assert "Insurance_Claims_Java/Dockerfile" in java
+    for args in (
+        ["plan", "--account", ACCOUNT],
+        ["deploy"],
+        ["deploy", "--apply"],
+        ["plan", "--implementation", "invalid"],
+    ):
         with pytest.raises(SystemExit):
             full_demo.main(args)
 
@@ -1909,7 +1933,8 @@ def foundation_outputs():
 
 
 @pytest.mark.parametrize("stop", ["preflight", "denied", "probe", "interrupt", "timer", "success"])
-def test_demo_command(cloud, cli, monkeypatch, tmp_path, stop, capsys):
+@pytest.mark.parametrize("implementation", ["python", "java"])
+def test_demo_command(cloud, cli, monkeypatch, tmp_path, stop, capsys, implementation):
     monkeypatch.setattr(app_cleanup, "snapshot", lambda aws: aws.snapshot())
     monkeypatch.setattr(app_cleanup, "rows", lambda *a, **kw: [])
     monkeypatch.setattr(deploy, "rows", lambda *a, **kw: [])
@@ -1954,6 +1979,8 @@ def test_demo_command(cloud, cli, monkeypatch, tmp_path, stop, capsys):
     def event(label, value=None):
         def call(*args):
             events.append(label)
+            if label in ("build", "seed"):
+                assert args[-1] == implementation
             if label == stop:
                 raise inv.Blocked("probe failed")
             if label == "build" and stop == "interrupt":
@@ -1968,6 +1995,8 @@ def test_demo_command(cloud, cli, monkeypatch, tmp_path, stop, capsys):
         monkeypatch.setattr(services, label, event(label, "synthetic"))
     cloud("secretsmanager").put_secret_value.side_effect = lambda **kw: events.append("secret")
     args = ["deploy", "--account", ACCOUNT]
+    if implementation == "java":
+        args.extend(["--implementation", "java"])
     if stop == "success":
         full_demo.main(args)
         assert events == [
@@ -1987,7 +2016,17 @@ def test_demo_command(cloud, cli, monkeypatch, tmp_path, stop, capsys):
             "health",
         ]
         assert inv.local(cloud, RUN)["stage"] == "ready"
+        assert inv.local(cloud, RUN)["implementation"] == implementation
+        assert json.loads(cloud.item["Snapshot"]["S"])["implementation"] == implementation
         assert "synthetic-only" not in cloud.item["Snapshot"]["S"]
+        saved = inv.local(cloud, RUN)
+        for key in ("commit", "implementation"):
+            inv.write_local({**saved, key: "changed"})
+            with pytest.raises(inv.Blocked, match="Changed pre-existing inventory"):
+                inv.recover(
+                    cloud, RUN, inv.stack(cloud, inv.CONTROL), False, require_checkpoint=True
+                )
+        inv.write_local(saved)
     else:
         with pytest.raises(KeyboardInterrupt if stop == "interrupt" else inv.Blocked):
             full_demo.main(args)
@@ -2054,7 +2093,8 @@ def test_reviewed_stack_and_callback_guard(cloud, monkeypatch):
         full_demo.validate_changes("application", body, changes, True)
 
 
-def test_synthetic_seed_and_runtime_probe(cloud):
+@pytest.mark.parametrize("implementation", ["python", "java"])
+def test_synthetic_seed_and_runtime_probe(cloud, implementation):
     foundation = foundation_outputs()
     db = cloud("dynamodb")
     rows = []
@@ -2062,14 +2102,18 @@ def test_synthetic_seed_and_runtime_probe(cloud):
     cloud("cognito-idp").admin_get_user.return_value = dict(
         Enabled=True, UserAttributes=[dict(Name="sub", Value="synthetic")]
     )
-    number = services.seed(cloud, foundation)
+    number = services.seed(cloud, foundation, implementation)
     assert [r["collection"]["S"] for r in rows if "subject" in r["document"]["S"]] == [
         "demo_identity",
         "policy_owners",
     ]
     assert len(rows) == len(application.pricing()["parts_pricing"]) + 3
     assert rows[-1]["id"]["S"] == number
-    assert json.loads(rows[-1]["document"]["S"])["coverage"]["limits"] == 5000
+    policy = json.loads(rows[-1]["document"]["S"])
+    assert policy["coverage"]["limits"] == 5000
+    assert (datetime.fromisoformat(policy["created_at"]).tzinfo is not None) == (
+        implementation == "java"
+    )
     arn = "runtime"
     cloud("bedrock-agentcore-control").get_agent_runtime.return_value = dict(
         status="READY", agentRuntimeArn=arn
@@ -2088,6 +2132,89 @@ def test_synthetic_seed_and_runtime_probe(cloud):
     services.probe(cloud, foundation, {"RuntimeArn": arn})
     assert len(turns) == 2 and turns[0]["session_id"] == turns[1]["session_id"]
     assert turns[1]["images"][0][0].endswith(cloud("s3").put_object.call_args.kwargs["Key"])
+
+
+@pytest.mark.parametrize("failure", [None, "link", "maven", "platform", "scan"])
+def test_java_images_use_only_approved_sources_and_verified_outputs(monkeypatch, failure):
+    revision = "b" * 40
+    commands = []
+    approved = io.BytesIO()
+    with tarfile.open(fileobj=approved, mode="w") as archive:
+        for name in ("pom.xml", "Dockerfile", ".dockerignore"):
+            member = tarfile.TarInfo("Insurance_Claims_Java/" + name)
+            if failure == "link" and name == "Dockerfile":
+                member.type = tarfile.SYMTYPE
+                member.linkname = "pom.xml"
+            archive.addfile(member)
+
+    def command(args, **kwargs):
+        commands.append(args)
+        if args[0] == "git":
+            assert args[:6] == ["git", "-C", "..", "archive", revision, "--"]
+            assert all(".env" not in arg and ".local" not in arg for arg in args)
+            assert "Insurance_Claims/data/seed/parts_pricing.json" in args
+            assert "Insurance_Claims_Java" not in args and "Insurance_Claims" not in args
+            return approved.getvalue()
+        if args[0] == "mvn":
+            assert args == [
+                "mvn",
+                "-o",
+                "-B",
+                "-ntp",
+                "-f",
+                "Insurance_Claims_Java/pom.xml",
+                "clean",
+                "verify",
+            ]
+            assert (kwargs["cwd"] / "Insurance_Claims_Java/pom.xml").is_file()
+            assert "MISTRAL_API_KEY" not in kwargs["env"] and "AWS_PROFILE" not in kwargs["env"]
+            assert kwargs["env"]["AWS_EC2_METADATA_DISABLED"] == "true"
+            if failure == "maven":
+                raise inv.Blocked("verification failed")
+        elif args[1:3] == ["buildx", "build"]:
+            assert Path(args[-1]).name == "Insurance_Claims_Java"
+            assert "--push" not in args and "--build-arg" not in args
+        elif args[1:3] == ["image", "inspect"]:
+            if failure == "platform":
+                return b"linux/arm64"
+            return b"linux/amd64" if "portal" in args[-1] else b"linux/arm64"
+        elif args[0] == "trivy":
+            if failure == "scan":
+                raise inv.Blocked("scan failed")
+        else:
+            raise AssertionError("unexpected command")
+
+    monkeypatch.setattr(services, "command", command)
+    monkeypatch.setenv("MISTRAL_API_KEY", "synthetic-only")
+    monkeypatch.setenv("AWS_PROFILE", "synthetic")
+    guard = Mock()
+    if failure:
+        with pytest.raises(inv.Blocked):
+            services.build(foundation_outputs(), revision, guard, "java")
+        if failure in ("link", "maven"):
+            assert not any(c[0] == "docker" for c in commands)
+        return
+    images = services.build(foundation_outputs(), revision, guard, "java")
+    assert guard.call_count == 5
+    assert [c[0] for c in commands] == [
+        "git",
+        "mvn",
+        "docker",
+        "docker",
+        "trivy",
+        "docker",
+        "docker",
+        "trivy",
+    ]
+    assert [c[4:7] for c in commands if c[1:3] == ["buildx", "build"]] == [
+        ["linux/amd64", "--target", "aws-portal"],
+        ["linux/arm64", "--target", "agentcore"],
+    ]
+    assert images == [
+        foundation_outputs()[key] + ":" + revision
+        for key in ("PortalRepository", "RuntimeRepository")
+    ]
+    assert not Path(commands[2][-1]).exists()
 
 
 def test_ecr_and_images(cloud, monkeypatch):
@@ -2132,7 +2259,7 @@ def test_ecr_and_images(cloud, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "problem", ["none", "wrong-group", "callback", "public", "redirect", "draining"]
+    "problem", ["none", "wrong-group", "callback", "logout", "public", "redirect", "draining"]
 )
 def test_portal_readiness(cloud, monkeypatch, problem):
     foundation = foundation_outputs()
@@ -2160,6 +2287,7 @@ def test_portal_readiness(cloud, monkeypatch, problem):
         return {
             "UserPoolClient": dict(
                 CallbackURLs=[url + "/auth/callback" if problem != "callback" else ""],
+                LogoutURLs=[url + "/signed-out" if problem != "logout" else ""],
                 AllowedOAuthFlowsUserPoolClient=True,
                 AllowedOAuthFlows=["code"],
             )

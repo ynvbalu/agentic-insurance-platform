@@ -377,6 +377,8 @@ def recover(aws, run, control, scheduled, *, require_checkpoint=False):
         for key in (
             "baseline",
             "application_baseline",
+            "commit",
+            "implementation",
             "executor",
             "executor_role_id",
             "expires",

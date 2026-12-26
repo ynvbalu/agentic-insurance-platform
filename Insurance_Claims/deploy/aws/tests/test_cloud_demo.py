@@ -56,6 +56,16 @@ def test_preview(action, capsys):
     assert "Offline preview" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("action", ["test", "walkthrough"])
+def test_incompatible_python_verifier_stops_before_submission(action, monkeypatch):
+    monkeypatch.setattr(inv, "AWS", Mock())
+    monkeypatch.setattr(inv, "local", lambda *_: {"implementation": "java"})
+    monkeypatch.setattr(demo, "status", lambda *_: {"ready": True})
+    monkeypatch.setattr(demo.aws_demo, "confirm", Mock(side_effect=AssertionError))
+    with pytest.raises(inv.Blocked, match="Java events"):
+        demo.main([action, "--account", "0" * 12, "--run-id", RUN])
+
+
 def test_status(monkeypatch, capsys):
     aws = Mock(account="0" * 12, identity={"Arn": "test"})
     data = dict(

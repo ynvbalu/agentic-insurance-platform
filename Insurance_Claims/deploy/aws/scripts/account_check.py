@@ -44,7 +44,7 @@ def docker():
     raise Blocked("Start a Buildx node supporting linux/amd64 and linux/arm64")
 
 
-def mistral(tpm, rps):
+def mistral(tpm, rps, implementation="python"):
     env = dotenv_values(APP / ".env", interpolate=False)
     key = os.getenv("MISTRAL_API_KEY") or env.get("MISTRAL_API_KEY")
     model = os.getenv("MISTRAL_MODEL") or env.get("MISTRAL_MODEL") or "mistral-small-latest"
@@ -59,7 +59,8 @@ def mistral(tpm, rps):
         response.status_code == 200,
         f"Check Mistral key and model access (HTTP {response.status_code})",
     )
-    found = next((item for item in response.json()["data"] if item["id"] == model), None)
+    models = response.json()["data"]
+    found = next((item for item in models if item["id"] == model), None)
     require(
         found
         and all(
@@ -68,6 +69,14 @@ def mistral(tpm, rps):
         ),
         "Select an available Mistral chat model with tools and vision",
     )
+    if implementation == "java":
+        vision = next((item for item in models if item["id"] == "mistral-medium-latest"), None)
+        require(
+            vision
+            and all(vision["capabilities"].get(k) is True for k in ("completion_chat", "vision")),
+            "Java assessment requires mistral-medium-latest with vision",
+        )
+        print("Mistral Medium vision available for Java.")
     context = found["max_context_length"]
     require(isinstance(context, int) and context > 0, "Confirm Mistral model context limit")
     print(f"Mistral chat, tools, vision available. Context {context:,} tokens.")
@@ -242,7 +251,8 @@ def validate(args):
                     )
     check("Docker Buildx linux/amd64 and linux/arm64", docker)
     check(
-        "Mistral access and model capabilities", lambda: mistral(args.mistral_tpm, args.mistral_rps)
+        "Mistral access and model capabilities",
+        lambda: mistral(args.mistral_tpm, args.mistral_rps, args.implementation),
     )
     if failures:
         print("Preflight incomplete. Stop before provisioning.")
@@ -256,6 +266,7 @@ def main(argv=None):
     parser.add_argument(
         "--account", default=os.getenv("ACCOUNT"), help="Expected AWS account, defaults to ACCOUNT"
     )
+    parser.add_argument("--implementation", choices=("python", "java"), default="python")
     parser.add_argument("--mistral-tpm", type=int, help="Verified Studio tokens per minute")
     parser.add_argument("--mistral-rps", type=float, help="Verified Studio requests per second")
     args = parser.parse_args(argv)

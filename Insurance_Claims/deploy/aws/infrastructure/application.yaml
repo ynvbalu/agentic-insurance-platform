@@ -122,6 +122,7 @@ Resources:
       AllowedOAuthFlows: !If [CustomerReady, [code], !Ref AWS::NoValue]
       AllowedOAuthScopes: !If [CustomerReady, [openid], !Ref AWS::NoValue]
       CallbackURLs: !If [CustomerReady, [!Sub '${CustomerOrigin}/auth/callback'], !Ref AWS::NoValue]
+      LogoutURLs: !If [CustomerReady, [!Sub '${CustomerOrigin}/signed-out'], !Ref AWS::NoValue]
   AdjusterClient:
     Type: AWS::Cognito::UserPoolClient
     Properties:
@@ -135,6 +136,7 @@ Resources:
       AllowedOAuthFlows: !If [AdjusterReady, [code], !Ref AWS::NoValue]
       AllowedOAuthScopes: !If [AdjusterReady, [openid], !Ref AWS::NoValue]
       CallbackURLs: !If [AdjusterReady, [!Sub '${AdjusterOrigin}/auth/callback'], !Ref AWS::NoValue]
+      LogoutURLs: !If [AdjusterReady, [!Sub '${AdjusterOrigin}/signed-out'], !Ref AWS::NoValue]
 Outputs:
   AdjusterClientId: {Value: !Ref AdjusterClient}
   CustomerClientId: {Value: !Ref CustomerClient}

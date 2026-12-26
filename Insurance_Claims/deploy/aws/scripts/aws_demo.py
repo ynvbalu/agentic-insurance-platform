@@ -416,7 +416,7 @@ def apply_stacks(aws, data, expires, *, cleanup_only):
         raise
 
 
-def main(command, args):
+def main(command, args, *, implementation="python"):
     parser = argparse.ArgumentParser(prog=f"{command}.sh", description=__doc__, allow_abbrev=False)
     parser.add_argument("--account", help="Explicit expected AWS account for live checks")
     if command in ("destroy", "verify"):
@@ -502,7 +502,7 @@ def main(command, args):
         for kind in kinds:
             print(kind, "rendered bytes", len(template(kind, demo=options.demo).encode()))
         if options.demo:
-            preview(template)
+            preview(template, implementation)
         if not options.account:
             require(not apply, "Expected --account")
             print("Offline only. No AWS calls. No changes.")
