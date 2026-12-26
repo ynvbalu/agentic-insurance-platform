@@ -70,17 +70,18 @@ def mistral(tpm, rps, implementation="python"):
         require(model == "mistral-small-latest", "Runtime model mismatch")
         vision = next((item for item in models if item["id"] == "mistral-medium-latest"), None)
         if vision and all(
-            vision["capabilities"].get(k) is True for k in ("completion_chat", "vision")
+            vision["capabilities"].get(k) is True
+            for k in ("completion_chat", "function_calling", "vision")
         ):
-            print("Mistral Medium vision available for Java.")
+            print("Mistral Medium vision, chat and tools available for Java.")
         else:
-            print("WARNING Mistral Medium vision unavailable. Defer live claims testing.")
+            print("WARNING Mistral Medium capabilities unavailable. Defer live claims testing.")
     if chat_ready:
         context = found["max_context_length"]
         require(isinstance(context, int) and context > 0, "Confirm Mistral model context limit")
         print(f"Mistral chat, tools, vision advertised. Context {context:,} tokens.")
     elif implementation == "java":
-        print("WARNING Mistral Small capabilities unavailable. Defer live claims testing.")
+        print("WARNING Mistral Small capabilities unavailable. Java AgentCore uses Medium.")
     else:
         raise Blocked("Select an available Mistral chat model with tools and vision")
     if not (tpm and tpm > 0 and rps and math.isfinite(rps) and rps > 0):

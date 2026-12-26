@@ -36,10 +36,20 @@ public class RuntimeApplication {
         var service = new ClaimService(storage.documents(), clock);
         String key = fixture ? null : remote ? secret() : System.getenv("MISTRAL_API_KEY");
         boolean available = key != null && !key.isBlank();
-        var workflow = ClaimsWorkflow.backedBy(fixture ? new OfflineModel() : available ? MistralModel.runtimeText(key) : null,
+        var workflow = ClaimsWorkflow.backedBy(fixture ? new OfflineModel() : available ? textModel(key, remote) : null,
                 fixture ? new OfflineModel() : available ? MistralModel.vision(key) : null, service,
                 ref -> read(storage, ref));
         return new DurableTurns(new DocumentSessions(storage.documents(), clock), workflow);
+    }
+
+    static com.google.adk.models.BaseLlm textModel(String key, boolean remote) {
+        if (!remote) return MistralModel.runtimeText(key);
+        // The shared stack's MISTRAL_MODEL setting is for Python. This Java image
+        // pins both adapters to Medium so a Small outage cannot block text calls.
+        var model = MistralModel.vision(key);
+        System.getLogger(RuntimeApplication.class.getName()).log(System.Logger.Level.INFO,
+                "AgentCore text and photo model: " + model.model());
+        return model;
     }
 
     private static String secret() {

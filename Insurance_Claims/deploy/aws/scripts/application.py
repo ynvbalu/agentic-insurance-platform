@@ -123,7 +123,7 @@ def preview(template, implementation="python"):
     print("Pricing:", len(pricing()["parts_pricing"]), "parts")
     print("Implementation:", implementation)
     if implementation == "java":
-        print("Java 21, Maven offline verification, Mistral Small text and Medium vision.")
+        print("Java 21, Maven offline verification, Mistral Medium for text and vision.")
         print("Approved Git snapshot → Insurance_Claims_Java/Dockerfile")
     for command in image_builds(foundation, revision, implementation):
         print("Image preview:", command[4], command[6])

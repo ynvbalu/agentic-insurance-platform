@@ -14,7 +14,9 @@ Python remains the default. Step 4.5 adds an explicit Java selection
 for `plan`, `preflight` and `deploy`. The latter two require separate live
 authorization. Use the same `--implementation java` flag for each command.
 Java also requires JDK 21, Maven with cached dependencies and access to
-`mistral-medium-latest` for photo assessment. Before requesting live
+`mistral-medium-latest` for text and photo assessment. The Java AgentCore
+image pins Medium for both. The shared template's `MISTRAL_MODEL` applies
+to Python. Local Java text still tries Small first. Before requesting live
 approval, verify the project offline from the repository root.
 
 ```sh

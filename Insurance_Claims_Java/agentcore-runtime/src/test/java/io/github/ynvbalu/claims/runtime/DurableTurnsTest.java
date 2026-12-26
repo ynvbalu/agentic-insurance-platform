@@ -22,6 +22,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DurableTurnsTest {
+    @Test
+    void agentCoreUsesMediumDirectlyAndLocalTextRetainsFallback() {
+        assertEquals("mistral-medium-latest", RuntimeApplication.textModel("stub-only", true).model());
+        assertEquals("mistral-small-latest", RuntimeApplication.textModel("stub-only", false).model());
+    }
+
     static final String OWNER = "synthetic";
     static final String CLAIM = "CLM-A1234567";
     static final List<String> REFS = List.of("evidence://sample/0", "evidence://sample/1", "evidence://sample/2");
