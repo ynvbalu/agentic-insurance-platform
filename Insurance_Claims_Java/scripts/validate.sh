@@ -10,6 +10,7 @@ export TRIVY_DISABLE_TELEMETRY=true TRIVY_SKIP_VERSION_CHECK=true
 bash -n scripts/images.sh
 ../Insurance_Claims/.venv/bin/python -IB claims-core/capture_contract.py
 mvn -o -B -ntp clean verify
+../Insurance_Claims/.venv/bin/python -IB scripts/negative.py
 trivy fs --quiet --offline-scan --skip-db-update --skip-java-db-update --skip-check-update \
     --skip-dirs .local --include-dev-deps --scanners vuln,secret,misconfig --exit-code 1 .
 bash scripts/images.sh

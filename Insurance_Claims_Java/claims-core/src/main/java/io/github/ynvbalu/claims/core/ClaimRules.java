@@ -12,10 +12,19 @@ import java.util.regex.Pattern;
 public final class ClaimRules {
     private ClaimRules() {}
 
+    public static final class Violation extends IllegalArgumentException {
+        public final ClaimTrace.Reason reason;
+
+        Violation(ClaimTrace.Reason reason, String detail) {
+            super(detail);
+            this.reason = reason;
+        }
+    }
+
     public record Coverage(boolean collision, boolean comprehensive, BigDecimal deductible, BigDecimal limits) {
         public Coverage {
             if (deductible.signum() < 0 || limits.signum() <= 0) {
-                throw new IllegalArgumentException("Invalid deductible or limit");
+                throw new Violation(ClaimTrace.Reason.INVALID_COVERAGE, "Invalid deductible or limit");
             }
         }
     }
@@ -29,9 +38,11 @@ public final class ClaimRules {
             listedDrivers = listedDrivers.stream().map(String::strip).filter(s -> !s.isEmpty()).toList();
             exclusions = List.copyOf(exclusions);
             if (policyholderName.isEmpty() || listedDrivers.isEmpty()
-                    || !Set.of("unlisted_driver", "commercial_use", "racing").containsAll(exclusions)
-                    || !LocalDate.parse(expirationDate).isAfter(LocalDate.parse(effectiveDate))) {
+                    || !Set.of("unlisted_driver", "commercial_use", "racing").containsAll(exclusions)) {
                 throw new IllegalArgumentException("Invalid policy terms");
+            }
+            if (!LocalDate.parse(expirationDate).isAfter(LocalDate.parse(effectiveDate))) {
+                throw new Violation(ClaimTrace.Reason.INVALID_POLICY_DATES, "Invalid policy terms");
             }
             Instant.parse(createdAt);
         }

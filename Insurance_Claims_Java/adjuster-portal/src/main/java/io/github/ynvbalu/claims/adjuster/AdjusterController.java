@@ -1,6 +1,7 @@
 package io.github.ynvbalu.claims.adjuster;
 
-import io.github.ynvbalu.claims.core.ClaimTrace;
+import io.github.ynvbalu.claims.core.ClaimTrace.Reason;
+import io.github.ynvbalu.claims.portal.PortalRejection;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -37,12 +38,12 @@ final class AdjusterController {
 
     @PostMapping(value = "/policies", consumes = MediaType.APPLICATION_JSON_VALUE)
     String createPolicy(@RequestBody AdjusterService.PolicyInput form) {
-        return new ClaimTrace(UUID.randomUUID()).step("adjuster.policy", () -> commands.create(form).toString());
+        return PortalRejection.step("adjuster.policy", () -> commands.create(form).toString());
     }
 
     @PostMapping(value = "/claims/{id}/decision", consumes = MediaType.APPLICATION_JSON_VALUE)
     String decide(@PathVariable String id, @RequestBody DecisionRules.Decision decision) {
-        return new ClaimTrace(UUID.randomUUID()).step("adjuster.decision", () -> commands.decide(id, decision).toString());
+        return PortalRejection.step("adjuster.decision", () -> commands.decide(id, decision).toString());
     }
 
     @GetMapping("/policies")
@@ -70,7 +71,7 @@ final class AdjusterController {
     @GetMapping("/queue")
     String queue(@RequestParam(defaultValue = "") String priority, @RequestParam(defaultValue = "") String q) {
         var result = new ArrayList<ObjectNode>();
-        for (var doc : new ClaimTrace(UUID.randomUUID()).step("adjuster.queue", () -> documents.list("escalations"))) {
+        for (var doc : PortalRejection.step("adjuster.queue", () -> documents.list("escalations"))) {
             var row = doc.fields();
             if (!row.path("status").asText().equals("pending_review")) continue;
             var item = summary(doc.key().id(), row);
@@ -95,7 +96,7 @@ final class AdjusterController {
 
     private ObjectNode claim(String id) {
         return documents.read(new Key("escalations", id)).orElseThrow(() ->
-                new Problem(404, "claim not found")).fields();
+                new Problem(404, Reason.CLAIM_NOT_FOUND, "claim not found")).fields();
     }
 
     @GetMapping("/claims/{id}")
@@ -125,7 +126,7 @@ final class AdjusterController {
     ResponseEntity<byte[]> photo(@PathVariable String id, @PathVariable int index) {
         String ref = claim(id).path("evidence").path("photo_refs").path(index).asText("");
         var match = PHOTO.matcher(ref);
-        if (!match.matches()) throw new Problem(404, "photo not found");
+        if (!match.matches()) throw new Problem(404, Reason.PHOTO_NOT_FOUND, "photo not found");
         String mime = MIME.get(match.group(3));
         try {
             String canonical = storage.reference(match.group(1), match.group(2));
@@ -133,7 +134,7 @@ final class AdjusterController {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .contentType(MediaType.parseMediaType(mime)).body(bytes);
         } catch (IOException | IllegalArgumentException absent) {
-            throw new Problem(404, "photo not found");
+            throw new Problem(404, Reason.PHOTO_NOT_FOUND, "photo not found");
         }
     }
 
@@ -170,17 +171,18 @@ final class AdjusterController {
 
     @ExceptionHandler(Problem.class)
     ResponseEntity<?> error(Problem error) {
+        error.record("adjuster.request");
         return ResponseEntity.status(error.status).contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("detail", error.getMessage()));
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
     ResponseEntity<?> invalid() {
-        return error(new Problem(422, "Invalid request"));
+        return error(new Problem(422, Reason.INVALID_REQUEST, "Invalid request"));
     }
 
     @ExceptionHandler(DocumentStore.Conflict.class)
     ResponseEntity<?> conflict() {
-        return error(new Problem(409, "record already exists"));
+        return error(new Problem(409, Reason.REQUEST_CONFLICT, "record already exists"));
     }
 }

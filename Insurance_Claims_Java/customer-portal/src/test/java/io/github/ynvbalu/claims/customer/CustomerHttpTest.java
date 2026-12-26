@@ -101,6 +101,15 @@ class CustomerHttpTest {
     }
 
     @Test
+    void oversizedMultipartIsRejectedBeforeRuntime() throws Exception {
+        String initial = payload.get();
+        var response = send(message(new byte[10 * 1024 * 1024 + 1], 1)
+                .header("Origin", base).header("Cookie", cookie), 413);
+        assertEquals("Photo exceeds the 10 MB limit", JSON.readTree(response.body()).required("detail").asText());
+        assertEquals(initial, payload.get());
+    }
+
+    @Test
     void validatesEveryPhotoBeforeWritingAndChecksOwner() throws Exception {
         send(request("/chat.html"), 200);
         String other = "claims_local=" + UUID.randomUUID();

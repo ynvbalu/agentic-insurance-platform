@@ -137,12 +137,12 @@ public final class DecisionRules {
         if (action.equals("approve")) {
             var amount = decision.amount;
             if (amount == null) {
-                throw new IllegalArgumentException("An approval amount is required and must be finite.");
+                throw new Violation(ClaimTrace.Reason.APPROVAL_AMOUNT_REQUIRED, "An approval amount is required and must be finite.");
             }
-            if (amount.signum() < 0) throw new IllegalArgumentException("Approval amount cannot be negative.");
+            if (amount.signum() < 0) throw new Violation(ClaimTrace.Reason.NEGATIVE_APPROVAL_AMOUNT, "Approval amount cannot be negative.");
             var limit = current.policyLimit;
             if (amount.compareTo(limit) > 0) {
-                throw new IllegalArgumentException("Approval amount cannot exceed the policy limit of " + cents(limit) + ".");
+                throw new Violation(ClaimTrace.Reason.APPROVAL_EXCEEDS_POLICY_LIMIT, "Approval amount cannot exceed the policy limit of " + cents(limit) + ".");
             }
             result = "approved:" + dollars(amount);
         }

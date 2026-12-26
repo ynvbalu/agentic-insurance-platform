@@ -1,5 +1,6 @@
 package io.github.ynvbalu.claims.runtime;
 
+import io.github.ynvbalu.claims.core.ClaimTrace.Reason;
 import io.github.ynvbalu.claims.core.ClaimTrace;
 import tools.jackson.databind.JsonNode;
 import io.github.ynvbalu.claims.agents.ClaimsWorkflow;
@@ -71,7 +72,7 @@ public class RuntimeController {
                 return invalid("images");
             }
         }
-        if (header != null && !session.toString().equals(header)) return error(400, "Session mismatch");
+        if (header != null && !session.toString().equals(header)) return reject(Reason.SESSION_MISMATCH, "Session mismatch");
 
         var refs = new ArrayList<String>();
         String prefix = photoRoot + session + "/";
@@ -80,7 +81,7 @@ public class RuntimeController {
             String ext = TYPES.get(pair.get(1).stringValue());
             if (ext == null || !ref.startsWith(prefix)
                     || !ref.substring(prefix.length()).matches("[A-Za-z0-9_-]{1,200}" + Pattern.quote(ext))) {
-                return error(400, "Invalid evidence");
+                return reject(Reason.INVALID_EVIDENCE, "Invalid evidence");
             }
             refs.add("evidence://" + session + "/" + ref.substring(prefix.length()));
         }
@@ -98,8 +99,9 @@ public class RuntimeController {
         try {
             var result = turns.submitMessage(user, session, input, text, photoRoot);
             if (result instanceof ClaimsWorkflow.Waiting waiting) {
-                trace.finish("runtime", "policy_details".equals(waiting.requestId()) ?
-                        "policy_details_required" : "claim_details_required", start, null);
+                boolean policyNeeded = "policy_details".equals(waiting.requestId());
+                trace.finish("runtime", policyNeeded ? "policy_details_required" : "claim_details_required",
+                        start, null, policyNeeded ? Reason.POLICY_DETAILS_REQUIRED : Reason.CLAIM_DETAILS_REQUIRED, 200);
                 return ResponseEntity.ok(new Message(reply(waiting.requestId(), null), null, null, null, false));
             }
             var completed = (ClaimsWorkflow.Completed) result;
@@ -108,21 +110,22 @@ public class RuntimeController {
             trace.finish("runtime", "completed", start, null);
             return ResponseEntity.ok(new Message(reply(null, outcome), claim, null, outcome, false));
         } catch (SecurityException e) {
-            trace.finish("runtime", "forbidden", start, e);
+            trace.finish("runtime", "forbidden", start, e, Reason.SESSION_NOT_FOUND, 404);
             return error(404, "Session not found");
         } catch (DurableTurns.Conflict e) {
-            trace.finish("runtime", "conflict", start, e);
+            trace.finish("runtime", "conflict", start, e, Reason.REQUEST_CONFLICT, 409);
             return error(409, e.getMessage());
         } catch (DurableTurns.TooManyPhotos e) {
-            trace.finish("runtime", "too_many_photos", start, e);
+            trace.finish("runtime", "too_many_photos", start, e, Reason.TOO_MANY_PHOTOS, 400);
             return error(400, "At most six photos allowed");
         } catch (IOException | RuntimeException e) {
-            trace.finish("runtime", "failed", start, e);
             for (Throwable cause = e; cause != null; cause = cause.getCause()) {
                 if (cause instanceof ClaimsWorkflow.ModelBusy || cause instanceof java.util.concurrent.TimeoutException) {
+                    trace.finish("runtime", "busy", start, e, Reason.MODEL_BUSY, 200);
                     return ResponseEntity.ok(new Message("", null, null, null, true));
                 }
             }
+            trace.finish("runtime", "failed", start, e, Reason.RUNTIME_UNAVAILABLE, 502);
             return error(502, "Claims workflow failed");
         }
     }
@@ -155,7 +158,13 @@ public class RuntimeController {
         return invalid("body");
     }
 
+    private static ResponseEntity<?> reject(Reason reason, String detail) {
+        ClaimTrace.rejected("runtime.request", 400, reason);
+        return error(400, detail);
+    }
+
     private static ResponseEntity<?> invalid(String field) {
+        ClaimTrace.rejected("runtime.request", 422, Reason.INVALID_REQUEST);
         return ResponseEntity.unprocessableEntity().body(Map.of("detail", List.of(Map.of(
                 "loc", List.of("body", field), "type", "value_error", "msg", "Invalid input"))));
     }

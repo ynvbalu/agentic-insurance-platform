@@ -1,5 +1,7 @@
 package io.github.ynvbalu.claims.adjuster;
 
+import io.github.ynvbalu.claims.core.ClaimTrace.Reason;
+import io.github.ynvbalu.claims.portal.PortalRejection;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -34,12 +36,9 @@ final class AdjusterService {
         this.identifiers = identifiers;
     }
 
-    static final class Problem extends RuntimeException {
-        final int status;
-
-        Problem(int status, String detail) {
-            super(detail);
-            this.status = status;
+    static final class Problem extends PortalRejection {
+        Problem(int status, Reason reason, String detail) {
+            super(status, reason, detail);
         }
     }
 
@@ -55,7 +54,7 @@ final class AdjusterService {
         // Check before formatting plain dollar strings or expanding a large JSON exponent.
         if (value.scale() < -308 || value.stripTrailingZeros().scale() > 2
                 || !Double.isFinite(value.doubleValue())) {
-            throw new Problem(400, "Use finite dollar amounts with at most two decimal places.");
+            throw new Problem(400, Reason.INVALID_MONEY, "Use finite dollar amounts with at most two decimal places.");
         }
     }
 
@@ -65,7 +64,7 @@ final class AdjusterService {
                 || form.effective_date == null || form.expiration_date == null || form.exclusions == null
                 || form.listed_drivers.stream().anyMatch(Objects::isNull)
                 || form.exclusions.stream().anyMatch(Objects::isNull)) {
-            throw new Problem(422, "Invalid request");
+            throw new Problem(422, Reason.INVALID_POLICY, "Invalid request");
         }
         String number = identifier("POL-");
         ClaimRules.Policy policy;
@@ -74,13 +73,15 @@ final class AdjusterService {
             var terms = new ClaimRules.Terms(identifier("CUST-"), form.policyholder_name, form.listed_drivers, coverage,
                     form.effective_date, form.expiration_date, form.exclusions, clock.instant().toString());
             policy = new ClaimRules.Policy(number, form.vin, terms);
+        } catch (ClaimRules.Violation invalid) {
+            throw new Problem(400, invalid.reason, invalid.getMessage());
         } catch (DateTimeParseException invalid) {
-            throw new Problem(400, "Coverage dates must use YYYY-MM-DD format.");
+            throw new Problem(400, Reason.INVALID_POLICY_DATES, "Coverage dates must use YYYY-MM-DD format.");
         } catch (IllegalArgumentException invalid) {
-            throw new Problem(400, invalid.getMessage());
+            throw new Problem(400, Reason.INVALID_POLICY, invalid.getMessage());
         }
         if (!policy.vin().matches("[A-Z0-9_-]{1,64}")) {
-            throw new Problem(400, "Enter a VIN with letters, digits, hyphens or underscores.");
+            throw new Problem(400, Reason.INVALID_VIN, "Enter a VIN with letters, digits, hyphens or underscores.");
         }
         validateMoney(form.limits);
         validateMoney(form.deductible);
@@ -88,12 +89,12 @@ final class AdjusterService {
         fields.put("vin", policy.vin());
         documents.atomic(tx -> {
             Key key = new Key("policies", number);
-            if (tx.read(key).isPresent()) throw new Problem(409, "policy number " + number + " already exists");
+            if (tx.read(key).isPresent()) throw new Problem(409, Reason.POLICY_ALREADY_EXISTS, "policy number " + number + " already exists");
             if (bindCustomer) {
                 // Policy owners are provisioned by the trusted demo setup, never supplied in the form.
                 String subject = tx.read(new Key("demo_identity", "customer"))
                         .map(row -> row.fields().path("subject").textValue()).orElse("");
-                if (subject.isBlank()) throw new Problem(400, "Customer binding is unavailable.");
+                if (subject.isBlank()) throw new Problem(400, Reason.INVALID_POLICY, "Customer binding is unavailable.");
                 tx.putIfRevision(new Key("policy_owners", number), 0,
                         JSON.createObjectNode().put("subject", subject).toString());
             }
@@ -105,16 +106,16 @@ final class AdjusterService {
 
     ObjectNode decide(String claimId, DecisionRules.Decision decision) {
         if (!"approve".equals(decision.action()) && !"deny".equals(decision.action())) {
-            throw new Problem(422, "Invalid request");
+            throw new Problem(422, Reason.INVALID_DECISION, "Invalid request");
         }
         String now = clock.instant().toString();
         return documents.atomic(tx -> {
             var key = new Key("escalations", claimId);
-            var row = tx.read(key).orElseThrow(() -> new Problem(404, "claim not found")).fields();
+            var row = tx.read(key).orElseThrow(() -> new Problem(404, Reason.CLAIM_NOT_FOUND, "claim not found")).fields();
             String status = row.path("status").asText("unknown");
-            if (!status.equals("pending_review")) throw new Problem(409, "claim is already " + status);
+            if (!status.equals("pending_review")) throw new Problem(409, Reason.DECISION_ALREADY_RECORDED, "claim is already " + status);
             var limit = row.at("/policy/coverage/limits");
-            if (!limit.isNumber()) throw new Problem(400, "Policy limit is unavailable.");
+            if (!limit.isNumber()) throw new Problem(400, Reason.INVALID_COVERAGE, "Policy limit is unavailable.");
             if ("approve".equals(decision.action()) && decision.amount() != null) validateMoney(decision.amount());
             var assessment = JSON.convertValue(row, DecisionRules.Assessment.class);
             var pending = new DecisionRules.Outcome(claimId, row.path("policy_number").asText(), limit.decimalValue(),
@@ -122,8 +123,10 @@ final class AdjusterService {
             DecisionRules.Outcome resolved;
             try {
                 resolved = DecisionRules.resolve(pending, decision, now);
+            } catch (ClaimRules.Violation invalid) {
+                throw new Problem(400, invalid.reason, invalid.getMessage());
             } catch (IllegalArgumentException invalid) {
-                throw new Problem(400, invalid.getMessage());
+                throw new Problem(400, Reason.INVALID_DECISION, invalid.getMessage());
             }
             ObjectNode log = JSON.valueToTree(resolved.claimsLog());
             tx.putIfRevision(new Key("claims_log", claimId), 0, log.toString());

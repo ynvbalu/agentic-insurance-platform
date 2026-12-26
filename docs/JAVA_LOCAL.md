@@ -93,6 +93,38 @@ such as `.local/browser-Ab1234`. Use its basename with
 `python3 scripts/report.py browser-Ab1234`. This case labels the approval
 as automated.
 
+## Negative scenarios and log checks
+
+From `Insurance_Claims_Java`, build the JARs with Maven first. Use the
+repository's locked Python environment from the [local setup guide](LOCAL_SETUP.md).
+Leave ports 8001, 8002 and 8080 free. The offline Java validation script
+includes this check. To run just the HTTP scenarios:
+
+~~~sh
+../Insurance_Claims/.venv/bin/python -IB scripts/negative.py
+~~~
+
+The test starts three isolated Java processes with scripted responses,
+restarts the runtime during intake and stops its own processes on exit.
+The valid control claim stays pending. No approval is required or recorded.
+For a browser check with the optional Chrome tools above, run
+`node scripts/browser.cjs --review-only`. This checks the 413 response
+and recovery through review, then exits before sending any decision.
+
+Each HTTP suite run prints the private `.local/browser-XXXXXX/negative.json` path.
+Compare the observed HTTP status and reason with the expected values.
+The five deltas count policies, files, saved turns, reviews and decisions.
+Keep that file and the three service logs local.
+
+For example, an oversized upload produces `PHOTO_TOO_LARGE` and HTTP 413
+before the customer controller runs. A disallowed origin still produces
+`ORIGIN_REJECTED` and 403. An above-limit approval produces
+`APPROVAL_EXCEEDS_POLICY_LIMIT` and 400. A 200 with
+`CLAIM_DETAILS_REQUIRED` is a paused conversation. Early rejections get
+a new event ID in `turn_id`. Runtime calls share the customer's turn ID.
+Adjuster requests have independent IDs. Codes come from a fixed list and
+exclude exception messages, customer data, credentials and raw evidence.
+
 ## Optional live model
 
 Obtain permission before sending synthetic data to Mistral. Supply

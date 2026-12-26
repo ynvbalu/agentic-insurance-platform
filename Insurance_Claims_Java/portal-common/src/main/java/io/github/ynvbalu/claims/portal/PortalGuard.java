@@ -1,5 +1,7 @@
 package io.github.ynvbalu.claims.portal;
 
+import io.github.ynvbalu.claims.core.ClaimTrace;
+import io.github.ynvbalu.claims.core.ClaimTrace.Reason;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -52,7 +54,8 @@ final class PortalGuard extends OncePerRequestFilter {
         response.getWriter().write(body);
     }
 
-    static void error(HttpServletResponse response, int status, String detail) throws IOException {
+    static void error(HttpServletResponse response, int status, String detail, Reason reason) throws IOException {
+        ClaimTrace.rejected("portal.access", status, reason);
         json(response, status, "{\"detail\":\"" + detail + "\"}");
     }
 
@@ -69,7 +72,7 @@ final class PortalGuard extends OncePerRequestFilter {
             return;
         }
         if ((login == null || !safe(request)) && !trustedOrigin(request)) {
-            error(response, 403, login == null ? "Local access only" : "Invalid origin");
+            error(response, 403, login == null ? "Local access only" : "Invalid origin", Reason.ORIGIN_REJECTED);
             return;
         }
         String subject = "local";
@@ -82,7 +85,7 @@ final class PortalGuard extends OncePerRequestFilter {
             }
             if ("/auth/logout".equals(path)) {
                 if ("POST".equals(request.getMethod())) login.logout(response);
-                else error(response, 405, "Use POST to sign out");
+                else error(response, 405, "Use POST to sign out", Reason.INVALID_METHOD);
                 return;
             }
             try {
@@ -92,11 +95,11 @@ final class PortalGuard extends OncePerRequestFilter {
                 }
                 subject = login.subject(request);
             } catch (AccessDeniedException wrongRole) {
-                error(response, 403, "Incorrect portal role");
+                error(response, 403, "Incorrect portal role", Reason.ROLE_REJECTED);
                 return;
             } catch (JwtException | IllegalArgumentException invalid) {
                 if (get && !path.startsWith("/api/")) login.login(response);
-                else error(response, 401, "Sign-in required");
+                else error(response, 401, "Sign-in required", Reason.SIGN_IN_REQUIRED);
                 return;
             }
         }

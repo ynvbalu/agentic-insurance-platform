@@ -1,5 +1,6 @@
 package io.github.ynvbalu.claims.portal;
 
+import io.github.ynvbalu.claims.core.ClaimTrace.Reason;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -157,7 +158,7 @@ final class CognitoLogin {
         String code = request.getParameter("code");
         if (flow.length != 3 || !List.of(flow).stream().allMatch(s -> s.matches("[a-zA-Z0-9_-]{43}"))
                 || !flow[0].equals(request.getParameter("state")) || code == null || code.isBlank()) {
-            PortalGuard.error(response, 400, "Invalid sign-in request");
+            PortalGuard.error(response, 400, "Invalid sign-in request", Reason.INVALID_REQUEST);
             return;
         }
         try {
@@ -167,9 +168,9 @@ final class CognitoLogin {
             redirect(response, settings.origin() + "/");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            PortalGuard.error(response, 401, "Sign-in required");
+            PortalGuard.error(response, 401, "Sign-in required", Reason.SIGN_IN_REQUIRED);
         } catch (IOException | JwtException | IllegalArgumentException e) {
-            PortalGuard.error(response, 401, "Sign-in required");
+            PortalGuard.error(response, 401, "Sign-in required", Reason.SIGN_IN_REQUIRED);
         }
     }
 

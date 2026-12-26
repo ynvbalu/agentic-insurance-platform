@@ -1,5 +1,6 @@
 package io.github.ynvbalu.claims.customer;
 
+import io.github.ynvbalu.claims.core.ClaimTrace.Reason;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
@@ -21,12 +22,12 @@ record Upload(byte[] bytes, String mime, String filename) {
     private static final String TRAILER = "49454e44ae426082";
 
     static Upload validate(UUID turn, int index, MultipartFile image) {
-        if (image.getSize() > MAX) throw new Failure(413, "Photo exceeds the 10 MB limit");
+        if (image.getSize() > MAX) throw new Failure(413, Reason.PHOTO_TOO_LARGE, "Photo exceeds the 10 MB limit");
         var mime = image.getContentType();
-        if (mime == null || !TYPES.containsKey(mime) || image.isEmpty()) throw new Failure(400, "Unsupported photo");
+        if (mime == null || !TYPES.containsKey(mime) || image.isEmpty()) throw new Failure(400, Reason.UNSUPPORTED_PHOTO, "Unsupported photo");
         try (var input = image.getInputStream()) {
             byte[] data = input.readNBytes(MAX + 1);
-            if (data.length > MAX) throw new Failure(413, "Photo exceeds the 10 MB limit");
+            if (data.length > MAX) throw new Failure(413, Reason.PHOTO_TOO_LARGE, "Photo exceeds the 10 MB limit");
             String type = TYPES.get(mime);
             checkContainer(data, type);
             try (var stream = new MemoryCacheImageInputStream(new ByteArrayInputStream(data))) {
@@ -38,7 +39,7 @@ record Upload(byte[] bytes, String mime, String filename) {
                     if (!reader.getFormatName().equalsIgnoreCase(type)
                             || (long) reader.getWidth(0) * reader.getHeight(0) > 20_000_000
                             || reader.getNumImages(true) != 1) throw new IOException();
-                    reader.addIIOReadWarningListener((source, warning) -> { throw new Failure(400, "Invalid photo"); });
+                    reader.addIIOReadWarningListener((source, warning) -> { throw new Failure(400, Reason.INVALID_PHOTO, "Invalid photo"); });
                     reader.read(0).flush();
                 } finally {
                     reader.dispose();
@@ -52,7 +53,7 @@ record Upload(byte[] bytes, String mime, String filename) {
         } catch (Failure error) {
             throw error;
         } catch (IOException | RuntimeException error) {
-            throw new Failure(400, "Invalid photo");
+            throw new Failure(400, Reason.INVALID_PHOTO, "Invalid photo");
         }
     }
 

@@ -1,5 +1,7 @@
 package io.github.ynvbalu.claims.customer;
 
+import io.github.ynvbalu.claims.core.ClaimTrace.Reason;
+import io.github.ynvbalu.claims.portal.PortalRejection;
 import io.github.ynvbalu.claims.core.ClaimTrace;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -7,10 +9,9 @@ import io.github.ynvbalu.claims.core.storage.DocumentStore;
 import io.github.ynvbalu.claims.core.storage.DocumentStore.Key;
 import io.github.ynvbalu.claims.core.storage.PhotoStore;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
+
+
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -37,34 +38,17 @@ class CustomerController {
         this.runtime = runtime;
     }
 
-    static final class Failure extends RuntimeException {
-        final int status;
-        Failure(int status, String message) {
-            super(message);
-            this.status = status;
+    static final class Failure extends PortalRejection {
+        Failure(int status, Reason reason, String message) {
+            super(status, reason, message);
         }
-    }
-
-    @ExceptionHandler(Failure.class)
-    ResponseEntity<?> failed(Failure error) {
-        return ResponseEntity.status(error.status).body(Map.of("detail", error.getMessage()));
-    }
-
-    @ExceptionHandler(MaxUploadSizeExceededException.class)
-    ResponseEntity<?> tooLarge() {
-        return failed(new Failure(413, "Photo exceeds the 10 MB limit"));
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    ResponseEntity<?> malformed() {
-        return failed(new Failure(422, "Invalid request"));
     }
 
     private static UUID uuid(String id, int status, String message) {
         try {
             if (id != null && UUID.fromString(id).toString().equalsIgnoreCase(id)) return UUID.fromString(id);
         } catch (IllegalArgumentException ignored) { }
-        throw new Failure(status, message);
+        throw new Failure(status, status == 404 ? Reason.SESSION_NOT_FOUND : Reason.INVALID_REQUEST_ID, message);
     }
 
     private static String digest(String value) {
@@ -77,7 +61,7 @@ class CustomerController {
 
     private String owner(Principal principal, String cookie) {
         if (bucket != null) {
-            if (principal == null) throw new Failure(401, "Sign-in required");
+            if (principal == null) throw new Failure(401, Reason.SIGN_IN_REQUIRED, "Sign-in required");
             return principal.getName();
         }
         return "local-" + digest(uuid(cookie, 404, "session not found").toString());
@@ -89,7 +73,7 @@ class CustomerController {
                               @RequestHeader(value = "Idempotency-Key", required = false) String requestId,
                               HttpServletResponse response) {
         if (!(input.getOrDefault("policy_number", "") instanceof String policy) || policy.length() > 128) {
-            throw new Failure(422, "Invalid policy number");
+            throw new Failure(422, Reason.INVALID_POLICY, "Invalid policy number");
         }
         if (bucket == null && cookie == null) {
             cookie = UUID.randomUUID().toString();
@@ -107,7 +91,7 @@ class CustomerController {
                 if (!owner.equals(original.path("user_id").textValue())
                         || !backend.equals(original.path("backend").textValue())
                         || !policy.equals(original.path("initial_policy").textValue())) {
-                    throw new Failure(409, "Request ID already used");
+                    throw new Failure(409, Reason.REQUEST_CONFLICT, "Request ID already used");
                 }
                 return original.required("transcript").isEmpty();
             }
@@ -120,7 +104,7 @@ class CustomerController {
         if (open) {
             String greeting = "Hi, I'd like to file a claim." + (policy.isBlank() ? "" : " My policy number is " + policy.strip() + ".");
             var result = invoke(owner, id, id, greeting, List.of());
-            if (Boolean.TRUE.equals(result.get("rate_limited"))) throw new Failure(503, "Claims assistant is busy");
+            if (Boolean.TRUE.equals(result.get("rate_limited"))) throw new Failure(503, Reason.MODEL_BUSY, "Claims assistant is busy");
         }
         return Map.of("session_id", id.toString(), "policy_number", policy);
     }
@@ -128,7 +112,7 @@ class CustomerController {
     private ObjectNode load(UUID id, String owner) {
         return documents.read(new Key("client_sessions", id.toString())).map(DocumentStore.Document::fields)
                 .filter(row -> backend.equals(row.path("backend").textValue()) && owner.equals(row.path("user_id").textValue()))
-                .orElseThrow(() -> new Failure(404, "session not found"));
+                .orElseThrow(() -> new Failure(404, Reason.SESSION_NOT_FOUND, "session not found"));
     }
 
     @GetMapping("/{session}/history")
@@ -141,7 +125,7 @@ class CustomerController {
         if (claim != null && "pending_review".equals(state.at("/outcome/status").textValue())) {
             var row = documents.read(new Key("escalations", claim)).map(DocumentStore.Document::fields)
                     .filter(record -> owner.equals(record.path("owner").textValue()))
-                    .orElseThrow(() -> new Failure(404, "Claim not found"));
+                    .orElseThrow(() -> new Failure(404, Reason.CLAIM_NOT_FOUND, "Claim not found"));
             if ("resolved".equals(row.path("status").textValue())) {
                 String decision = documents.read(new Key("claims_log", claim))
                         .map(record -> record.fields().path("final_decision").asText()).orElse("");
@@ -166,14 +150,14 @@ class CustomerController {
         var id = uuid(session, 404, "session not found");
         String owner = owner(principal, cookie);
         var state = load(id, owner);
-        if (text.codePointCount(0, text.length()) > 8000) throw new Failure(422, "Invalid text");
+        if (text.codePointCount(0, text.length()) > 8000) throw new Failure(422, Reason.MESSAGE_TOO_LONG, "Invalid text");
         UUID turn = requestId == null ? UUID.randomUUID() : uuid(requestId, 400, "Invalid request ID");
-        if (turn.equals(id)) throw new Failure(409, "Request ID already used");
+        if (turn.equals(id)) throw new Failure(409, Reason.REQUEST_CONFLICT, "Request ID already used");
         if (images == null) images = List.of();
         var retry = state.path("turns").has(turn.toString());
-        if (!retry && !state.path("claim_id").isNull()) throw new Failure(409, "Claim already submitted");
+        if (!retry && !state.path("claim_id").isNull()) throw new Failure(409, Reason.CLAIM_ALREADY_SUBMITTED, "Claim already submitted");
         if (images.size() > 6 || (!retry && state.required("photo_count").intValue() + images.size() > 6)) {
-            throw new Failure(400, "At most six photos allowed");
+            throw new Failure(400, Reason.TOO_MANY_PHOTOS, "At most six photos allowed");
         }
         var batch = new ArrayList<Upload>();
         for (var image : images) batch.add(Upload.validate(turn, batch.size(), image));
@@ -196,7 +180,7 @@ class CustomerController {
         try {
             var payload = Map.of("user_id", owner, "session_id", id, "turn_id", turn, "text", text, "images", images);
             var response = runtime.send(id, JSON.writeValueAsBytes(payload));
-            if (response.status() == 409) throw new Failure(409, "Session busy or request ID already used");
+            if (response.status() == 409) throw new Failure(409, Reason.REQUEST_CONFLICT, "Session busy or request ID already used");
             if (response.status() != 200) throw new IOException();
             var data = JSON.readTree(response.json());
             if (!(data instanceof ObjectNode result) || !result.path("reply_text").isTextual()
@@ -205,15 +189,15 @@ class CustomerController {
             trace.finish("customer.invoke", result.path("rate_limited").asBoolean() ? "busy" : "ok", start, null);
             return JSON.convertValue(result, new com.fasterxml.jackson.core.type.TypeReference<>() {});
         } catch (Failure error) {
-            trace.finish("customer.invoke", "failed", start, error);
+            error.record(trace, "customer.invoke", start);
             throw error;
         } catch (InterruptedException error) {
             trace.finish("customer.invoke", "failed", start, error);
             Thread.currentThread().interrupt();
-            throw new Failure(502, "Claims assistant unavailable");
+            throw new Failure(502, Reason.RUNTIME_UNAVAILABLE, "Claims assistant unavailable");
         } catch (IOException | RuntimeException error) {
             trace.finish("customer.invoke", "failed", start, error);
-            throw new Failure(502, "Claims assistant unavailable");
+            throw new Failure(502, Reason.RUNTIME_UNAVAILABLE, "Claims assistant unavailable");
         }
     }
 }

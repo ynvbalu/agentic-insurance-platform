@@ -9,6 +9,8 @@ const cmd = path.join(root, 'demo-java');
 const customer = 'http://127.0.0.1:8002';
 const adjuster = 'http://127.0.0.1:8001';
 const approve = process.argv.includes('--approve-synthetic-once');
+const reviewOnly = process.argv.includes('--review-only');
+assert.ok(!(approve && reviewOnly), 'Review-only runs cannot submit decisions');
 fs.mkdirSync(path.join(root, ".local"), {recursive:true,mode:0o700});
 const run = fs.mkdtempSync(path.join(root, '.local/browser-'));
 const env = {...process.env, CLAIMS_TEST_RUN: path.basename(run)};
@@ -54,6 +56,18 @@ async function scenario(browser) {
   }
   const first = await send('My policy is '+policy+'. I had a collision.');
   assert.ok(!first.outcome && !first.rate_limited);
+  if (reviewOnly) {
+    const oversized = await c.evaluate(async () => {
+      const data = new FormData();
+      const bytes = new Uint8Array(10 * 1024 * 1024 + 1);
+      data.append('images', new Blob([bytes], {type:'image/png'}), 'oversized.png');
+      const id = localStorage.getItem('claims_session_id');
+      const res = await fetch('/api/session/'+id+'/message', {method:'POST', body:data});
+      return {status:res.status, detail:(await res.json()).detail};
+    });
+    assert.deepEqual(oversized, {status:413, detail:'Photo exceeds the 10 MB limit'});
+    console.log('Oversized browser upload returned 413 with JSON detail');
+  }
   local('restart-runtime');
   await c.reload();
   await c.setInputFiles('#photoInput',[0,1,2].map(i => path.resolve(root,
@@ -68,6 +82,13 @@ async function scenario(browser) {
   await a.click('a[href="claim.html?id='+id+'"]');
   await a.waitForSelector('#btnApprove');
   await a.waitForFunction(() => [...document.images].filter(i=>i.naturalWidth>0).length>=3);
+  if (reviewOnly) {
+    const queue = await (await a.request.get(adjuster+'/api/queue')).json();
+    assert.deepEqual(queue.map(row => row.claim_id), [id]);
+    assert.deepEqual(await (await a.request.get(adjuster+'/api/history')).json(), []);
+    console.log('Three photos, one pending review and empty decision history verified');
+    return;
+  }
   const decision = '/api/claims/'+id+'/decision';
   const reject = await a.request.post(adjuster+decision, {headers:{Origin:adjuster},
     data:{action:'approve',amount:5001,reason:'Synthetic over-limit rejection test'}});
