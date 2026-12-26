@@ -1,0 +1,10 @@
+**
+!customer-portal/
+!customer-portal/target/
+!customer-portal/target/claims-customer.jar
+!adjuster-portal/
+!adjuster-portal/target/
+!adjuster-portal/target/claims-adjuster.jar
+!agentcore-runtime/
+!agentcore-runtime/target/
+!agentcore-runtime/target/claims-runtime.jar
