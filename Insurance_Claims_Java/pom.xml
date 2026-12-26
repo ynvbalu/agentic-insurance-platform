@@ -19,6 +19,7 @@
     <modules>
         <module>claims-core</module>
         <module>claims-agents</module>
+        <module>portal-common</module>
         <module>customer-portal</module>
         <module>adjuster-portal</module>
         <module>agentcore-runtime</module>
