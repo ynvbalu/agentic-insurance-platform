@@ -94,6 +94,23 @@ class ServiceWorkflowTest {
     }
 
     @Test
+    void acceptsNaturalVinAndRepeatedLabelButRejectsConflictingNumbers() {
+        var natural = REPORT.replace("VIN DEMO-1", "My VIN is demo-1");
+        var conflict = new ClaimsWorkflow.Claim("CLM-X", "POL-DEMO", "collision",
+                natural + "\nVIN: OTHER-2", refs);
+        assertInstanceOf(ClaimsWorkflow.Waiting.class,
+                workflow.turn("alice", "sample", conflict, null, null).result());
+        assertTrue(calls.isEmpty());
+        var confirmed = new ClaimsWorkflow.Claim("CLM-X", "POL-DEMO", "collision",
+                natural + "\nVIN: DEMO-1", refs);
+        damage = DAMAGE.replace("[\"suspension\",\"engine\"]", "[\"hood\",\"suspension\"]");
+        assertInstanceOf(ClaimsWorkflow.Completed.class,
+                workflow.turn("alice", "sample", confirmed, null, null).result());
+        assertTrue(store.read(PACKAGE).isPresent());
+        for (var call : calls) assertFalse(call.toString().toUpperCase().contains("DEMO-1"));
+    }
+
+    @Test
     void realGraphUsesOnlySupportedPartsAndScopedPhotos() {
         var completed = assertInstanceOf(ClaimsWorkflow.Completed.class, run("collision"));
         assertEquals(4, calls.size());

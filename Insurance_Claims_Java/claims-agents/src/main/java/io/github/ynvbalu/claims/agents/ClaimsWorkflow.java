@@ -1,5 +1,6 @@
 package io.github.ynvbalu.claims.agents;
 
+import io.github.ynvbalu.claims.core.ClaimTrace;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.adk.apps.App;
@@ -95,7 +96,7 @@ public final class ClaimsWorkflow {
         this.lookup = lookup;
     }
 
-    private App application(Waiting pending, ClaimTools real) {
+    private App application(Waiting pending, ClaimTools real, ClaimTrace trace) {
         var intake = FunctionNodes.builder(Claim.class, Handoff.class).name("intake")
                 .rerunOnResume(true).waitForOutput(true).body((ctx, original) -> {
             Claim claim = original;
@@ -123,12 +124,15 @@ public final class ClaimsWorkflow {
             }
             Claim supplied = claim;
             var tools = new PolicyTools(real == null ? lookup : number -> real.identify(supplied));
-            if (!Boolean.TRUE.equals(tools.identifyPolicy(claim.policyNumber()).get("found"))) {
+            if (!Boolean.TRUE.equals(trace.step("intake.policy",
+                    () -> tools.identifyPolicy(supplied.policyNumber()).get("found")))) {
+                trace.finish("intake", "policy_details_required", System.nanoTime(), null);
                 return FunctionNodes.requestInput("policy_details", "Check your policy number.");
             }
             var coverage = tools.verifyCoverage(claim.incidentType());
             if (real != null) {
-                if (!real.collect(ask(text, ClaimTools.INTAKE, real.report(), List.of()))) {
+                String extracted = trace.step("intake.model", () -> ask(text, ClaimTools.INTAKE, real.report(), List.of()));
+                if (!trace.step("intake.validate", () -> real.collect(extracted))) {
                     return FunctionNodes.requestInput("claim_details", "Supply the missing incident details.");
                 }
                 boolean included = real.active() && (boolean) coverage.get("covered");
@@ -141,17 +145,17 @@ public final class ClaimsWorkflow {
                     "Intake: summarize the reported incident for assessment.", facts, List.of()));
         }).build();
         var assessment = FunctionNodes.of("assessment", Handoff.class, Handoff.class, (ctx, in) ->
-                real != null ? new Handoff("assessment", in.context(), assess(real, in.context().claim())) :
+                real != null ? new Handoff("assessment", in.context(), assess(real, in.context().claim(), trace)) :
                 new Handoff("assessment", in.context(), ask(vision,
                         "Assessment: distinguish visible panel damage from reported symptoms. "
                                 + "Do not infer hidden damage.", in, in.context().claim().evidence())));
         var escalation = FunctionNodes.of("escalation", Handoff.class, Handoff.class, (ctx, in) ->
-                real != null ? new Handoff("escalation", in.context(), escalate(real, in)) :
+                real != null ? new Handoff("escalation", in.context(), escalate(real, in, trace)) :
                 new Handoff("escalation", in.context(), ask(text,
                         "Escalation: summarize the assessment and explain why an adjuster must review it.",
                         in, List.of())));
         var reply = FunctionNodes.of("reply", Handoff.class, String.class, (ctx, in) ->
-                real != null ? acknowledge(in) :
+                real != null ? acknowledge(in, trace) :
                 ask(text, "Reply: acknowledge the customer's claim and state that adjuster review is pending. "
                         + "Omit internal details.", in, List.of()));
         var graph = Workflow.builder().name("claims_workflow")
@@ -159,13 +163,14 @@ public final class ClaimsWorkflow {
         return App.builder().name(APP).rootNode(graph).build();
     }
 
-    private String assess(ClaimTools tools, Claim claim) {
+    private String assess(ClaimTools tools, Claim claim, ClaimTrace trace) {
         int count = claim.evidence().size();
-        String raw = ask(vision, DamageAssessment.prompt(count), tools.assessmentInput(claim), claim.evidence());
-        return json(tools.assess(raw, count));
+        String raw = trace.step("assessment.model",
+                () -> ask(vision, DamageAssessment.prompt(count), tools.assessmentInput(claim), claim.evidence()));
+        return trace.step("assessment.validate", () -> json(tools.assess(raw, count)));
     }
 
-    private String escalate(ClaimTools tools, Handoff in) {
+    private String escalate(ClaimTools tools, Handoff in, ClaimTrace trace) {
         Claim claim = in.context().claim();
         DamageAssessment damage;
         try {
@@ -173,16 +178,17 @@ public final class ClaimsWorkflow {
         } catch (JsonProcessingException invalid) {
             throw new IllegalArgumentException("Invalid assessment handoff");
         }
-        String summary = ask(text, "Escalation: summarize observed and reported damage separately. "
-                + "Label any hypotheses as unconfirmed.", damage, List.of());
-        return json(Map.of("outcome", tools.submit(claim, damage), "summary", summary));
+        String summary = trace.step("escalation.model", () -> ask(text, "Escalation: summarize observed and reported damage separately. "
+                + "Label any hypotheses as unconfirmed.", damage, List.of()));
+        String outcome = trace.step("escalation.persist", () -> tools.submit(claim, damage));
+        return json(Map.of("outcome", outcome, "summary", summary));
     }
 
-    private String acknowledge(Handoff in) {
+    private String acknowledge(Handoff in, ClaimTrace trace) {
         // The transaction is complete. A failed wording request must not invite a second submission.
         try {
-            return ask(text, "Reply: acknowledge only the recorded claim status.",
-                    in.previousAgentResult(), List.of());
+            return trace.step("reply.model", () -> ask(text, "Reply: acknowledge only the recorded claim status.",
+                    in.previousAgentResult(), List.of()));
         } catch (ModelBusy | IllegalStateException unavailable) {
             return "Your claim was received.";
         }
@@ -200,12 +206,16 @@ public final class ClaimsWorkflow {
 
     /** Resume only from a trusted checkpoint and answer its outstanding ADK input request. */
     public TurnResult turn(String owner, String id, Claim claim, String snapshot, Waiting pending) {
+        return turn(owner, id, claim, snapshot, pending, UUID.randomUUID());
+    }
+
+    public TurnResult turn(String owner, String id, Claim claim, String snapshot, Waiting pending, UUID turnId) {
         if ((snapshot == null) != (pending == null)) {
             throw new IllegalArgumentException("Incomplete resume state");
         }
         var sessions = new InMemorySessionService();
         var runner = Runner.builder().app(application(pending,
-                service == null ? null : new ClaimTools(service, owner, id))).sessionService(sessions).build();
+                service == null ? null : new ClaimTools(service, owner, id), new ClaimTrace(turnId))).sessionService(sessions).build();
         try {
             var session = sessions.createSession(APP, owner, null, id).blockingGet();
             Content message;

@@ -89,9 +89,14 @@ public record DamageAssessment(
         require(descriptions.size() == photoCount);
         require(root.get("cause_covered").isBoolean());
         var seen = new HashSet<String>();
+        var observed = parts(root.get("photo_parts"), seen);
+        // Customers often describe exactly what is visible. Keep one charge per
+        // part. RepairRules.supported still requires evidence for each source.
+        var reported = parts(root.get("reported_parts"), new HashSet<>()).stream()
+                .filter(seen::add).toList();
         return new DamageAssessment(descriptions, score(root.get("consistency_score")),
-                text(root.get("consistency_note"), true), parts(root.get("photo_parts"), seen),
-                parts(root.get("reported_parts"), seen), parts(root.get("inferred_parts"), seen),
+                text(root.get("consistency_note"), true), observed, reported,
+                parts(root.get("inferred_parts"), seen),
                 root.get("cause_covered").booleanValue(), score(root.get("coverage_confidence")),
                 text(root.get("coverage_reasoning"), false));
     }

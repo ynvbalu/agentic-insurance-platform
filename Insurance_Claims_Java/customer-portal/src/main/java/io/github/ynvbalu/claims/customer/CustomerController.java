@@ -1,5 +1,6 @@
 package io.github.ynvbalu.claims.customer;
 
+import io.github.ynvbalu.claims.core.ClaimTrace;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.ynvbalu.claims.core.storage.DocumentStore;
@@ -189,6 +190,9 @@ class CustomerController {
     }
 
     private Map<String, Object> invoke(String owner, UUID id, UUID turn, String text, List<List<String>> images) {
+        var trace = new ClaimTrace(turn);
+        trace.photos("customer.invoke", images.size());
+        long start = System.nanoTime();
         try {
             var payload = Map.of("user_id", owner, "session_id", id, "turn_id", turn, "text", text, "images", images);
             var response = runtime.send(id, JSON.writeValueAsBytes(payload));
@@ -198,13 +202,17 @@ class CustomerController {
             if (!(data instanceof ObjectNode result) || !result.path("reply_text").isTextual()
                     || !result.path("rate_limited").isBoolean()) throw new IOException();
             result.retain("reply_text", "claim_id", "needs_more_photos", "outcome", "rate_limited");
+            trace.finish("customer.invoke", result.path("rate_limited").asBoolean() ? "busy" : "ok", start, null);
             return JSON.convertValue(result, new com.fasterxml.jackson.core.type.TypeReference<>() {});
         } catch (Failure error) {
+            trace.finish("customer.invoke", "failed", start, error);
             throw error;
         } catch (InterruptedException error) {
+            trace.finish("customer.invoke", "failed", start, error);
             Thread.currentThread().interrupt();
             throw new Failure(502, "Claims assistant unavailable");
         } catch (IOException | RuntimeException error) {
+            trace.finish("customer.invoke", "failed", start, error);
             throw new Failure(502, "Claims assistant unavailable");
         }
     }

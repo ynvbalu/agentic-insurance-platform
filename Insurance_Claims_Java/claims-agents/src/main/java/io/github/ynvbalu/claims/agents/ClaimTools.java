@@ -21,7 +21,7 @@ final class ClaimTools {
             .enable(DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES)
             .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
             .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS).build();
-    private static final Pattern VIN = Pattern.compile("(?i)\\bVIN(?:\\s*[:#]\\s*|\\s+)([a-z0-9_-]{1,64})\\b");
+    private static final Pattern VIN = Pattern.compile("(?i)\\bVIN(?:\\s+is\\b)?(?:\\s*[:#]\\s*|\\s+)([a-z0-9_-]{1,64})\\b");
     static final String INTAKE = """
             Intake: extract one JSON object with exactly these fields.
             Copy incident_date (YYYY-MM-DD), incident_time, location, description (the incident and
@@ -52,7 +52,9 @@ final class ClaimTools {
         var match = VIN.matcher(claim.description());
         if (match.find()) {
             vin = match.group(1).toUpperCase(Locale.ROOT);
-            if (match.find()) return Optional.empty();
+            while (match.find()) {
+                if (!vin.equalsIgnoreCase(match.group(1))) return Optional.empty();
+            }
         } else if (policy.matchesLocal(claim.policyNumber(), List.of(claim.description()))) {
             vin = policy.vin();
         } else {

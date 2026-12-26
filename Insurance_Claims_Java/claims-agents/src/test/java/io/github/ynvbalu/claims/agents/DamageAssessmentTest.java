@@ -17,6 +17,17 @@ class DamageAssessmentTest {
             """;
 
     @Test
+    void photoEvidenceWinsOverRepeatedCustomerReportsWithoutDoubleCharging() {
+        var raw = VALID.replace("front_bumper\",\"headlight", "front_bumper\",\"hood\",\"headlight")
+                .replace("[\"suspension\"]", "[\"hood\",\"headlight\",\"front_bumper\",\"suspension\"]");
+        var result = DamageAssessment.parse(raw, 2);
+        assertEquals(List.of("front_bumper", "hood", "headlight"), result.photoParts());
+        assertEquals(List.of("suspension"), result.reportedParts());
+        assertThrows(IllegalArgumentException.class, () -> DamageAssessment.parse(
+                raw.replace("\"hood\",\"headlight\",\"front_bumper\"", "\"hood\",\"hood\",\"front_bumper\""), 2));
+    }
+
+    @Test
     void keepsPhotoOrderAndSeparatesHypotheses() {
         var result = DamageAssessment.parse(VALID, 2);
         assertEquals(List.of("Front bumper dent", "Cracked headlight"), result.photoDescriptions());

@@ -154,7 +154,7 @@ public final class DurableTurns {
                 }
             }
             var claim = merge(current.claim(), turn, !checkRevision);
-            var next = workflow.turn(owner, id.toString(), claim, current.sessionJson(), pending);
+            var next = workflow.turn(owner, id.toString(), claim, current.sessionJson(), pending, turn.turnId());
             var receipts = new HashMap<>(current.receipts());
             receipts.put(turn.turnId(), new Receipt(fingerprint,
                     next.result() instanceof Waiting w ? w : null,

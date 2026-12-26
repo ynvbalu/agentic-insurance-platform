@@ -1,5 +1,6 @@
 package io.github.ynvbalu.claims.runtime;
 
+import io.github.ynvbalu.claims.core.ClaimTrace;
 import tools.jackson.databind.JsonNode;
 import io.github.ynvbalu.claims.agents.ClaimsWorkflow;
 import org.springframework.beans.factory.annotation.Value;
@@ -91,22 +92,32 @@ public class RuntimeController {
                 policy.find() ? policy.group().toUpperCase(Locale.ROOT) : null,
                 incident.find() ? incident.group().toLowerCase(Locale.ROOT) : null,
                 POLICY.matcher(text).replaceAll("").strip(), refs);
+        var trace = new ClaimTrace(turn);
+        trace.photos("runtime", refs.size());
+        long start = System.nanoTime();
         try {
             var result = turns.submitMessage(user, session, input, text, photoRoot);
             if (result instanceof ClaimsWorkflow.Waiting waiting) {
+                trace.finish("runtime", "policy_details".equals(waiting.requestId()) ?
+                        "policy_details_required" : "claim_details_required", start, null);
                 return ResponseEntity.ok(new Message(reply(waiting.requestId(), null), null, null, null, false));
             }
             var completed = (ClaimsWorkflow.Completed) result;
             String claim = completed.handoffs().getFirst().context().claim().claimId();
             var outcome = turns.customerOutcome(user, claim);
+            trace.finish("runtime", "completed", start, null);
             return ResponseEntity.ok(new Message(reply(null, outcome), claim, null, outcome, false));
         } catch (SecurityException e) {
+            trace.finish("runtime", "forbidden", start, e);
             return error(404, "Session not found");
         } catch (DurableTurns.Conflict e) {
+            trace.finish("runtime", "conflict", start, e);
             return error(409, e.getMessage());
         } catch (DurableTurns.TooManyPhotos e) {
+            trace.finish("runtime", "too_many_photos", start, e);
             return error(400, "At most six photos allowed");
         } catch (IOException | RuntimeException e) {
+            trace.finish("runtime", "failed", start, e);
             for (Throwable cause = e; cause != null; cause = cause.getCause()) {
                 if (cause instanceof ClaimsWorkflow.ModelBusy || cause instanceof java.util.concurrent.TimeoutException) {
                     return ResponseEntity.ok(new Message("", null, null, null, true));

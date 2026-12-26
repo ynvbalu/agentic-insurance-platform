@@ -1,5 +1,6 @@
 package io.github.ynvbalu.claims.adjuster;
 
+import io.github.ynvbalu.claims.core.ClaimTrace;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -36,12 +37,12 @@ final class AdjusterController {
 
     @PostMapping(value = "/policies", consumes = MediaType.APPLICATION_JSON_VALUE)
     String createPolicy(@RequestBody AdjusterService.PolicyInput form) {
-        return commands.create(form).toString();
+        return new ClaimTrace(UUID.randomUUID()).step("adjuster.policy", () -> commands.create(form).toString());
     }
 
     @PostMapping(value = "/claims/{id}/decision", consumes = MediaType.APPLICATION_JSON_VALUE)
     String decide(@PathVariable String id, @RequestBody DecisionRules.Decision decision) {
-        return commands.decide(id, decision).toString();
+        return new ClaimTrace(UUID.randomUUID()).step("adjuster.decision", () -> commands.decide(id, decision).toString());
     }
 
     @GetMapping("/policies")
@@ -69,7 +70,7 @@ final class AdjusterController {
     @GetMapping("/queue")
     String queue(@RequestParam(defaultValue = "") String priority, @RequestParam(defaultValue = "") String q) {
         var result = new ArrayList<ObjectNode>();
-        for (var doc : documents.list("escalations")) {
+        for (var doc : new ClaimTrace(UUID.randomUUID()).step("adjuster.queue", () -> documents.list("escalations"))) {
             var row = doc.fields();
             if (!row.path("status").asText().equals("pending_review")) continue;
             var item = summary(doc.key().id(), row);
