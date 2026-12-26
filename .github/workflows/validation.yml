@@ -5,7 +5,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       AWS_EC2_METADATA_DISABLED: 'true'
       LITELLM_LOCAL_MODEL_COST_MAP: 'True'
@@ -37,5 +37,19 @@ jobs:
         run: |
           uv sync --locked --python 3.12 --all-packages --extra local-agent
           trivy image --db-repository ghcr.io/aquasecurity/trivy-db:2 --download-db-only
+          trivy image --download-java-db-only
       - name: Run offline checks without cloud credentials
         run: bash scripts/validate.sh
+      - name: Prepare Java 21 dependencies and cross-platform test images
+        working-directory: Insurance_Claims_Java
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          JAVA_HOME="$JAVA_HOME_21_X64" mvn -B -ntp clean verify
+          sudo apt-get update
+          sudo apt-get install -y qemu-user-static
+          docker buildx build --platform linux/amd64 --target patched --load -t claims-java-portals-base:security .
+          docker buildx build --platform linux/arm64 --target patched --load -t claims-java-base:security .
+      - name: Verify Java contracts, dependencies, container health and security offline
+        run: bash Insurance_Claims_Java/scripts/validate.sh
