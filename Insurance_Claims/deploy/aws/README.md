@@ -487,8 +487,10 @@ With permission for read-only AWS and Mistral checks, run
 ./demo aws preflight --account "$ACCOUNT"
 ```
 
-Missing or invalid rate limits produce a warning. Mistral access, chat, tool
-calling, vision and a valid context limit remain required. To include rate
+Missing or invalid rate limits produce a warning. An authenticated catalog
+read is required. Java warns if Small or Medium capabilities are unavailable.
+Confirm live inference before the claims walkthrough. Python requires chat,
+tool calling and vision. Available chat models must have a valid context limit. To include rate
 limits confirmed in Mistral Studio, run
 
 ```sh

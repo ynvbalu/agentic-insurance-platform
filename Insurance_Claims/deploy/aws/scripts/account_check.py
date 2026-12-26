@@ -60,26 +60,29 @@ def mistral(tpm, rps, implementation="python"):
         f"Check Mistral key and model access (HTTP {response.status_code})",
     )
     models = response.json()["data"]
+    require(isinstance(models, list), "Invalid Mistral catalog")
     found = next((item for item in models if item["id"] == model), None)
-    require(
-        found
-        and all(
-            found["capabilities"].get(k) is True
-            for k in ("completion_chat", "function_calling", "vision")
-        ),
-        "Select an available Mistral chat model with tools and vision",
+    chat_ready = found and all(
+        found["capabilities"].get(k) is True
+        for k in ("completion_chat", "function_calling", "vision")
     )
     if implementation == "java":
+        require(model == "mistral-small-latest", "Runtime model mismatch")
         vision = next((item for item in models if item["id"] == "mistral-medium-latest"), None)
-        require(
-            vision
-            and all(vision["capabilities"].get(k) is True for k in ("completion_chat", "vision")),
-            "Java assessment requires mistral-medium-latest with vision",
-        )
-        print("Mistral Medium vision available for Java.")
-    context = found["max_context_length"]
-    require(isinstance(context, int) and context > 0, "Confirm Mistral model context limit")
-    print(f"Mistral chat, tools, vision available. Context {context:,} tokens.")
+        if vision and all(
+            vision["capabilities"].get(k) is True for k in ("completion_chat", "vision")
+        ):
+            print("Mistral Medium vision available for Java.")
+        else:
+            print("WARNING Mistral Medium vision unavailable. Defer live claims testing.")
+    if chat_ready:
+        context = found["max_context_length"]
+        require(isinstance(context, int) and context > 0, "Confirm Mistral model context limit")
+        print(f"Mistral chat, tools, vision advertised. Context {context:,} tokens.")
+    elif implementation == "java":
+        print("WARNING Mistral Small capabilities unavailable. Defer live claims testing.")
+    else:
+        raise Blocked("Select an available Mistral chat model with tools and vision")
     if not (tpm and tpm > 0 and rps and math.isfinite(rps) and rps > 0):
         print(
             "WARNING Mistral rate limits unverified. Requests may be throttled. "
@@ -251,7 +254,7 @@ def validate(args):
                     )
     check("Docker Buildx linux/amd64 and linux/arm64", docker)
     check(
-        "Mistral access and model capabilities",
+        "Mistral authentication and catalog read",
         lambda: mistral(args.mistral_tpm, args.mistral_rps, args.implementation),
     )
     if failures:

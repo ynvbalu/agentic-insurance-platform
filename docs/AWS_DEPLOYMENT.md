@@ -18,7 +18,10 @@ as the exact run ID from the matching inventory. Check the caller and
 `./demo aws preflight --account "$ACCOUNT"` with the selected temporary
 profile. Add `--mistral-tpm "$TPM" --mistral-rps "$RPS"` only for current
 limits confirmed by the operator in Studio. Unverified rate limits trigger a warning.
-Mistral access and required model capabilities remain mandatory.
+Both implementations require a successful authenticated Mistral catalog read.
+For Java, unavailable Small or Medium capabilities warn during infrastructure
+deployment. Verify live model responses before testing a claim. Python still
+requires the configured model capabilities.
 Use the [preflight guide](../Insurance_Claims/deploy/aws/README.md#read-only-account-validation)
 to investigate failures. Never proceed on a nonzero exit or replace the private
 baseline to bypass a discrepancy.

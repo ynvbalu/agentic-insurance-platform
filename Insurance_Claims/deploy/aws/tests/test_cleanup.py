@@ -1870,11 +1870,24 @@ def test_mistral_limits_no_inference(monkeypatch, capsys):
         output = capsys.readouterr().out
         assert "WARNING Mistral rate limits unverified" in output
         assert "synthetic-test-value" not in output
-    with pytest.raises(inv.Blocked, match="mistral-medium-latest"):
-        account_check.mistral(None, None, "java")
+    account_check.mistral(None, None, "java")
+    assert "WARNING Mistral Medium" in capsys.readouterr().out
     response.json.return_value["data"].append(dict(item, id="mistral-medium-latest"))
     account_check.mistral(None, None, "java")
     assert "Medium vision" in capsys.readouterr().out
+    for status in (401, 403, 502):
+        response.status_code = status
+        with pytest.raises(inv.Blocked, match=f"HTTP {status}"):
+            account_check.mistral(None, None, "java")
+    response.status_code = 200
+    with monkeypatch.context() as patch:
+        patch.setenv("MISTRAL_MODEL", "wrong-model")
+        with pytest.raises(inv.Blocked, match="Runtime model mismatch"):
+            account_check.mistral(None, None, "java")
+    item["capabilities"]["function_calling"] = False
+    account_check.mistral(None, None, "java")
+    assert "WARNING Mistral Small" in capsys.readouterr().out
+    item["capabilities"]["function_calling"] = True
     response.status_code = 401
     with pytest.raises(inv.Blocked, match="HTTP 401"):
         account_check.mistral(None, None)
