@@ -1,0 +1,335 @@
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import operations
+from operations import Operations
+from pipeline import ROOT, Terraform, checkpoint, deadline, deploy, origins, retire
+
+NOW = datetime(2026, 12, 31, 22, 30, tzinfo=timezone.utc)
+RUN = "abcdef0123456789"
+ACCOUNT = "000000000000"
+SHA = "a" * 40
+KEY = f"arn:aws:kms:us-east-2:{ACCOUNT}:key/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+
+
+class Rehearsal(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        self.ops = Mock()
+        self.ops.preflight.return_value = {
+            "credits_ok": True,
+            "workload_key_arn": KEY.replace("aaaaaaaa", "bbbbbbbb"),
+            "audit_bucket": "mock-audit",
+            "baseline_ok": True,
+            "quotas_ok": True,
+            "permissions_ok": True,
+            "clean_revision": True,
+            "state_key_arn": KEY,
+            "subnets": ["subnet-aaaaaaaa", "subnet-bbbbbbbb"],
+            "pricing": {"hood": {"part_cost": 600, "labor_hours": 3}},
+        }
+        self.ops.timer_verified.return_value = True
+        self.clock = Mock(return_value=NOW)
+        self.outputs = {
+            "workload_backend": {
+                "region": "us-east-2",
+                "bucket": f"claims-tf-{ACCOUNT}-{RUN}",
+                "key": f"runs/{RUN}/workload.tfstate",
+                "allowed_account_ids": [ACCOUNT],
+                "expected_bucket_owner": ACCOUNT,
+                "encrypt": True,
+                "use_lockfile": True,
+                "kms_key_id": KEY,
+            },
+            "deadline": "2027-01-01T02:30:00Z",
+        }
+        self.ingress = {
+            role: [{"endpoint": role + ".ecs.us-east-2.on.aws"}]
+            for role in ("customer", "adjuster")
+        }
+        self.actions = []
+
+    def exercise(self):
+        with checkpoint(self.home, RUN, ACCOUNT, SHA, NOW) as (path, state):
+            tf = Terraform(path)
+
+            def command(root, op, *args):
+                if op == "show":
+                    return json.dumps(
+                        {"resource_changes": [{"change": {"actions": ["create"]}}]}
+                    )
+                if op == "apply":
+                    values = json.loads((root / "run.auto.tfvars.json").read_text())
+                    self.actions.append(values.get("stage", "arm"))
+                    if root == tf.work:
+                        self.assertTrue((root / "backend.tf.json").is_file())
+                        self.assertTrue(values["disposable"])
+                if op == "output":
+                    outputs = (
+                        self.outputs
+                        if root == tf.control
+                        else {"runtime_id": "mock", "ingress": self.ingress}
+                    )
+                    return json.dumps({k: {"value": v} for k, v in outputs.items()})
+
+            tf.command = command
+            deploy(path, state, self.ops, self.clock, tf)
+            return state
+
+    def test_complete(self):
+        self.assertEqual(self.exercise()["phase"], "ready")
+        self.assertEqual(
+            self.actions, ["arm", "foundation", "runtime", "portals", "login"]
+        )
+        self.assertEqual(self.ops.verify_login.call_args.args[0], origins(self.ingress))
+        self.ops.request_cleanup_once.assert_not_called()
+        self.assertEqual(
+            (self.home / RUN / "checkpoint.json").stat().st_mode & 0o777, 0o600
+        )
+
+    def test_interstage_operations(self):
+        aws = Mock(account=ACCOUNT)
+        services = Mock()
+        key = "fixture-only"
+        op = Operations(
+            aws,
+            services,
+            self.ops.preflight,
+            key,
+            {"customer": "one", "adjuster": "two"},
+            Mock(),
+        )
+        (self.home / "Insurance_Claims/data/seed").mkdir(parents=True)
+        (self.home / "Insurance_Claims/data/seed/parts_pricing.json").write_text(
+            '{"hood":{"part_cost":600,"labor_hours":3}}'
+        )
+        with patch.object(operations, "ROOT", self.home):
+            config = op.preflight(
+                {
+                    "account": ACCOUNT,
+                    "region": "us-east-2",
+                    "run_id": RUN,
+                    "revision": SHA,
+                }
+            )
+        self.assertIn("hood", config["pricing"])
+        secret = f"arn:aws:secretsmanager:us-east-2:{ACCOUNT}:secret:claims-demo/{RUN}/mistral-AbCdEf"
+        output = {
+            "pool_id": "pool",
+            "login_domain": "domain",
+            "cluster_arn": "cluster",
+            "model_secret": secret,
+            "client_ids": {"adjuster": "one", "customer": "two"},
+            "repositories": {"portal": "one", "runtime": "two"},
+            "service_arns": {"adjuster": "service1", "customer": "service2"},
+        }
+        op.publish_and_provision_credentials(output, Mock())
+        aws.return_value.put_secret_value.assert_called_once_with(
+            SecretId=secret, SecretString=key
+        )
+        services.cognito.assert_called_once()
+        services.publish.assert_called_once()
+        aws.return_value.get_agent_runtime.return_value = {"status": "READY"}
+        op.verify_runtime(f"claims_{RUN}-Demo")
+        aws.return_value.put_retention_policy.assert_called_once()
+        op.verify_login(origins(self.ingress), output)
+        services.health.assert_called_once()
+        with self.assertRaises(ValueError):
+            op.publish_and_provision_credentials(
+                dict(output, model_secret="wrong"), Mock()
+            )
+
+    def test_busy_and_wrong_target(self):
+        with (
+            checkpoint(self.home, RUN, ACCOUNT, SHA, NOW),
+            self.assertRaises(BlockingIOError),
+            checkpoint(self.home, RUN, ACCOUNT, SHA, NOW),
+        ):
+            pass
+        with (
+            self.assertRaises(ValueError),
+            checkpoint(self.home, RUN, ACCOUNT, "b" * 40, NOW),
+        ):
+            pass
+
+    def test_no_extension(self):
+        self.exercise()
+        with checkpoint(self.home, RUN, ACCOUNT, SHA, NOW + timedelta(hours=2)) as (
+            _,
+            state,
+        ):
+            self.assertEqual(deadline(state), NOW + timedelta(hours=4))
+        with self.assertRaises(ValueError):
+            self.exercise()
+
+    def test_credits(self):
+        self.ops.preflight.return_value["credits_ok"] = False
+        with self.assertRaises(ValueError):
+            self.exercise()
+        self.assertFalse(self.actions)
+
+    def test_timer_missing(self):
+        self.ops.timer_verified.return_value = False
+        with self.assertRaises(ValueError):
+            self.exercise()
+        self.assertEqual(self.actions, ["arm"])
+
+    def test_lock_disabled(self):
+        self.outputs["workload_backend"]["use_lockfile"] = False
+        with self.assertRaises(ValueError):
+            self.exercise()
+        self.assertEqual(self.actions, ["arm"])
+
+    def test_expiry_during_images(self):
+        def delayed(*args):
+            self.clock.return_value = NOW + timedelta(hours=4)
+
+        self.ops.publish_and_provision_credentials.side_effect = delayed
+        with self.assertRaises(ValueError):
+            self.exercise()
+        self.assertEqual(self.actions, ["arm", "foundation"])
+        self.ops.request_cleanup_once.assert_called_once()
+
+    def test_bad_callback(self):
+        self.ingress["customer"] = [{"endpoint": "example.invalid"}]
+        with self.assertRaises(ValueError):
+            self.exercise()
+        self.assertNotIn("login", self.actions)
+        self.ops.request_cleanup_once.assert_called_once()
+
+    def test_no_replacement(self):
+        tf = Terraform(self.home)
+        tf.command = Mock(
+            side_effect=[
+                b"",
+                b"",
+                b'{"resource_changes":[{"change":{"actions":["delete","create"]}}]}',
+            ]
+        )
+        with self.assertRaises(ValueError):
+            tf.apply(tf.control, {}, lambda: None)
+        self.assertEqual(tf.command.call_count, 3)
+
+    def test_timer_target_and_duplicate_cleanup(self):
+        aws = Mock(account=ACCOUNT)
+        op = Operations(aws, Mock(), Mock(), None, {}, Mock())
+        op.run = RUN
+        state = {"account": ACCOUNT, "run_id": RUN}
+        timer = {
+            "State": "ENABLED",
+            "ScheduleExpression": "at(2027-01-01T02:30:00)",
+            "ScheduleExpressionTimezone": "UTC",
+            "FlexibleTimeWindow": {"Mode": "OFF"},
+            "Target": {
+                "Arn": "arn:aws:scheduler:::aws-sdk:codebuild:startBuild",
+                "RoleArn": f"arn:aws:iam::{ACCOUNT}:role/claims-tf-{RUN}-timer",
+                "Input": json.dumps({"ProjectName": "claims-tf-" + RUN}),
+            },
+        }
+        client = aws.return_value
+        client.get_schedule.return_value = timer
+        self.assertTrue(op.timer_verified(state, NOW + timedelta(hours=4)))
+        timer["Target"]["Input"] = "{}"
+        self.assertFalse(op.timer_verified(state, NOW + timedelta(hours=4)))
+        client.list_builds_for_project.return_value = {"ids": ["active"]}
+        client.batch_get_builds.return_value = {
+            "builds": [{"id": "active", "buildStatus": "IN_PROGRESS"}]
+        }
+        self.assertEqual(op.request_cleanup_once(state), "active")
+        client.start_build.assert_not_called()
+
+    def test_active_lock_or_foreign_key_blocks_retirement(self):
+        aws = Mock(account=ACCOUNT)
+        op = Operations(aws, Mock(), Mock(), None, {}, Mock())
+        s3 = aws.return_value
+        for key in ("other", f"runs/{RUN}/workload.tfstate.tflock"):
+            s3.get_paginator.return_value.paginate.return_value = [
+                {"Versions": [{"Key": key, "Size": 1, "IsLatest": True}]}
+            ]
+            with self.assertRaises(ValueError):
+                op.drain_state_versions({"account": ACCOUNT, "run_id": RUN})
+        s3.delete_objects.assert_not_called()
+
+    def test_final_cleanup(self):
+        state = self.exercise()
+        tf = Mock()
+        tf.command.return_value = b""
+        self.ops.worker_finished.return_value = False
+        with self.assertRaises(ValueError):
+            retire(self.home / RUN, state, self.ops, tf)
+        tf.command.assert_not_called()
+        self.ops.worker_finished.return_value = True
+        self.ops.inventory_matches.return_value = True
+        for _ in range(2):
+            retire(self.home / RUN, state, self.ops, tf)
+        self.assertEqual(state["phase"], "retired")
+        self.ops.drain_state_versions.assert_called_once()
+        self.assertEqual(
+            sum(c.args[1] == "destroy" for c in tf.command.call_args_list), 3
+        )
+
+    def test_worker_twice(self):
+        # Use the real Terraform binary with built-in terraform_data and local
+        # state only. Simulate identity, remote state HEAD and binary delivery.
+        (self.home / "main.tf").write_text(
+            'resource "terraform_data" "fixture" { input = "synthetic" }'
+        )
+        env = {
+            "PATH": str(self.home) + ":" + os.environ["PATH"],
+            "HOME": str(self.home),
+            "CHECKPOINT_DISABLE": "1",
+            "AWS_REGION": "us-east-2",
+            "TF_VAR_run_id": RUN,
+            "EXPECTED_ACCOUNT": ACCOUNT,
+            "STATE_BUCKET": f"claims-tf-{ACCOUNT}-{RUN}",
+            "STATE_KEY": f"runs/{RUN}/workload.tfstate",
+        }
+        import shutil
+
+        binary = shutil.which("terraform")
+        for args in (["init"], ["apply", "-auto-approve"]):
+            subprocess.run(
+                [binary, *args], cwd=self.home, env=env, check=True, capture_output=True
+            )
+        (self.home / "terraform").symlink_to(binary)
+        for name, script in {
+            "aws": 'if [ "$1" = sts ]; then echo 000000000000; else test "$1" = s3api; fi',
+            "curl": "exit 0",
+            "sha256sum": "cat >/dev/null",
+            "unzip": "exit 0",
+        }.items():
+            path = self.home / name
+            path.write_text("#!/bin/sh\n" + script + "\n")
+            path.chmod(0o700)
+
+        def worker(e):
+            return subprocess.run(
+                ["bash", ROOT / "control/destroy.sh"],
+                env=e,
+                check=False,
+                cwd=self.home,
+                capture_output=True,
+            )
+
+        self.assertNotEqual(worker(dict(env, STATE_KEY="wrong")).returncode, 0)
+        self.assertEqual(
+            json.loads((self.home / "terraform.tfstate").read_text())["resources"][0][
+                "type"
+            ],
+            "terraform_data",
+        )
+        for _ in range(2):
+            result = worker(env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                json.loads((self.home / "terraform.tfstate").read_text())["resources"],
+                [],
+            )

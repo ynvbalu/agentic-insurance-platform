@@ -55,10 +55,15 @@ locals {
 
 variable "evidence_key_arn" {
   type        = string
-  default     = null
-  description = "Optional existing evidence key in the target account and region."
+  description = "Existing workload key in the target account and region."
   validation {
-    condition     = var.evidence_key_arn == null || can(regex("^arn:aws:kms:us-east-2:${local.account}:key/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|mrk-[0-9a-f]{32})$", var.evidence_key_arn))
+    condition     = can(regex("^arn:aws:kms:us-east-2:${local.account}:key/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|mrk-[0-9a-f]{32})$", var.evidence_key_arn))
     error_message = "Use an Ohio KMS key belonging to this account."
   }
+}
+
+variable "disposable" {
+  type        = bool
+  default     = false
+  description = "Allow deletion of versions and images in this run's dedicated demo bucket and repositories only."
 }

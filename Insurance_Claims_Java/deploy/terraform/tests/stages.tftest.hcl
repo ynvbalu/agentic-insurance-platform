@@ -20,8 +20,10 @@ mock_provider "aws" {
 }
 
 variables {
-  run_id   = "abcdef0123456789"
-  revision = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  audit_bucket     = "test-access-log-destination"
+  evidence_key_arn = "arn:aws:kms:us-east-2:000000000000:key/bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee"
+  run_id           = "abcdef0123456789"
+  revision         = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
 
 run "foundation" {

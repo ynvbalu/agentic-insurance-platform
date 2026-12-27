@@ -1,63 +1,93 @@
-# Java AWS deployment with Terraform
+# Java deployment with Terraform
 
-This is an offline prototype for a fresh, isolated demo in us-east-2.
-The existing `./demo aws` launcher still manages CloudFormation. Never use
-both engines on the same run, reuse a run ID, or import active resources here.
-The provider only allows the synthetic all-zero account until recovery and
-expiry are implemented. Keep this guard in place.
+Run the complete offline rehearsal from the repository root. This path
+does not run CloudFormation, inspect stacks, or call the legacy launcher.
+The separate `./demo aws` entry point still uses the legacy implementation.
 
-## Validate without credentials
+## Offline rehearsal
 
-Use Terraform 1.17.3 and the locked AWS provider. From this directory run:
+Use Bash, Python 3.12 and Terraform 1.17.3. Put the checksum-verified AWS
+provider 6.75.0 zip for your OS under
+`$TF_MIRROR/registry.terraform.io/hashicorp/aws/`. Both roots pin the same
+release checksums. Provider binaries and state stay outside Git.
 
 ~~~sh
-terraform fmt -check -recursive
-terraform init -backend=false -lockfile=readonly
-terraform validate
-terraform test
+export TF_MIRROR=/absolute/path/to/terraform-mirror
+./demo terraform rehearse
 ~~~
 
-Initialization requires the HashiCorp registry or a local provider mirror.
-Tests use a mock provider for every plan, apply and teardown. All IDs, keys
-and domains in the tests are synthetic. No application, real credentials,
-account, images or AWS services are needed. Mock tests cannot establish
-real IAM access, pricing, service readiness or cleanup.
+The command copies only the source files into a temporary directory and
+uses an empty home, disabled AWS credentials and an explicit filesystem
+mirror. It runs formatting checks, validates both roots, runs Terraform tests
+with a mock AWS provider and tests the Python driver. The destroy test
+uses real local Terraform state with a synthetic built-in resource. It
+stubs AWS and binary downloads. No four-hour wait, remote backend, image
+publication, credentials or external inference is involved.
 
-## Resource stages
+## Deployment sequence
 
-The stages are cumulative within one state. Going backwards would remove
-resources. Do not use them as live commands.
+1. Take an exclusive local lock in a private directory per run. Pin a fresh
+   16-digit hex run ID, full Git revision, account, Ohio region and original
+   UTC start in an atomic checkpoint. Refuse prior runs, plan replacements,
+   target mismatches or failed preflight. Never reset a partially used run.
+2. Initialize the separate [control root](control/main.tf) with local
+   bootstrap state under that directory. Back it up privately for recovery.
+   It owns a versioned, private S3 bucket, encrypted with a dedicated
+   KMS key, an IAM-scoped CodeBuild project and a one-time EventBridge
+   schedule. The deadline is four hours from the original start including
+   provisioning. An update cannot extend it. Verify the exact timer and
+   refuse new stages with 15 minutes or less remaining.
+3. Bind the workload to the control output using the S3 backend, expected
+   bucket owner, account allowlist, encryption and native lockfile. Only
+   the workload uses this remote state. Retain the control state separately.
+4. Create disposable storage, pricing and demo identity records, two ECR
+   repositories, Cognito groups/users and OAuth-disabled clients. Only the
+   secret container belongs in Terraform. Provision demo passwords and the
+   model key through private SDK calls. Use the existing Java build, scan and
+   publish operations for ARM64 runtime and AMD64 portal images.
+5. Apply the AgentCore V2 runtime, check readiness and set retention on its
+   service-created log group. Apply two ECS Express services with bootstrap
+   origins, then bind each Cognito client to its own discovered HTTPS endpoint
+   and verify authenticated routing. No claim or decision is created.
 
-| Stage | Terraform configuration | Future operator checks between stages |
-| --- | --- | --- |
-| foundation | Private versioned S3 evidence, DynamoDB records, empty Secrets Manager secret, immutable ECR repositories, ECS cluster and admin-only Cognito users, groups and clients | Set secrets and passwords outside Terraform. Build and scan ARM64 runtime and AMD64 portal images from the same commit, push immutable SHA tags. |
-| runtime | IAM and one AgentCore V2 HTTP runtime for all four agents | Verify runtime readiness and set retention on the service-created log group. |
-| portals | Two ECS Express services with one task each, portal roles and logs | Verify distinct subnet zones, service ownership, health and HTTPS ingress. Only the customer can invoke AgentCore. |
-| login | Replace bootstrap origins and enable separate Cognito authorization-code callbacks | Match each origin to its actual ECS service before enabling login. Test role separation. |
+## Failure and teardown
 
-The Java runtime selects Mistral Medium in AWS. Only the secret ARN goes
-into its environment. Never supply model keys, passwords or login sessions
-through Terraform. Treat plans, outputs and state as private account data.
+The [driver](pipeline.py) requests the independent cleanup project on
+workload failure. An interruption while arming or a missing backend needs
+operator recovery. Never treat a missing state, expired timer, failed
+build or access denial as successful deletion. Preserve checkpoints.
 
-## Requirements before any live use
+At expiry Scheduler starts CodeBuild, independently of the Mac. The worker
+uses embedded, version-pinned configuration, downloads checksum-verified
+Terraform for Linux and uses the provider lockfile. It verifies the account,
+region, run and state object before two locked destroys. Only the isolated
+demo repositories and versioned evidence bucket opt into content deletion.
+The state bucket never does. Cleanup checks the exact AgentCore log group.
+One concurrent build is allowed. Scheduler retries delivery, not failed builds.
 
-1. Integrate the existing credit, identity, inventory, permission, quota and
-   clean-commit checks. Add encrypted, locked per-run state with recovery.
-2. Create and verify an independent four-hour cleanup schedule **first**.
-   The existing Lambda deletes CloudFormation stacks and cannot tear down
-   this graph. Design a scoped AWS-side destroy runner with durable state
-   access that survives a sleeping laptop. Keep its controls separate until
-   the workload is gone. Prevent concurrent manual and timed teardown.
-3. Wire the stage checks above into the launcher. Verify callback ownership,
-   image digests, private credential handling and rollback on partial failure.
-4. Reconcile service-managed roles, ECS revisions and AgentCore logs with
-   the baseline. Empty only owned ECR images and S3 versions before destroy.
-   Both force-delete switches are off. The demo secret uses immediate deletion.
-   Rehearse manual and timed cleanup separately, repeat teardown and verify
-   inventory twice before retiring the independent controls.
-5. Review Trivy findings before approval. The default uses SSE-S3, which
-   lacks customer-managed key control even when the scanner misses it.
-   An existing same-account Ohio KMS key is optional for evidence only.
-   DynamoDB recovery, customer-managed keys for the table, repositories
-   and secret, S3 access logging and ECS insights need a cost and security
-   decision. No paid monitoring or extra keys are provisioned by default.
+After confirming a successful worker and independently comparing the AWS
+inventory with the baseline, an operator can retire the controls. The
+driver removes the schedule first, checks again for a running worker,
+refuses foreign keys and active locks, drains only the known state and
+lock versions, then destroys and verifies the control root twice.
+Keep the private bootstrap state until the comparison succeeds. The
+automatic worker cannot retire its own recovery controls.
+
+## Live acceptance is still required
+
+Only the offline command is exposed. The bootstrap provider denies real
+accounts. Before enabling live use, bind the operator-reviewed account,
+credits, clean revision, quotas, temporary credentials, subnets, service
+operations and independent AWS inventory verifier to [operations.py](operations.py).
+The production adapter must account for service-managed revisions, identities
+and shared roles. Rehearse failure recovery and real scheduled cleanup in
+a separately authorized run. Mocked results do not prove cloud permissions.
+
+The configuration requires two different existing same-account Ohio KMS
+keys and an existing access-log destination with appropriate policies.
+The workload key covers evidence, records, images, application logs and
+the model secret. The other key protects state and cleanup logs. These
+external prerequisites remain after teardown. Review KMS, access logging,
+DynamoDB recovery, Container Insights, CodeBuild, image and service costs
+before use. Trial credit coverage has not been verified. No API keys,
+passwords, private plans or state files belong in this repository.

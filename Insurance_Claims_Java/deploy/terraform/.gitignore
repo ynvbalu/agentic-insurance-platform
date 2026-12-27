@@ -8,3 +8,6 @@ override.tf*
 *_override.tf*
 crash*.log
 .env*
+backend.tf.json
+*.tfbackend
+*.tfstate.d/

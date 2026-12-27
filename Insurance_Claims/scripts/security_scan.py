@@ -50,7 +50,19 @@ def risk(name, data):
         == "fec25c702dd3d32b0d2a6c0c0e7e07b1f584f846f988a3754b76913a9401b473"
     ):
         return None
+    # Only the all-zero sentinel can appear in these specific mock/deny files.
+    tf = "Insurance_Claims_Java/deploy/terraform/"
+    synthetic = name in {
+        tf + "control/tests/timer.tftest.hcl",
+        tf + "tests/stages.tftest.hcl",
+        tf + "tests/lifecycle.tftest.hcl",
+        tf + "test_pipeline.py",
+        tf + "control/versions.tf",
+        tf + "versions.tf",
+    }
     for match in ACCOUNT.finditer(name.encode() + b"\n" + data):
+        if synthetic and match.group() == b"0" * 12:
+            continue
         if match.group() != b"0" * 12 or not name.endswith(
             ("/tests/test_aws.py", "/tests/smoke_images.py")
         ):

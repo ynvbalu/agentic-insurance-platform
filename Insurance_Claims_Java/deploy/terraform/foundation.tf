@@ -1,6 +1,6 @@
 resource "aws_s3_bucket" "evidence" {
   bucket        = "claims-demo-${local.account}-${var.run_id}-evidence"
-  force_destroy = false
+  force_destroy = var.disposable
 }
 resource "aws_s3_bucket_public_access_block" "evidence" {
   bucket                  = aws_s3_bucket.evidence.id
@@ -21,13 +21,18 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "evidence" {
   bucket = aws_s3_bucket.evidence.id
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm     = var.evidence_key_arn == null ? "AES256" : "aws:kms"
+      sse_algorithm     = "aws:kms"
       kms_master_key_id = var.evidence_key_arn
     }
   }
 }
 resource "aws_dynamodb_table" "records" {
-  name         = "${local.prefix}-records"
+  name = "${local.prefix}-records"
+  point_in_time_recovery { enabled = true }
+  server_side_encryption {
+    enabled     = true
+    kms_key_arn = var.evidence_key_arn
+  }
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "collection"
   range_key    = "id"
@@ -42,20 +47,30 @@ resource "aws_dynamodb_table" "records" {
 # No secret version, API keys or passwords in state.
 resource "aws_secretsmanager_secret" "mistral" {
   name                    = "claims-demo/${var.run_id}/mistral"
+  kms_key_id              = var.evidence_key_arn
   recovery_window_in_days = 0
 }
 resource "aws_ecr_repository" "image" {
-  for_each             = toset(["portal", "runtime"])
-  name                 = "${local.prefix}-${each.key}"
-  force_delete         = false
+  for_each     = toset(["portal", "runtime"])
+  name         = "${local.prefix}-${each.key}"
+  force_delete = var.disposable
+  encryption_configuration {
+    encryption_type = "KMS"
+    kms_key         = var.evidence_key_arn
+  }
   image_tag_mutability = "IMMUTABLE"
   image_scanning_configuration { scan_on_push = true }
 }
 resource "aws_ecs_cluster" "demo" {
+  setting {
+    name  = "containerInsights"
+    value = "enabled"
+  }
   name = local.prefix
 }
 resource "aws_cognito_user_pool" "demo" {
   name = local.prefix
+  tags = { RunId = var.run_id }
   admin_create_user_config { allow_admin_create_user_only = true }
   account_recovery_setting {
     recovery_mechanism {
@@ -98,4 +113,42 @@ resource "aws_cognito_user_pool_client" "portal" {
   allowed_oauth_scopes                 = local.login ? ["openid"] : null
   callback_urls                        = local.login ? ["${var.origins[each.key]}/auth/callback"] : null
   logout_urls                          = local.login ? ["${var.origins[each.key]}/signed-out"] : null
+}
+
+# Only synthetic reference data and the demo login binding. Policies are
+# created through the adjuster portal and never managed as Terraform state.
+variable "pricing" {
+  type    = map(object({ part_cost = number, labor_hours = number }))
+  default = {}
+  validation {
+    condition     = alltrue([for v in values(var.pricing) : v.part_cost >= 0 && v.labor_hours >= 0])
+    error_message = "Invalid price list."
+  }
+}
+resource "aws_dynamodb_table_item" "seed" {
+  for_each = merge({ for k, v in var.pricing : "price/${k}" => { collection = "parts_pricing", id = k, document = jsonencode(v) } }, {
+    customer = { collection = "demo_identity", id = "customer", document = jsonencode({ subject = aws_cognito_user.demo["customer"].sub }) }
+  })
+  table_name = aws_dynamodb_table.records.name
+  hash_key   = "collection"
+  range_key  = "id"
+  item = jsonencode({
+    collection = { S = each.value.collection }, id = { S = each.value.id },
+    revision   = { N = "1" }, document = { S = each.value.document }
+  })
+}
+output "pool_id" { value = aws_cognito_user_pool.demo.id }
+output "model_secret" { value = aws_secretsmanager_secret.mistral.arn }
+
+variable "audit_bucket" {
+  type = string
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.audit_bucket)) && !startswith(var.audit_bucket, "claims-demo-") && !startswith(var.audit_bucket, "claims-tf-")
+    error_message = "Use a separate, approved access-log destination."
+  }
+}
+resource "aws_s3_bucket_logging" "evidence" {
+  bucket        = aws_s3_bucket.evidence.id
+  target_bucket = var.audit_bucket
+  target_prefix = "claims/${var.run_id}/evidence/"
 }

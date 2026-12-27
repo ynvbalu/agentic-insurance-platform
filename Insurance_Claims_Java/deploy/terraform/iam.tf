@@ -38,6 +38,7 @@ resource "aws_iam_role_policy" "runtime" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = concat(local.evidence_key_grants.runtime, [local.records, local.ecr_token, local.pull.runtime,
+      { Effect = "Allow", Action = "kms:Decrypt", Resource = var.evidence_key_arn, Condition = { StringEquals = { "kms:ViaService" = "secretsmanager.us-east-2.amazonaws.com", "kms:EncryptionContext:SecretARN" = aws_secretsmanager_secret.mistral.arn } } },
       { Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = aws_secretsmanager_secret.mistral.arn },
       { Effect = "Allow", Action = "s3:GetObject", Resource = local.photos },
       { Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams", "logs:CreateLogGroup"], Resource = "arn:aws:logs:us-east-2:${local.account}:log-group:/aws/bedrock-agentcore/runtimes/claims_${var.run_id}-*" }
@@ -71,7 +72,7 @@ resource "aws_iam_role_policy" "portal" {
 }
 
 locals {
-  evidence_key_grants = { for role in ["customer", "adjuster", "runtime"] : role => var.evidence_key_arn == null ? [] : [{
+  evidence_key_grants = { for role in ["customer", "adjuster", "runtime"] : role => [{
     Effect   = "Allow"
     Resource = var.evidence_key_arn
     Action   = role == "customer" ? ["kms:Decrypt", "kms:GenerateDataKey"] : ["kms:Decrypt"]

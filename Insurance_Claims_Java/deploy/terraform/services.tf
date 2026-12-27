@@ -25,6 +25,7 @@ resource "aws_bedrockagentcore_agent_runtime" "claims" {
 resource "aws_cloudwatch_log_group" "portal" {
   for_each          = local.portals
   name              = "/claims-demo/${var.run_id}/${each.key}"
+  kms_key_id        = var.evidence_key_arn
   retention_in_days = 1
 }
 
@@ -69,3 +70,8 @@ output "ingress" {
 output "repositories" {
   value = { for k, v in aws_ecr_repository.image : k => v.repository_url }
 }
+output "runtime_id" { value = one(aws_bedrockagentcore_agent_runtime.claims[*].agent_runtime_id) }
+output "service_arns" { value = { for k, v in aws_ecs_express_gateway_service.portal : k => v.service_arn } }
+output "client_ids" { value = { for k, v in aws_cognito_user_pool_client.portal : k => v.id } }
+output "cluster_arn" { value = aws_ecs_cluster.demo.arn }
+output "login_domain" { value = "https://${aws_cognito_user_pool_domain.demo.domain}.auth.us-east-2.amazoncognito.com" }
