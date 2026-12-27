@@ -18,7 +18,7 @@ os.chdir(Path(__file__).resolve().parents[1])
 os.umask(0o077)
 run = "browser-" + uuid.uuid4().hex[:6]
 f = Path(".local") / run
-f.mkdir(mode=0o700)
+f.mkdir(mode=0o700, parents=True)
 os.environ["CLAIMS_TEST_RUN"] = run
 out = f / "negative.json"
 print(run)
