@@ -54,7 +54,7 @@ resource "aws_iam_role_policy" "cleanup" {
     Version = "2012-10-17"
     Statement = concat([{
       Sid                                    = "StateKey", Effect = "Allow", Action = ["kms:Decrypt", "kms:GenerateDataKey"]
-      Resource                               = var.state_key_arn
+      Resource                               = aws_kms_key.demo["state"].arn
       Condition                              = { StringEquals = { "kms:ViaService" = "s3.us-east-2.amazonaws.com", "kms:CallerAccount" = local.account } }
       }], [for id, g in local.grants : { Sid = id, Effect = "Allow", Action = g[0], Resource = g[1] }], [{
       Sid                                    = "Login", Effect = "Allow"

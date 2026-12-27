@@ -31,7 +31,7 @@ locals {
   region    = "us-east-2"
   backend = {
     region  = local.region, bucket = local.bucket, key = local.state_key,
-    encrypt = true, kms_key_id = var.state_key_arn, use_lockfile = true, allowed_account_ids = [local.account], expected_bucket_owner = local.account
+    encrypt = true, kms_key_id = aws_kms_key.demo["state"].arn, use_lockfile = true, allowed_account_ids = [local.account], expected_bucket_owner = local.account
   }
 }
 resource "terraform_data" "identity" {
@@ -47,7 +47,7 @@ resource "terraform_data" "identity" {
 resource "aws_s3_bucket" "state" {
   bucket        = local.bucket
   force_destroy = false
-  depends_on    = [terraform_data.identity]
+  depends_on    = [aws_kms_key.demo["state"], aws_s3_bucket_policy.audit]
 }
 resource "aws_s3_bucket_versioning" "state" {
   bucket = aws_s3_bucket.state.id
@@ -69,7 +69,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm     = "aws:kms"
-      kms_master_key_id = var.state_key_arn
+      kms_master_key_id = aws_kms_key.demo["state"].arn
     }
   }
 }
@@ -88,35 +88,13 @@ resource "aws_s3_bucket_policy" "tls" {
 output "workload_backend" {
   sensitive  = true
   value      = local.backend
-  depends_on = [aws_s3_bucket_versioning.state, aws_s3_bucket_policy.tls, aws_s3_bucket_server_side_encryption_configuration.state, aws_s3_bucket_ownership_controls.state, aws_scheduler_schedule.expiry]
+  depends_on = [aws_s3_bucket_versioning.state, aws_s3_bucket_policy.tls, aws_s3_bucket_server_side_encryption_configuration.state, aws_s3_bucket_ownership_controls.state, aws_scheduler_schedule.expiry, aws_s3_bucket_logging.state]
 }
 output "deadline" { value = local.expires }
 
-variable "state_key_arn" {
-  type = string
-  validation {
-    condition     = can(regex("^arn:aws:kms:us-east-2:${local.account}:key/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}|mrk-[a-f0-9]{32})$", var.state_key_arn))
-    error_message = "State requires an existing same-account Ohio KMS key."
-  }
-}
-
-variable "audit_bucket" {
-  type = string
-  validation {
-    condition     = can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.audit_bucket)) && !startswith(var.audit_bucket, "claims-demo-") && !startswith(var.audit_bucket, "claims-tf-")
-    error_message = "Use a separate, approved access-log destination."
-  }
-}
 resource "aws_s3_bucket_logging" "state" {
   bucket        = aws_s3_bucket.state.id
-  target_bucket = var.audit_bucket
+  target_bucket = aws_s3_bucket.audit.bucket
   target_prefix = "claims/${var.run_id}/state/"
-}
-
-variable "workload_key_arn" {
-  type = string
-  validation {
-    condition     = var.workload_key_arn != var.state_key_arn && startswith(var.workload_key_arn, "arn:aws:kms:us-east-2:${local.account}:key/")
-    error_message = "Keep state encryption separate from the workload."
-  }
+  depends_on    = [aws_s3_bucket_policy.audit]
 }

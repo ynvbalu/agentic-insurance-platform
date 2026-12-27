@@ -26,19 +26,25 @@ class Rehearsal(unittest.TestCase):
         self.ops = Mock()
         self.ops.preflight.return_value = {
             "credits_ok": True,
-            "workload_key_arn": KEY.replace("aaaaaaaa", "bbbbbbbb"),
-            "audit_bucket": "mock-audit",
             "baseline_ok": True,
             "quotas_ok": True,
             "permissions_ok": True,
             "clean_revision": True,
-            "state_key_arn": KEY,
             "subnets": ["subnet-aaaaaaaa", "subnet-bbbbbbbb"],
             "pricing": {"hood": {"part_cost": 600, "labor_hours": 3}},
         }
         self.ops.timer_verified.return_value = True
         self.clock = Mock(return_value=NOW)
+        self.ops.key_status.return_value = {
+            "state": "PendingDeletion",
+            "workload": "PendingDeletion",
+        }
         self.outputs = {
+            "demo_security": {
+                "workload_key_arn": KEY.replace("aaaaaaaa", "bbbbbbbb"),
+                "audit_bucket": f"claims-audit-{ACCOUNT}-{RUN}",
+                "state_key_arn": KEY,
+            },
             "workload_backend": {
                 "region": "us-east-2",
                 "bucket": f"claims-tf-{ACCOUNT}-{RUN}",
@@ -175,6 +181,39 @@ class Rehearsal(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.exercise()
         self.assertFalse(self.actions)
+
+    def test_foreign_bucket(self):
+        self.outputs["demo_security"]["audit_bucket"] = "unrelated"
+        with self.assertRaisesRegex(ValueError, "Wrong audit"):
+            self.exercise()
+        self.assertEqual(self.actions, ["arm"])
+
+    def test_reused_key(self):
+        self.outputs["demo_security"]["workload_key_arn"] = KEY
+        with self.assertRaisesRegex(ValueError, "KMS"):
+            self.exercise()
+
+    def test_key_status(self):
+        aws = Mock(account=ACCOUNT)
+        ops = Operations(aws, Mock(), Mock(), None, {}, Mock())
+        state = {"account": ACCOUNT, **self.outputs["demo_security"]}
+        kms = aws.return_value
+        kms.exceptions.NotFoundException = KeyError
+        kms.describe_key.side_effect = [
+            {"KeyMetadata": {"Arn": KEY, "KeyState": "PendingDeletion"}},
+            KeyError(),
+        ]
+        self.assertEqual(
+            ops.key_status(state), {"state": "PendingDeletion", "workload": "Deleted"}
+        )
+        kms.describe_key.side_effect = [
+            {"KeyMetadata": {"Arn": KEY, "KeyState": "Enabled"}}
+        ]
+        with self.assertRaisesRegex(ValueError, "deletion"):
+            ops.key_status(state)
+        kms.describe_key.side_effect = PermissionError
+        with self.assertRaises(PermissionError):
+            ops.key_status(state)
 
     def test_timer_missing(self):
         self.ops.timer_verified.return_value = False

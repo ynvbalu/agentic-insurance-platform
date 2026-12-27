@@ -143,8 +143,8 @@ output "model_secret" { value = aws_secretsmanager_secret.mistral.arn }
 variable "audit_bucket" {
   type = string
   validation {
-    condition     = can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.audit_bucket)) && !startswith(var.audit_bucket, "claims-demo-") && !startswith(var.audit_bucket, "claims-tf-")
-    error_message = "Use a separate, approved access-log destination."
+    condition     = var.audit_bucket == "claims-audit-${local.account}-${var.run_id}"
+    error_message = "Only the matching run's audit bucket is permitted."
   }
 }
 resource "aws_s3_bucket_logging" "evidence" {

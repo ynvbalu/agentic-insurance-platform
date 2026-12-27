@@ -169,3 +169,27 @@ class Operations:
                 **target, Delete={"Objects": objects[i : i + 1000]}
             )
             require(not result.get("Errors"), "State version deletion failed")
+
+    def key_status(self, state):
+        """Only missing keys or confirmed pending deletion satisfy teardown."""
+        require(self.aws.account == state["account"], "Wrong operator")
+        kms = self.aws("kms")
+        result = {}
+        for role in ("state", "workload"):
+            arn = state[role + "_key_arn"]
+            require(
+                arn.startswith(f"arn:aws:kms:{REGION}:{self.aws.account}:key/"),
+                "Unexpected key owner",
+            )
+            try:
+                metadata = kms.describe_key(KeyId=arn)["KeyMetadata"]
+            except kms.exceptions.NotFoundException:
+                result[role] = "Deleted"
+            else:
+                require(
+                    metadata["Arn"] == arn
+                    and metadata["KeyState"] == "PendingDeletion",
+                    "KMS key deletion not confirmed",
+                )
+                result[role] = "PendingDeletion"
+        return result

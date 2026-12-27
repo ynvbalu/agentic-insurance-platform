@@ -83,11 +83,37 @@ The production adapter must account for service-managed revisions, identities
 and shared roles. Rehearse failure recovery and real scheduled cleanup in
 a separately authorized run. Mocked results do not prove cloud permissions.
 
-The configuration requires two different existing same-account Ohio KMS
-keys and an existing access-log destination with appropriate policies.
-The workload key covers evidence, records, images, application logs and
-the model secret. The other key protects state and cleanup logs. These
-external prerequisites remain after teardown. Review KMS, access logging,
+## Demo-owned encryption and audit storage
+
+The [control root](control/security.tf) creates two rotating symmetric keys
+and one private, versioned audit bucket per run. The workload key protects
+evidence, records, images, portal logs and the model secret. The other key
+protects workload state and cleanup logs. No external key or audit bucket
+is required. Account and region checks reject mismatched outputs.
+
+The state and evidence buckets deliver to separate prefixes. The destination
+policy allows S3 log delivery only from those sources in the same account
+and denies insecure transport. Two Trivy exceptions apply only to the
+destination. AWS-0089 avoids recursive logging and AWS-0132 allows the
+[SSE-S3 encryption required by S3 log delivery](https://docs.aws.amazon.com/AmazonS3/latest/userguide/enable-server-access-logging.html).
+Source encryption and logging checks remain enabled.
+
+The four-hour worker deletes the workload. Finish the operator retirement
+step after every demo, including timed runs. It removes state logging,
+purges the dedicated audit bucket including object versions, deletes the
+bucket and schedules both keys for deletion. This destroys the audit trail.
+The worker has no permission to delete the recovery controls or keys.
+
+[AWS KMS deletion](https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html)
+is asynchronous. Terraform requests seven days, the minimum. The private
+checkpoint records each exact key as PendingDeletion or Deleted. A retired
+run may still have two pending keys. Recheck the original key ARNs after
+the waiting period. Only a verified missing key counts as Deleted. The
+inventory comparison must tolerate only these exact pending keys and
+still report all other differences. Access errors or enabled keys fail
+verification. Preserve private control state for recovery on any failure.
+
+Review KMS, access logging,
 DynamoDB recovery, Container Insights, CodeBuild, image and service costs
 before use. Trial credit coverage has not been verified. No API keys,
 passwords, private plans or state files belong in this repository.

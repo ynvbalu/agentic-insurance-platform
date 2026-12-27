@@ -16,7 +16,7 @@ locals {
 }
 resource "aws_cloudwatch_log_group" "cleanup" {
   name              = "/claims-tf/${var.run_id}/cleanup"
-  kms_key_id        = var.state_key_arn
+  kms_key_id        = aws_kms_key.demo["state"].arn
   retention_in_days = 1
 }
 resource "aws_codebuild_project" "cleanup" {
@@ -36,7 +36,7 @@ resource "aws_codebuild_project" "cleanup" {
     image           = "aws/codebuild/standard:7.0"
     privileged_mode = false
     dynamic "environment_variable" {
-      for_each = { TF_VAR_run_id = var.run_id, TF_VAR_audit_bucket = var.audit_bucket, TF_VAR_evidence_key_arn = var.workload_key_arn, TF_VAR_disposable = "true", TF_VAR_expected_account = local.account, TF_VAR_revision = var.revision, EXPECTED_ACCOUNT = local.account, STATE_BUCKET = local.bucket, STATE_KEY = local.state_key }
+      for_each = { TF_VAR_run_id = var.run_id, TF_VAR_audit_bucket = aws_s3_bucket.audit.bucket, TF_VAR_evidence_key_arn = aws_kms_key.demo["workload"].arn, TF_VAR_disposable = "true", TF_VAR_expected_account = local.account, TF_VAR_revision = var.revision, EXPECTED_ACCOUNT = local.account, STATE_BUCKET = local.bucket, STATE_KEY = local.state_key }
       content {
         name  = environment_variable.key
         value = environment_variable.value

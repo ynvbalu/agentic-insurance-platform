@@ -130,6 +130,7 @@ class Terraform:
             "iam.tf",
             ".terraform.lock.hcl",
             "control/main.tf",
+            "control/security.tf",
             "control/roles.tf",
             "control/timer.tf",
             "control/destroy.sh",
@@ -205,7 +206,6 @@ def deploy(folder, state, ops, clock, tf):
         and options["clean_revision"],
         "Preflight failed",
     )
-    state["state_key_arn"] = options["state_key_arn"]
     fixed = {k: state[k] for k in ("run_id", "revision")}
 
     def mark(phase):
@@ -225,22 +225,34 @@ def deploy(folder, state, ops, clock, tf):
     mark("arming")
     controls = tf.apply(
         tf.control,
-        dict(
-            fixed,
-            audit_bucket=options["audit_bucket"],
-            workload_key_arn=options["workload_key_arn"],
-            started_at=state["started_at"],
-            state_key_arn=state["state_key_arn"],
-        ),
+        dict(fixed, started_at=state["started_at"]),
         time_guard,
     )
+    security = controls["demo_security"]
+    expected = f"claims-audit-{state['account']}-{state['run_id']}"
+    require(security["audit_bucket"] == expected, "Wrong audit destination")
+    keys = [security[k] for k in ("state_key_arn", "workload_key_arn")]
+    require(
+        len(set(keys)) == 2
+        and all(
+            re.fullmatch(
+                f"arn:aws:kms:us-east-2:{state['account']}:key/"
+                + r"[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}",
+                k,
+            )
+            for k in keys
+        ),
+        "Unexpected KMS outputs",
+    )
+    state.update(state_key_arn=keys[0], workload_key_arn=keys[1], audit_bucket=expected)
+    mark("armed")
     private_json(tf.work / "backend.tf.json", backend(state, controls))
     guard()
     args = dict(
         fixed,
         disposable=True,
-        audit_bucket=options["audit_bucket"],
-        evidence_key_arn=options["workload_key_arn"],
+        audit_bucket=state["audit_bucket"],
+        evidence_key_arn=state["workload_key_arn"],
         expected_account=state["account"],
         pricing=options["pricing"],
     )
@@ -277,35 +289,36 @@ def retire(folder, state, ops, tf):
         state["phase"] in {"ready", "cleanup-required", "retiring", "retired"},
         "Unverified run",
     )
-    if state["phase"] == "retired":
+    if state["phase"] not in {"retiring", "retired"}:
+        require(ops.worker_finished(state), "Worker running or unsuccessful")
         require(
-            ops.inventory_matches(state, final=True),
-            "Inventory changed after retirement",
+            ops.inventory_matches(state, final=False), "Unexpected resources remain"
         )
-        return
-    require(ops.worker_finished(state), "Worker running or unsuccessful")
-    require(ops.inventory_matches(state, final=False), "Unexpected resources remain")
-    require(
-        not tf.command(tf.work, "state", "list").strip(), "Workload state not empty"
-    )
-    state["phase"] = "retiring"
-    private_json(folder / "checkpoint.json", state)
-    # Remove the trigger first. The independent state and worker survive a failed check.
-    tf.command(
-        tf.control,
-        "destroy",
-        "-target=aws_scheduler_schedule.expiry",
-        "-auto-approve",
-        "-lock-timeout=60s",
-    )
-    require(ops.worker_finished(state), "Scheduled cleanup in progress")
-    ops.drain_state_versions(state)
-    for _ in range(2):
-        tf.command(tf.control, "destroy", "-auto-approve", "-lock-timeout=60s")
+        require(
+            not tf.command(tf.work, "state", "list").strip(), "Workload state not empty"
+        )
+        # Retire the schedule before draining versioned state. On interruption,
+        # never require an already deleted backend or worker to exist.
+        tf.command(
+            tf.control,
+            "destroy",
+            "-target=aws_scheduler_schedule.expiry",
+            "-auto-approve",
+            "-lock-timeout=60s",
+        )
+        require(ops.worker_finished(state), "Scheduled cleanup in progress")
+        ops.drain_state_versions(state)
+        state["phase"] = "retiring"
+        private_json(folder / "checkpoint.json", state)
+    for _ in range(1 if state["phase"] == "retired" else 2):
+        if state["phase"] != "retired":
+            tf.command(tf.control, "destroy", "-auto-approve", "-lock-timeout=60s")
         require(
             not tf.command(tf.control, "state", "list").strip(),
             "Controls still present",
         )
+        state["key_status"] = ops.key_status(state)
+        private_json(folder / "checkpoint.json", state)
         require(ops.inventory_matches(state, final=True), "Final inventory mismatch")
     state["phase"] = "retired"
     private_json(folder / "checkpoint.json", state)

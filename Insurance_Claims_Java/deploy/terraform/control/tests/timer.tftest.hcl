@@ -1,19 +1,36 @@
 mock_provider "aws" {
+  override_resource {
+    target = aws_kms_key.demo["state"]
+    values = { arn = "arn:aws:kms:us-east-2:000000000000:key/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" }
+  }
+  override_resource {
+    target = aws_kms_key.demo["workload"]
+    values = { arn = "arn:aws:kms:us-east-2:000000000000:key/bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee" }
+  }
   mock_data "aws_caller_identity" { defaults = { account_id = "000000000000" } }
   mock_resource "aws_s3_bucket" { defaults = { id = "mock", arn = "arn:aws:s3:::mock" } }
   mock_resource "aws_iam_role" { defaults = { arn = "arn:aws:iam::000000000000:role/mock" } }
   mock_resource "aws_codebuild_project" { defaults = { arn = "arn:aws:codebuild:us-east-2:000000000000:project/mock" } }
 }
 variables {
-  audit_bucket     = "test-access-log-destination"
-  workload_key_arn = "arn:aws:kms:us-east-2:000000000000:key/bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee"
-  state_key_arn    = "arn:aws:kms:us-east-2:000000000000:key/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
-  run_id           = "abcdef0123456789"
-  revision         = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-  started_at       = "2026-12-31T22:30:00Z"
+  run_id     = "abcdef0123456789"
+  revision   = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  started_at = "2026-12-31T22:30:00Z"
 }
 run "arm" {
   command = apply
+  assert {
+    condition     = length(aws_kms_key.demo) == 2 && output.demo_security.state_key_arn != output.demo_security.workload_key_arn && alltrue([for key in aws_kms_key.demo : key.enable_key_rotation && key.deletion_window_in_days == 7 && key.tags.RunId == var.run_id]) && output.workload_backend.kms_key_id == output.demo_security.state_key_arn
+    error_message = "Both keys must be distinct, run-scoped and scheduled for minimum-delay deletion."
+  }
+  assert {
+    condition     = aws_s3_bucket.audit.force_destroy && !aws_s3_bucket.state.force_destroy && aws_s3_bucket_versioning.audit.versioning_configuration[0].status == "Enabled" && aws_s3_bucket_public_access_block.audit.restrict_public_buckets && aws_s3_bucket_ownership_controls.audit.rule[0].object_ownership == "BucketOwnerEnforced" && one(aws_s3_bucket_server_side_encryption_configuration.audit.rule).apply_server_side_encryption_by_default[0].sse_algorithm == "AES256" && aws_s3_bucket_logging.state.target_bucket == output.demo_security.audit_bucket
+    error_message = "The audit destination must be private, encrypted, disposable and versioned."
+  }
+  assert {
+    condition     = alltrue([for id, arn in local.sources : length([for s in jsondecode(aws_s3_bucket_policy.audit.policy).Statement : s if try(s.Effect == "Allow" && s.Principal.Service == "logging.s3.amazonaws.com" && s.Action == "s3:PutObject" && s.Resource == "${local.audit_arn}/claims/${var.run_id}/${id}/*" && s.Condition.ArnEquals["aws:SourceArn"] == arn && s.Condition.StringEquals["aws:SourceAccount"] == local.account, false)]) == 1]) && length(jsondecode(aws_s3_bucket_policy.audit.policy).Statement) == 3
+    error_message = "Only the two demo buckets can deliver logs to their own prefixes."
+  }
   assert {
     condition     = aws_scheduler_schedule.expiry.schedule_expression == "at(2027-01-01T02:30:00)" && aws_scheduler_schedule.expiry.state == "ENABLED" && aws_scheduler_schedule.expiry.schedule_expression_timezone == "UTC" && aws_scheduler_schedule.expiry.flexible_time_window[0].mode == "OFF"
     error_message = "Expected exactly four hours including provisioning."

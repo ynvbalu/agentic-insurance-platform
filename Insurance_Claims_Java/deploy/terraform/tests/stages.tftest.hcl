@@ -20,7 +20,7 @@ mock_provider "aws" {
 }
 
 variables {
-  audit_bucket     = "test-access-log-destination"
+  audit_bucket     = "claims-audit-000000000000-abcdef0123456789"
   evidence_key_arn = "arn:aws:kms:us-east-2:000000000000:key/bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee"
   run_id           = "abcdef0123456789"
   revision         = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -124,4 +124,10 @@ run "wrong_region_key" {
   command = plan
   variables { evidence_key_arn = "arn:aws:kms:us-west-2:000000000000:key/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" }
   expect_failures = [var.evidence_key_arn]
+}
+
+run "reject_foreign_audit" {
+  command = plan
+  variables { audit_bucket = "unrelated-audit-destination" }
+  expect_failures = [var.audit_bucket]
 }
