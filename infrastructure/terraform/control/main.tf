@@ -40,7 +40,7 @@ locals {
   region    = "us-east-2"
   backend = {
     region  = local.region, bucket = local.bucket, key = local.state_key,
-    encrypt = true, kms_key_id = aws_kms_key.demo["state"].arn, use_lockfile = true, allowed_account_ids = [local.account], expected_bucket_owner = local.account
+    encrypt = true, kms_key_id = aws_kms_key.demo["state"].arn, use_lockfile = true, allowed_account_ids = [local.account]
   }
 }
 resource "terraform_data" "identity" {

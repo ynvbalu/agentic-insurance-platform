@@ -121,7 +121,28 @@ def matches(aws, state, *, final, current=None):
         aws, state, set(current["role"]) - set(state["baseline"]["role"])
     )
     state["retained_service_linked_roles"] = linked
-    pending = differences(state, current, final=final, linked=linked)
+    # DynamoDB can provision its own managed key on first use even when
+    # the table uses our customer key. Keep the original baseline intact.
+    retained = []
+    if state.get("foundation_started"):
+        added = set(current["kms"]) - set(state["baseline"]["kms"])
+        for arn in added - {state.get("state_key_arn"), state.get("workload_key_arn")}:
+            if not arn.startswith(f"arn:aws:kms:{REGION}:{aws.account}:key/"):
+                continue
+            kms = aws("kms")
+            info = kms.describe_key(KeyId=arn)["KeyMetadata"]
+            if info["Arn"] != arn or info["KeyManager"] != "AWS":
+                continue
+            aliases = kms.list_aliases(KeyId=arn)["Aliases"]
+            if any(
+                a["AliasName"] == "alias/aws/dynamodb"
+                and a.get("TargetKeyId") == info["KeyId"]
+                for a in aliases
+            ):
+                retained.append(arn)
+    state["retained_aws_managed_keys"] = sorted(retained)
+    checked = dict(current, kms=sorted(set(current["kms"]) - set(retained)))
+    pending = differences(state, checked, final=final, linked=linked)
     if not domain_absent(aws, state["run_id"]):
         pending.append("login-domain")
     state["pending_categories"] = pending

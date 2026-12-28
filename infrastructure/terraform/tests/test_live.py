@@ -195,6 +195,36 @@ class LiveAdapter(unittest.TestCase):
             ["kms"],
         )
 
+    def test_only_verified_dynamodb_service_key_is_retained(self):
+        aws = Mock(account=sample()["account"])
+        arn = f"arn:aws:kms:us-east-2:{aws.account}:key/managed"
+        original = baseline()
+        self.state.update(foundation_started=True, baseline=original)
+        current = dict(original, kms=[arn])
+        info = {"Arn": arn, "KeyManager": "AWS", "KeyId": "managed"}
+        alias = {"AliasName": "alias/aws/dynamodb", "TargetKeyId": "managed"}
+        aws.return_value.describe_key.return_value = {"KeyMetadata": info}
+        aws.return_value.list_aliases.return_value = {"Aliases": [alias]}
+        with (
+            patch.object(live_inventory, "verified_linked_roles", return_value=[]),
+            patch.object(live_inventory, "domain_absent", return_value=True),
+        ):
+
+            def verify():
+                return live_inventory.matches(
+                    aws, self.state, final=True, current=current
+                )
+
+            self.assertTrue(verify())
+            self.assertEqual(self.state["retained_aws_managed_keys"], [arn])
+            self.assertEqual(original, baseline())
+            self.assertEqual(current["kms"], [arn])
+            info["KeyManager"] = "CUSTOMER"
+            self.assertFalse(verify())
+            info["KeyManager"] = "AWS"
+            alias["AliasName"] = "alias/aws/other"
+            self.assertFalse(verify())
+
     def test_preexisting_run_blocks_creation(self):
         before = baseline()
         live_inventory.baseline_ready(self.state, before)

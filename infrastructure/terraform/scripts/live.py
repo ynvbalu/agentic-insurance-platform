@@ -168,7 +168,31 @@ class ReviewedTerraform(pipeline.Terraform):
     def __init__(self, folder, state, aws):
         super().__init__(folder)
         self.folder, self.state = folder, state
+        self.aws = aws
         self.credentials = lambda: credentials(aws)
+
+    def command(self, root, *args):
+        if root == self.work and args[0] == "init":
+            # Terraform's S3 backend has no expected_bucket_owner argument.
+            # Bind the exact backend and verify ownership before accessing state.
+            state = self.state
+            config = json.loads((root / "backend.tf.json").read_text())
+            checked = pipeline.backend(
+                state,
+                {
+                    "workload_backend": config["terraform"]["backend"]["s3"],
+                    "deadline": pipeline.deadline(state).isoformat(),
+                },
+            )
+            require(
+                config == checked and self.aws.account == state["account"],
+                "Wrong state target",
+            )
+            self.aws("s3").head_bucket(
+                Bucket=checked["terraform"]["backend"]["s3"]["bucket"],
+                ExpectedBucketOwner=state["account"],
+            )
+        return super().command(root, *args)
 
     def apply(self, root, values, guard):
         result = super().apply(root, values, guard)

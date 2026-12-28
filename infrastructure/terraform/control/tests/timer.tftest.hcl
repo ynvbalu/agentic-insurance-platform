@@ -41,7 +41,7 @@ run "arm" {
     error_message = "Expected one serialized non-privileged cleanup project."
   }
   assert {
-    condition     = output.workload_backend.use_lockfile && output.workload_backend.encrypt && aws_s3_bucket_versioning.state.versioning_configuration[0].status == "Enabled" && !aws_s3_bucket.state.force_destroy && output.workload_backend.key == "runs/${var.run_id}/workload.tfstate"
+    condition     = !contains(keys(output.workload_backend), "expected_bucket_owner") && output.workload_backend.use_lockfile && output.workload_backend.encrypt && aws_s3_bucket_versioning.state.versioning_configuration[0].status == "Enabled" && !aws_s3_bucket.state.force_destroy && output.workload_backend.key == "runs/${var.run_id}/workload.tfstate"
     error_message = "Workload state must be encrypted, locked, versioned and isolated."
   }
   assert {

@@ -50,7 +50,6 @@ class Rehearsal(unittest.TestCase):
                 "bucket": f"claims-tf-{ACCOUNT}-{RUN}",
                 "key": f"runs/{RUN}/workload.tfstate",
                 "allowed_account_ids": [ACCOUNT],
-                "expected_bucket_owner": ACCOUNT,
                 "encrypt": True,
                 "use_lockfile": True,
                 "kms_key_id": KEY,
@@ -335,6 +334,38 @@ class Rehearsal(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.exercise()
         self.assertEqual(self.actions, ["arm"])
+
+    def test_owner_check_precedes_backend_init(self):
+        import live
+        from pipeline import backend, private_json
+
+        state = {
+            "account": ACCOUNT,
+            "run_id": RUN,
+            "started_at": "2026-12-31T22:30:00Z",
+            "state_key_arn": KEY,
+        }
+        aws = Mock(account=ACCOUNT)
+        tf = live.ReviewedTerraform(self.home, state, aws)
+        cfg = backend(state, self.outputs)
+        private_json(tf.work / "backend.tf.json", cfg)
+        with patch.object(Terraform, "command") as execute:
+            head = aws.return_value.head_bucket
+            head.side_effect = PermissionError
+            with self.assertRaises(PermissionError):
+                tf.command(tf.work, "init")
+            head.assert_called_once_with(
+                Bucket=f"claims-tf-{ACCOUNT}-{RUN}", ExpectedBucketOwner=ACCOUNT
+            )
+            execute.assert_not_called()
+            head.side_effect = None
+            tf.command(tf.work, "init")
+            execute.assert_called_once()
+            cfg["terraform"]["backend"]["s3"]["expected_bucket_owner"] = ACCOUNT
+            private_json(tf.work / "backend.tf.json", cfg)
+            with self.assertRaisesRegex(ValueError, "Unsafe backend"):
+                tf.command(tf.work, "init")
+            execute.assert_called_once()
 
     def test_lock_disabled(self):
         self.outputs["workload_backend"]["use_lockfile"] = False

@@ -109,7 +109,6 @@ def backend(state, outputs):
             "bucket": f"claims-tf-{account}-{run}",
             "key": f"runs/{run}/workload.tfstate",
             "allowed_account_ids": [account],
-            "expected_bucket_owner": account,
             "encrypt": True,
             "use_lockfile": True,
             "kms_key_id": state["state_key_arn"],
