@@ -1,5 +1,18 @@
 # Shared guide for Codex and Claude Code
 
+## Choose the path first
+
+For local work use `./demo local status --implementation java` or the Python
+equivalent. Start one language at a time. For AWS work confirm both selections
+with the operator, then run the corresponding [offline preview](../README.md#choose-an-application-and-deployment-engine).
+The legacy `./demo aws` commands always use CloudFormation. Keep Terraform
+runs on the unified commands, including during recovery. Use only the original
+checkpoint, verify the timer before workloads and budget time for two destroys
+and independent verification. Never run the live matrix in parallel.
+
+Codex checks the local workflow with synthetic fixtures. Independent Claude Code
+validation is deferred. Tell users when CI or live acceptance remains unverified.
+
 Use this workflow when someone asks to set up the application, demonstrate
 a claim and help deploy it to their AWS account. Start with the requested
 stage. Respect any stop point. If the user only asks for a plan, describe
@@ -23,7 +36,7 @@ data, run directories, reports and credentials private.
 2. For a local run, check for an existing `.venv`, `.env`, local database and
    listeners on ports 8001 and 8002. Identify their owners before starting
    processes. Reuse healthy instances from this checkout. Keep existing data.
-3. For an AWS request, look for private run checkpoints in `applications/python/.local/aws-runs/`.
+3. For an AWS request, look for private run checkpoints in `applications/python/.local/aws-runs/` and `.local/terraform-runs/`.
    Before any live action, reconcile the intended account, region, run ID,
    deadline, stack IDs and original inventory with authorized live reads.
    A missing local checkpoint does not establish that the account is empty.
@@ -39,7 +52,7 @@ data, run directories, reports and credentials private.
 3. Follow the [walkthrough](DEMO_WALKTHROUGH.md). Explain each observed
    handoff and pause for the user's adjuster decision. Verify the customer
    result and generate the reports before stopping managed portals.
-4. For AWS, start with `./demo aws plan`. Follow [deployment](AWS_DEPLOYMENT.md).
+4. For AWS, preview the selected pair from the root. Follow [deployment](AWS_DEPLOYMENT.md).
    Obtain authorization for live reads. Review the account, region, credits,
    costs, timer, teardown and failure recovery before explicit provisioning
    approval. An offline preview never grants permission to deploy.

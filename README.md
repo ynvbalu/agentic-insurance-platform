@@ -6,12 +6,24 @@ a decision. This demo uses **Google Agent Development Kit (ADK)** to coordinate
 four agents, the **Mistral API** for text and image analysis, and **AWS** for
 the cloud deployment.
 
+## Choose an application and deployment engine
+
+| Application | CloudFormation preview | Terraform preview |
+| --- | --- | --- |
+| [Python](docs/LOCAL_SETUP.md) | `./demo plan --implementation python --infra cloudformation` | `./demo plan --implementation python --infra terraform` |
+| [Java](docs/JAVA_LOCAL.md) | `./demo plan --implementation java --infra cloudformation` | `./demo plan --implementation java --infra terraform` |
+
+[Prepare the shared command environment](docs/LOCAL_SETUP.md#offline-validation) first.
+All four previews run without AWS credentials. Live acceptance of the unified paths is pending.
+The earlier reports below document individual deployments.
+See [architecture diagrams](docs/ARCHITECTURE.md), [deployment and costs](docs/AWS_DEPLOYMENT.md),
+[mandatory demo cleanup](docs/AWS_CLEANUP.md) and [Phase 7](docs/PHASE_7_PLAN.md).
+
 For **Java 21 and Spring Boot**, use the [local walkthrough](docs/JAVA_LOCAL.md)
 and [migration plan](docs/JAVA_MIGRATION.md). The offline demo uses scripted responses.
 The live AWS walkthrough with Mistral Medium reached manual approval and
 customer confirmation. See the sanitized [HTML trace](docs/demo/claim-trace-CB20.html)
-or [two-page PDF](docs/demo/claim-trace-CB20.pdf). Negative scenarios and
-cleanup verification remain open.
+or [two-page PDF](docs/demo/claim-trace-CB20.pdf). Offline negative tests cover the Java portals. Live teardown needs verification for each new run.
 The quick start below uses Python.
 
 ## Start with Codex or Claude Code
@@ -96,7 +108,7 @@ and the [implementation](applications/python/README.md#how-the-agents-communicat
 | Local development | uv, SQLite and local photo storage |
 | AWS compute | Amazon Bedrock AgentCore Runtime for the four agents and Amazon ECS on AWS Fargate for both portals |
 | AWS identity and data | Amazon Cognito, DynamoDB, S3 and AWS Secrets Manager |
-| Deployment and operations | Docker, Amazon ECR, AWS CloudFormation, CloudWatch, EventBridge Scheduler and CodeBuild |
+| Deployment and operations | Docker, Amazon ECR, AWS CloudFormation or Terraform, CloudWatch, EventBridge Scheduler and CodeBuild |
 
 ## Projects
 

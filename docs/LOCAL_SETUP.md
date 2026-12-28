@@ -1,5 +1,11 @@
 # Local setup
 
+Choose one implementation per session. Both use ports 8001 and 8002.
+For scripted Java use the [Java guide](JAVA_LOCAL.md). For live Python use
+the steps below. Add `--implementation python` after each local action to
+select Python explicitly. Stop the current application before switching.
+Both languages use the Python environment below for AWS previews and deployment.
+
 Use Git, Bash, Python 3.12 and [uv](https://docs.astral.sh/uv/). Run the
 `./demo` commands from the repository root. See [security](SECURITY.md)
 before entering any credentials.
@@ -57,7 +63,12 @@ The initial download needs internet or a populated uv cache.
 (cd applications/python && uv sync --locked --python 3.12 --all-packages --extra local-agent)
 ```
 
-Run `./demo aws plan` to preview the infrastructure without signing in.
+Choose an [offline preview](../README.md#choose-an-application-and-deployment-engine).
+With the prerequisites and caches prepared, exercise both local lifecycles
+from the tracked Git index with `python3 -IB scripts/validate_local.py`.
+It uses isolated ports, a mocked model catalog and scripted Java responses.
+For Terraform also prepare the [provider mirror](../infrastructure/terraform/README.md#offline-rehearsal)
+and run `./demo terraform rehearse`.
 For the complete checks, follow [validation prerequisites](SECURITY.md#offline-checks)
 and run `bash scripts/validate.sh`. No live setup, model requests or AWS
 sign-in are part of validation.

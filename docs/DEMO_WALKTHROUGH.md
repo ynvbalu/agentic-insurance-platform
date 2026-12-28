@@ -1,10 +1,20 @@
 # Walk through one claim
 
+For either implementation create a synthetic policy in the adjuster portal.
+Use its exact policy number and VIN in the customer portal and attach the
+[three demo photos](../shared/data/sample-photos/). Check the estimate,
+coverage and evidence in the adjuster queue. Stop for a human decision.
+After an authorized decision, refresh the customer portal and compare both
+statuses. Follow the [Java instructions](JAVA_LOCAL.md) for the scripted case
+or use `./demo local walkthrough --implementation python` for the Python flow below.
+Infrastructure choice changes how the services run and how to remove them.
+It does not change who can approve a claim.
+
 Start both portals using [local setup](LOCAL_SETUP.md). Use synthetic data only.
 
 ## How the four agents work together
 
-All four agents use the same Mistral model, `mistral-small-latest` by default.
+In the default Python flow, all four agents use the same Mistral model, `mistral-small-latest` by default.
 Each gets its own instructions and tools. ADK passes the claim ID and the
 information gathered so far to the next agent.
 

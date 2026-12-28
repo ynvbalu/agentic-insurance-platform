@@ -1,13 +1,13 @@
 # Phase 7 • Unified deployment platform
 
-**Progress** — Steps 7.1–7.3 are complete. Paths and commands from Step 7.4 onward are proposed. Keep the existing launchers available throughout migration.
+**Progress** — Steps 7.1–7.13 implemented locally. Codex exercised the offline paths in a fresh local clone. Hosted CI, independent Claude Code validation and Step 7.14 live acceptance remain pending. Keep both parent branches intact.
 
 A user should choose an application and a deployment engine independently. Both portals must use the selected runtime. Every demo ends with verified teardown.
 
 | Application | CloudFormation today | Terraform today |
 | --- | --- | --- |
-| Python | Existing deployment and automated claims workflow | Adapter pending |
-| Java | Existing deployment and manual claims walkthrough | Offline rehearsal only. Real accounts blocked |
+| Python | Offline preview and regression tests | Offline preview and mocked rehearsal |
+| Java | Offline preview and regression tests | Offline preview and mocked rehearsal |
 
 ## 7.1 — Capture the baseline
 
@@ -76,7 +76,7 @@ Keep real accounts blocked until explicit live authorization. Bind the reviewed 
 
 ### 7.9 — Provide one command interface
 
-Proposed examples only. Retain existing commands as compatibility wrappers and test their routing. Local actions are setup, start, status, walkthrough and stop. Preflight and plan take the same two selectors as deploy. Make preview the safe default and require explicit authorization for live operations.
+The examples below run offline by default. Existing-run commands require a private checkpoint. Retain existing commands as compatibility wrappers and test their routing. Local actions are setup, start, status, walkthrough and stop. Preflight and plan take the same two selectors as deploy. Make preview the safe default and require explicit authorization for live operations.
 
 ~~~sh
 ./demo local setup --implementation java

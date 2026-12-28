@@ -1,4 +1,4 @@
-# Java deployment with Terraform
+# Python and Java deployment with Terraform
 
 Run the complete offline rehearsal from the repository root. This path
 does not run CloudFormation, inspect stacks, or call the legacy launcher.
@@ -43,7 +43,7 @@ publication, credentials or external inference is involved.
 4. Create disposable storage, pricing and demo identity records, two ECR
    repositories, Cognito groups/users and OAuth-disabled clients. Only the
    secret container belongs in Terraform. Provision demo passwords and the
-   model key through private SDK calls. Use the existing Java build, scan and
+   model key through private SDK calls. Use the selected implementation’s build, scan and
    publish operations for ARM64 runtime and AMD64 portal images.
 5. Apply the AgentCore V2 runtime, check readiness and set retention on its
    service-created log group. Apply two ECS Express services with bootstrap
@@ -75,13 +75,11 @@ automatic worker cannot retire its own recovery controls.
 
 ## Live acceptance is still required
 
-Only the offline command is exposed. The bootstrap provider denies real
-accounts. Before enabling live use, bind the operator-reviewed account,
-credits, clean revision, quotas, temporary credentials, subnets, service
-operations and independent AWS inventory verifier to [operations.py](scripts/operations.py).
-The production adapter must account for service-managed revisions, identities
-and shared roles. Rehearse failure recovery and real scheduled cleanup in
-a separately authorized run. Mocked results do not prove cloud permissions.
+Use the [unified operator guide](../../docs/AWS_DEPLOYMENT.md) to select
+Python or Java. The [live adapter](scripts/live.py) requires explicit approval
+for deployment and plan review. Preserve `.local/terraform-runs/` privately.
+The mock rehearsal cannot establish live permissions or timer delivery.
+Rehearse failure recovery and scheduled cleanup in separately authorized runs.
 
 ## Demo-owned encryption and audit storage
 

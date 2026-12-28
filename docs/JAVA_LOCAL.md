@@ -1,5 +1,19 @@
 # Run the Java insurance demo
 
+From the repository root, after installing the prerequisites below, use the
+shared launcher or the direct commands further down. Run stop after the walkthrough.
+
+~~~sh
+./demo local setup --implementation java
+./demo local start --implementation java
+./demo local status --implementation java
+./demo local walkthrough --implementation java
+./demo local stop --implementation java
+~~~
+
+The walkthrough prints instructions for the operator. For AWS previews,
+prepare the [shared tooling](LOCAL_SETUP.md#offline-validation) first.
+
 The default Java demonstration uses scripted responses with the real ADK
 workflow, Spring Boot services and SQLite. It requires no AWS account,
 model key or Python application. Use synthetic data only. The separate

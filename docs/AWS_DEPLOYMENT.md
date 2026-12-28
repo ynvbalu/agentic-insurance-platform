@@ -5,7 +5,58 @@ For live use prepare Docker Buildx with Linux AMD64 and ARM64 support, Trivy,
 a temporary AWS CLI profile, the Mistral key and an eligible AWS Free Plan.
 Review [security](SECURITY.md) and [cleanup](AWS_CLEANUP.md) first.
 
+## Select a deployment
+
+Prepare the Python tooling even for Java. Choose one pair from the
+[architecture](ARCHITECTURE.md). The following example is offline.
+
+~~~sh
+APP=java             # java or python
+ENGINE=terraform     # terraform or cloudformation
+./demo plan --implementation "$APP" --infra "$ENGINE"
+./demo preflight --implementation "$APP" --infra "$ENGINE" --dry-run
+./demo deploy --implementation "$APP" --infra "$ENGINE" --dry-run
+~~~
+
+Previews describe intent. Terraform previews do not contact the provider or
+calculate a live diff. First run the [mock rehearsal](../infrastructure/terraform/README.md).
+CloudFormation renders templates. The new matrix awaits live acceptance.
+
+### Budget and authorization
+
+The [earlier CloudFormation estimate](../infrastructure/cloudformation/README.md)
+was $0.63–$1.00 for four hours before credits. Reprice each run. Include
+Fargate tasks, load balancing and IPv4, runtime use, builds, logs, storage,
+encryption, secrets and traffic. For Terraform include both dedicated KMS
+keys, state versions and audit storage through retirement. Mistral usage
+is separate. Check current prices, quota, credit eligibility and expiry.
+Require at least $2 of eligible credit and an active Free Plan with more
+than five hours left. This threshold cannot cap charges.
+
+### Future live commands
+
+Only after authorization for read access, select a temporary AWS profile and
+privately set ACCOUNT to the expected account number. Use a clean revision.
+Run the first command alone. Stop on failed checks or unclear ownership.
+
+~~~sh
+./demo preflight --implementation "$APP" --infra "$ENGINE" --account "$ACCOUNT" --approve-live
+~~~
+
+Review the baseline, costs, four-hour timer and mandatory teardown. Obtain
+separate approval for provisioning and teardown before running this command.
+
+~~~sh
+./demo deploy --implementation "$APP" --infra "$ENGINE" --account "$ACCOUNT" --approve-live
+~~~
+
+Review prompts and each proposed change. Keep the run ID private. Verify
+the schedule before workload provisioning and follow [recovery](AWS_CLEANUP.md)
+on failure or as soon as the demo ends. Use one engine for the whole run.
+
 ## AWS approval and deployment sequence
+
+The remaining legacy commands apply only to CloudFormation.
 
 **Preview only.** From the root, use `./demo aws plan`. It estimates the
 cost, renders templates and calculates a hypothetical four-hour deadline
