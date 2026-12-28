@@ -164,9 +164,10 @@ def operate(action, account, run):
             if not approved:
                 aws_demo.confirm("destroy " + run)
                 approved = True
-            if inv.stack(aws, inv.CONTROL):
-                cleanup.destroy(aws, run)
-            cleanup.finish_executor(aws, run)
+            for _ in range(2):
+                if inv.stack(aws, inv.CONTROL):
+                    cleanup.destroy(aws, run)
+                cleanup.finish_executor(aws, run)
             return 0
         except inv.Blocked as exc:
             if str(exc) != "Temporary credentials required":

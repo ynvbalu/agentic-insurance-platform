@@ -2402,3 +2402,11 @@ def test_rolled_back_portal_requires_exact_delete_event(cloud, monkeypatch):
     assert not app_cleanup.deleted_portal(cloud, data, "customer", service + "-other")
     event["ResourceStatus"] = "DELETE_IN_PROGRESS"
     assert not app_cleanup.deleted_portal(cloud, data, "customer", service)
+
+
+def test_refuse_another_cleanup_worker(monkeypatch):
+    data = dict(run=RUN, mode="demo", application_baseline={"tasks":[]}, cleanup_until=101)
+    monkeypatch.setattr(app_cleanup, "baseline", lambda _: {"application_baseline":{"tasks":[]}})
+    monkeypatch.setattr(app_cleanup.time, "time", lambda: 100)
+    with pytest.raises(inv.Blocked, match="already running"):
+        app_cleanup.remove(None, data, None, None, None)

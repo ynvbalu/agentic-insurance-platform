@@ -479,8 +479,21 @@ def remove(aws, data, stable, discard_review, prepare):
         all(data[key].keys() == values.keys() for key, values in current.items()),
         "Incomplete cleanup baseline",
     )
+    # Acquire by conditional inventory revision before any destructive call.
+    # A terminated worker cannot keep the run locked forever.
+    require(data.get("cleanup_until", 0) <= time.time(), "Cleanup already running")
+    data["cleanup_until"] = int(time.time()) + 1200
     data["state"] = "destroying"
     checkpoint(aws, data)
+    try:
+        _remove(aws, data, stable, discard_review, prepare)
+    finally:
+        data.pop("cleanup_until", None)
+        checkpoint(aws, data)
+
+
+def _remove(aws, data, stable, discard_review, prepare):
+    run = data["run"]
     for kind in ORDER:
         name = stack_name(kind, run)
         for attempt in range(3):
@@ -500,6 +513,7 @@ def remove(aws, data, stable, discard_review, prepare):
             actual = inspect_stack(aws, data, kind, state)
             if kind == "runtime":
                 runtime_group(aws, data)
+            data["cleanup_until"] = int(time.time()) + 1200
             checkpoint(aws, data)
             if kind == "application":
                 prepare(aws, data, actual)

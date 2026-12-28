@@ -285,9 +285,10 @@ def deploy(args):
                 file=sys.stderr,
             )
             try:
-                if inv.stack(aws, inv.CONTROL):
-                    cleanup.destroy(aws, data["run"])
-                cleanup.finish_executor(aws, data["run"])
+                for _ in range(2):
+                    if inv.stack(aws, inv.CONTROL):
+                        cleanup.destroy(aws, data["run"])
+                    cleanup.finish_executor(aws, data["run"])
             except (Exception, KeyboardInterrupt):
                 print(
                     "Cleanup unverified. Use ./demo aws cleanup-status then resume-cleanup for the same run.",

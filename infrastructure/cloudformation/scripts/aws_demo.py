@@ -70,9 +70,21 @@ def package(*, demo=False):
             files.append(SCRIPTS / "application_cleanup.py")
             files.extend(SCRIPTS.parent / "templates" / (name + ".yaml") for name in TEMPLATES)
         for path in files:
+            content = path.read_bytes()
+            if demo and path.suffix == ".py":
+                # Stay inside CodeBuild's inline buildspec size limit. Preserve line
+                # numbers and check that removing comment-only lines changes no code.
+                import ast
+
+                compact = b"\n".join(
+                    b"" if line.lstrip().startswith(b"#") else line
+                    for line in content.split(b"\n")
+                )
+                require(ast.dump(ast.parse(compact)) == ast.dump(ast.parse(content)), "Bundle changed")
+                content = compact
             bundle.writestr(
                 zipfile.ZipInfo(path.name),
-                path.read_bytes(),
+                content,
                 zipfile.ZIP_STORED if demo else zipfile.ZIP_DEFLATED,
             )
     # Compress the demo as one stream so repeated template text shares a dictionary.

@@ -111,11 +111,12 @@ def differences(state, current, *, final, linked):
     )
 
 
-def matches(aws, state, *, final):
+def matches(aws, state, *, final, current=None):
     require(
         aws.account == state["account"] and state["region"] == REGION, "Target changed"
     )
-    current = snapshot(aws)
+    if current is None:
+        current = snapshot(aws)
     linked = verified_linked_roles(
         aws, state, set(current["role"]) - set(state["baseline"]["role"])
     )

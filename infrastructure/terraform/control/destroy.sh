@@ -14,7 +14,19 @@ unzip -q terraform.zip terraform
 ./terraform init -lockfile=readonly -no-color >init.log
 # AgentCore creates this group itself. Capture the exact ID before deleting
 # the runtime and never delete groups by a prefix alone.
-runtime=$(./terraform output -json | python3 -c 'import json,sys; print(json.load(sys.stdin).get("runtime_id",{}).get("value") or "")')
+# A partial apply can have a resource in state but no final runtime output.
+runtime=$(./terraform state pull | python3 -c '
+import json, sys
+state = json.load(sys.stdin)
+ids = {state.get("outputs", {}).get("runtime_id", {}).get("value")}
+for resource in state.get("resources", []):
+    if resource["type"] == "aws_bedrockagentcore_agent_runtime" and resource["name"] == "claims":
+        ids.update(i["attributes"].get("agent_runtime_id") for i in resource["instances"])
+ids.discard(None)
+if len(ids) > 1:
+    sys.exit(64)
+print(next(iter(ids), ""))
+')
 if [[ -n "$runtime" ]]; then
   [[ "$runtime" =~ ^claims_${TF_VAR_run_id}-[a-zA-Z0-9]+$ ]] || exit 64
 fi

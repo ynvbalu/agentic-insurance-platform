@@ -395,10 +395,34 @@ class Rehearsal(unittest.TestCase):
         self.assertFalse(op.timer_verified(state, NOW + timedelta(hours=4)))
         client.list_builds_for_project.return_value = {"ids": ["active"]}
         client.batch_get_builds.return_value = {
-            "builds": [{"id": "active", "buildStatus": "IN_PROGRESS"}]
+            "builds": [
+                {
+                    "id": "active",
+                    "projectName": "claims-tf-" + RUN,
+                    "buildStatus": "IN_PROGRESS",
+                }
+            ]
         }
         self.assertEqual(op.request_cleanup_once(state), "active")
         client.start_build.assert_not_called()
+        failure = client.batch_get_builds.return_value["builds"][0]
+        failure["buildStatus"] = "FAILED"
+        client.start_build.return_value = {"build": {"id": "retry"}}
+        self.assertEqual(op.request_cleanup_once(state), "retry")
+        first_token = client.start_build.call_args.kwargs["idempotencyToken"]
+        self.assertEqual(op.request_cleanup_once(state), "retry")
+        self.assertEqual(
+            client.start_build.call_args.kwargs["idempotencyToken"], first_token
+        )
+        client.list_builds_for_project.return_value = {"ids": ["retry"]}
+        failure["id"] = "retry"
+        op.request_cleanup_once(state)
+        self.assertNotEqual(
+            client.start_build.call_args.kwargs["idempotencyToken"], first_token
+        )
+        failure["projectName"] = "foreign"
+        with self.assertRaisesRegex(ValueError, "Wrong worker"):
+            op.request_cleanup_once(state)
 
     def test_active_lock_or_foreign_key_blocks_retirement(self):
         aws = Mock(account=ACCOUNT)
@@ -409,8 +433,76 @@ class Rehearsal(unittest.TestCase):
                 {"Versions": [{"Key": key, "Size": 1, "IsLatest": True}]}
             ]
             with self.assertRaises(ValueError):
-                op.drain_state_versions({"account": ACCOUNT, "run_id": RUN})
+                op.drain_state_versions(
+                    {
+                        "account": ACCOUNT,
+                        "run_id": RUN,
+                        "audit_bucket": f"claims-audit-{ACCOUNT}-{RUN}",
+                    }
+                )
         s3.delete_objects.assert_not_called()
+
+    def test_audit_and_state_versions(self):
+        aws = Mock(account=ACCOUNT)
+        op = Operations(aws, Mock(), Mock(), None, {}, Mock())
+        s3 = aws.return_value
+        state = {
+            "account": ACCOUNT,
+            "run_id": RUN,
+            "audit_bucket": f"claims-audit-{ACCOUNT}-{RUN}",
+        }
+        recovery = {
+            "Versions": [{"Key": f"runs/{RUN}/workload.tfstate", "VersionId": "old"}]
+        }
+        audit = {
+            "DeleteMarkers": [
+                {"Key": f"claims/{RUN}/evidence/test", "VersionId": "marker"}
+            ]
+        }
+        s3.get_paginator.return_value.paginate.side_effect = [
+            [recovery],
+            [recovery],
+            [recovery],
+            [audit],
+        ]
+        with self.assertRaisesRegex(ValueError, "Unexpected audit"):
+            op.drain_state_versions(state)
+        s3.delete_objects.assert_not_called()
+        s3.delete_objects.return_value = {}
+        op.drain_state_versions(state)
+        self.assertEqual(s3.delete_objects.call_count, 2)
+        self.assertEqual(
+            s3.delete_objects.call_args.kwargs["Bucket"], state["audit_bucket"]
+        )
+        self.assertEqual(
+            s3.delete_objects.call_args.kwargs["Delete"]["Objects"],
+            audit["DeleteMarkers"],
+        )
+
+    def test_retry_drain_after_interrupt(self):
+        state = self.exercise()
+        tf = Mock()
+        tf.command.return_value = b""
+        self.ops.worker_finished.return_value = True
+        self.ops.inventory_matches.return_value = True
+        self.ops.drain_state_versions.side_effect = [KeyboardInterrupt(), None]
+        with self.assertRaises(KeyboardInterrupt):
+            retire(self.home / RUN, state, self.ops, tf)
+        checkpoint = json.loads((self.home / RUN / "checkpoint.json").read_text())
+        self.assertEqual(checkpoint["phase"], "retiring")
+        tf.command.reset_mock()
+        retire(self.home / RUN, checkpoint, self.ops, tf)
+        self.assertTrue(
+            all(call.args[0] == tf.control for call in tf.command.call_args_list)
+        )
+        self.assertEqual(self.ops.drain_state_versions.call_count, 2)
+
+    def test_wrong_engine_cannot_retire(self):
+        state = self.exercise()
+        tf = Mock()
+        with self.assertRaisesRegex(ValueError, "Unverified"):
+            retire(self.home / RUN, dict(state, infra="cloudformation"), self.ops, tf)
+        tf.command.assert_not_called()
 
     def test_final_cleanup(self):
         state = self.exercise()
@@ -424,6 +516,9 @@ class Rehearsal(unittest.TestCase):
         self.ops.inventory_matches.return_value = True
         for _ in range(2):
             retire(self.home / RUN, state, self.ops, tf)
+        self.assertEqual(state["phase"], "pending-keys")
+        self.ops.key_status.return_value = {"state": "Deleted", "workload": "Deleted"}
+        retire(self.home / RUN, state, self.ops, tf)
         self.assertEqual(state["phase"], "retired")
         self.ops.drain_state_versions.assert_called_once()
         self.assertEqual(

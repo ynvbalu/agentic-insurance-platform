@@ -349,12 +349,19 @@ def deploy(folder, state, ops, clock, tf):
 
 
 def retire(folder, state, ops, tf):
-    """Explicit final operator step after the independent workload checks."""
+    """Retire recovery controls only after the workload and its state are empty."""
+    phase = state["phase"]
+    verify_only = phase in {"pending-keys", "retired"}
     require(
-        state["phase"] in {"ready", "cleanup-required", "retiring", "retired"},
+        state.get("infra") == "terraform"
+        and state.get("region") == "us-east-2"
+        and state.get("implementation") in ("java", "python")
+        and folder.name == state["run_id"]
+        and (verify_only or phase in {"ready", "cleanup-required", "retiring"}),
         "Unverified run",
     )
-    if state["phase"] not in {"retiring", "retired"}:
+    record = folder / "checkpoint.json"
+    if not verify_only and phase != "retiring":
         require(ops.worker_finished(state), "Worker running or unsuccessful")
         require(
             ops.inventory_matches(state, final=False), "Unexpected resources remain"
@@ -362,28 +369,44 @@ def retire(folder, state, ops, tf):
         require(
             not tf.command(tf.work, "state", "list").strip(), "Workload state not empty"
         )
-        # Retire the schedule before draining versioned state. On interruption,
-        # never require an already deleted backend or worker to exist.
+        # Disarm the schedule and stop logging before draining versions. Keep
+        # the worker, the backend and the two keys until the handoff is safe.
         tf.command(
             tf.control,
             "destroy",
             "-target=aws_scheduler_schedule.expiry",
+            "-target=aws_s3_bucket_logging.state",
             "-auto-approve",
             "-lock-timeout=60s",
         )
         require(ops.worker_finished(state), "Scheduled cleanup in progress")
-        ops.drain_state_versions(state)
         state["phase"] = "retiring"
-        private_json(folder / "checkpoint.json", state)
-    for _ in range(1 if state["phase"] == "retired" else 2):
-        if state["phase"] != "retired":
+        private_json(record, state)
+    if not verify_only and not state.get("versions_drained"):
+        # A partial version delete is safe to repeat even if the latest state
+        # object is gone. Never reinitialize the remote backend at this stage.
+        require(ops.worker_finished(state), "Worker active during retirement")
+        ops.drain_state_versions(state)
+        state["versions_drained"] = True
+        private_json(record, state)
+    for _ in range(1 if verify_only else 2):
+        if not verify_only:
             tf.command(tf.control, "destroy", "-auto-approve", "-lock-timeout=60s")
         require(
             not tf.command(tf.control, "state", "list").strip(),
             "Controls still present",
         )
         state["key_status"] = ops.key_status(state)
-        private_json(folder / "checkpoint.json", state)
-        require(ops.inventory_matches(state, final=True), "Final inventory mismatch")
-    state["phase"] = "retired"
-    private_json(folder / "checkpoint.json", state)
+        matches = ops.inventory_matches(state, final=True)
+        private_json(record, state)
+        require(matches, "Final inventory mismatch")
+    statuses = state["key_status"]
+    require(
+        set(statuses) == {"state", "workload"}
+        and set(statuses.values()) <= {"Deleted", "PendingDeletion"},
+        "Unverified keys",
+    )
+    state["phase"] = (
+        "pending-keys" if "PendingDeletion" in statuses.values() else "retired"
+    )
+    private_json(record, state)

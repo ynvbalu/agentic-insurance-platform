@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
 
 import live_inventory
@@ -169,6 +170,23 @@ class ReviewedTerraform(pipeline.Terraform):
         self.folder, self.state = folder, state
         self.credentials = lambda: credentials(aws)
 
+    def apply(self, root, values, guard):
+        result = super().apply(root, values, guard)
+        if root == self.control:
+            snapshot = json.loads((root / "terraform.tfstate").read_text())
+            (spec,) = [
+                item["attributes"]["source"][0]["buildspec"]
+                for resource in snapshot["resources"]
+                if resource["type"] == "aws_codebuild_project"
+                for item in resource["instances"]
+            ]
+            self.state.update(
+                control_lineage=snapshot["lineage"],
+                worker_hash=sha256(spec.encode()).hexdigest(),
+            )
+            private_json(self.folder / "checkpoint.json", self.state)
+        return result
+
     def review_plan(self, root, plan):
         state = self.state
         stage = state["phase"]
@@ -227,6 +245,8 @@ class LiveOperations(Operations):
             project["arn"] == f"arn:aws:codebuild:{REGION}:{account}:project/{name}"
             and project["serviceRole"] == f"arn:aws:iam::{account}:role/{name}-worker"
             and project["source"]["type"] == "NO_SOURCE"
+            and sha256(project["source"]["buildspec"].encode()).hexdigest()
+            == state["worker_hash"]
             and not env["privilegedMode"]
             and project["concurrentBuildLimit"] == 1
             and len(values) == len(env["environmentVariables"])

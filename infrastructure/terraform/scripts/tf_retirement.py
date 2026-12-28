@@ -4,6 +4,7 @@ import json
 import time
 
 import live_inventory
+import managed
 import pipeline
 from live import LiveOperations, ReviewedTerraform, status
 from operations import REGION
@@ -34,7 +35,18 @@ def control_resources(tf, state):
             kind = resource["type"]
             active.add(kind)
             if kind == "terraform_data":
-                require(resource["name"] == "identity", "Unknown local resource")
+                identity = values.get("input")
+                if isinstance(identity, dict):
+                    identity = identity["value"]
+                require(
+                    resource["name"] == "identity"
+                    and identity
+                    == [
+                        state[k]
+                        for k in ("run_id", "revision", "started_at", "implementation")
+                    ],
+                    "Wrong control identity",
+                )
             elif kind == "aws_kms_key":
                 role = item["index_key"]
                 arn = values["arn"]
@@ -187,7 +199,7 @@ def recover(action, folder, state, aws):
         None,
         None,
         None,
-        lambda record, final: live_inventory.matches(aws, record, final=final),
+        lambda record, final: managed.settle(aws, record, tf, final=final),
     )
     ops.run = state["run_id"]
     if state["phase"] != "retiring":
@@ -204,5 +216,8 @@ def recover(action, folder, state, aws):
         state["phase"] = "cleanup-required"
         private_json(folder / "checkpoint.json", state)
         wait_worker(ops, state)
-    pipeline.retire(folder, state, ops, tf)
+    try:
+        pipeline.retire(folder, state, ops, tf)
+    finally:
+        private_json(folder / "checkpoint.json", state)
     return status(state)

@@ -1,5 +1,6 @@
 """Application actions between Terraform applies. Clients are supplied by the operator."""
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -132,9 +133,20 @@ class Operations:
         )["ids"]
         if latest:
             (last,) = client.batch_get_builds(ids=latest[:1])["builds"]
+            require(
+                last["id"] == latest[0] and last["projectName"] == name, "Wrong worker"
+            )
             if last["buildStatus"] in ("IN_PROGRESS", "SUCCEEDED"):
                 return last["id"]
-        return client.start_build(projectName=name, idempotencyToken=self.run)["build"][
+            require(
+                last["buildStatus"] in ("FAILED", "FAULT", "STOPPED", "TIMED_OUT"),
+                "Unknown worker state",
+            )
+        # Concurrent retries of the same failure share one token. A later failed
+        # job must not reuse an earlier success or failure during the token TTL.
+        previous = latest[0] if latest else "first"
+        token = hashlib.sha256(f"{name}/{previous}".encode()).hexdigest()
+        return client.start_build(projectName=name, idempotencyToken=token)["build"][
             "id"
         ]
 
@@ -148,38 +160,51 @@ class Operations:
         if not latest:
             return False
         (build,) = client.batch_get_builds(ids=latest[:1])["builds"]
-        return build["projectName"] == job and build["buildStatus"] == "SUCCEEDED"
+        return (
+            build["id"] == latest[0]
+            and build["projectName"] == job
+            and build["buildStatus"] == "SUCCEEDED"
+        )
 
     def drain_state_versions(self, state):
+        """Validate every entry before deleting any version in either bucket."""
         require(state["account"] == self.aws.account, "Wrong operator")
         run = state["run_id"]
         require(re.fullmatch("[a-f0-9]{16}", run), "Bad run")
+        audit = f"claims-audit-{self.aws.account}-{run}"
+        require(state["audit_bucket"] == audit, "Wrong audit bucket")
         s3 = self.aws("s3")
-        target = {
-            "Bucket": f"claims-tf-{self.aws.account}-{run}",
-            "ExpectedBucketOwner": self.aws.account,
-        }
         key = f"runs/{run}/workload.tfstate"
-        objects = []
-        for page in s3.get_paginator("list_object_versions").paginate(**target):
-            for entry in page.get("Versions", []) + page.get("DeleteMarkers", []):
-                require(
-                    entry["Key"] in (key, key + ".tflock"), "Unexpected recovery object"
+        prefixes = (f"claims/{run}/state/", f"claims/{run}/evidence/")
+        pending = []
+        for bucket in (f"claims-tf-{self.aws.account}-{run}", audit):
+            target = {"Bucket": bucket, "ExpectedBucketOwner": self.aws.account}
+            objects = []
+            for page in s3.get_paginator("list_object_versions").paginate(**target):
+                for entry in page.get("Versions", []) + page.get("DeleteMarkers", []):
+                    name = entry["Key"]
+                    if bucket == audit:
+                        require(name.startswith(prefixes), "Unexpected audit object")
+                    else:
+                        require(
+                            name in (key, key + ".tflock"), "Unexpected recovery object"
+                        )
+                        require(
+                            not (
+                                name.endswith(".tflock")
+                                and entry["IsLatest"]
+                                and "Size" in entry
+                            ),
+                            "Active state lock",
+                        )
+                    objects.append({"Key": name, "VersionId": entry["VersionId"]})
+            pending.append((target, objects))
+        for target, objects in pending:
+            for i in range(0, len(objects), 1000):
+                result = s3.delete_objects(
+                    **target, Delete={"Objects": objects[i : i + 1000]}
                 )
-                require(
-                    not (
-                        entry["Key"].endswith(".tflock")
-                        and entry["IsLatest"]
-                        and "Size" in entry
-                    ),
-                    "Active state lock",
-                )
-                objects.append({"Key": entry["Key"], "VersionId": entry["VersionId"]})
-        for i in range(0, len(objects), 1000):
-            result = s3.delete_objects(
-                **target, Delete={"Objects": objects[i : i + 1000]}
-            )
-            require(not result.get("Errors"), "State version deletion failed")
+                require(not result.get("Errors"), "Version deletion failed")
 
     def key_status(self, state):
         """Only missing keys or confirmed pending deletion satisfy teardown."""
