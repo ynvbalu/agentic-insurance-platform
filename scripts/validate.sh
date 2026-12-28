@@ -23,7 +23,7 @@ actionlint -shellcheck= -pyflakes= .github/workflows/validation.yml
     cd applications/python
     uv lock --check
     uv pip check --python "$py"
-    .venv/bin/ruff check --no-cache ../../scripts scripts ../../infrastructure/common ../../infrastructure/cloudformation/scripts ../../infrastructure/cloudformation/tests
+    .venv/bin/ruff check --no-cache ../../scripts scripts ../../infrastructure/common ../../infrastructure/terraform/scripts ../../infrastructure/terraform/tests ../../infrastructure/cloudformation/scripts ../../infrastructure/cloudformation/tests
     "$py" -m pytest -q -p no:cacheprovider --disable-warnings --tb=short
 )
 ./demo aws plan >/dev/null
@@ -38,5 +38,13 @@ done
     ./deploy/aws/deploy.sh --demo >/dev/null
 )
 echo 'Passed all 12 offline previews.'
+for language in python java; do
+    for engine in cloudformation terraform; do
+        for action in plan preflight deploy; do
+            ./demo "$action" --implementation "$language" --infra "$engine" >/dev/null
+        done
+        echo "Preview passed for $language on $engine"
+    done
+done
 "$py" applications/python/scripts/security_scan.py --history
 "$py" scripts/validate.py scan

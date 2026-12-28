@@ -120,6 +120,10 @@ def check_results(results, source):
     app = "applications/python/"
     infra = "infrastructure/cloudformation/templates/"
     expected = {"ADK Tutorial/uv.lock", app + "uv.lock", app + "Dockerfile"}
+    for root in ("control", "workload"):
+        target = "infrastructure/terraform/" + root
+        if not any(r["Target"] == target and r.get("MisconfSummary", {}).get("Successes") for r in results):
+            raise SystemExit(f"Incomplete Terraform coverage for {root}")
     expected.update(p.relative_to(source).as_posix() for p in (source / infra).glob("*.yaml"))
     if len(expected) < 9 or expected - {r["Target"] for r in results}:
         raise SystemExit("Incomplete Trivy coverage of lockfiles, Dockerfile or templates")

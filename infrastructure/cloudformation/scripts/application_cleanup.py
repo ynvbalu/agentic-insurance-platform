@@ -472,7 +472,6 @@ def clean_revisions(aws, data):
 
 def remove(aws, data, stable, discard_review, prepare):
     """Delete consumers before providers. Leave the control stack on any uncertainty."""
-    run = data["run"]
     require(data["mode"] == "demo" and data.get("application_baseline"), "Missing demo inventory")
     current = baseline(aws)
     require(

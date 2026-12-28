@@ -71,3 +71,48 @@ def test_block_mismatch(monkeypatch):
                 "--approve-live",
             ]
         )
+
+
+@pytest.mark.parametrize("action", cli.EXISTING)
+@pytest.mark.parametrize("infra", cli.ENGINES)
+def test_existing_record_route(monkeypatch, action, infra, tmp_path):
+    account, run = "0" * 12, "a" * 16
+    record = dict(
+        account=account,
+        run_id=run,
+        infra=infra,
+        implementation="java",
+        directory=tmp_path / run,
+        revision="f" * 40,
+    )
+    monkeypatch.setattr(cli, "resolve", lambda _: record)
+    cloud = Mock(return_value=0)
+    terraform = Mock()
+    terraform.run.return_value = {"phase": "retired"}
+    monkeypatch.setattr(cli, "cloudformation", cloud)
+    monkeypatch.setitem(sys.modules, "live", terraform)
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    if infra == "cloudformation":
+        record["directory"] = tmp_path / "applications/python/.local/aws-runs"
+    args = [action, "--run-id", run, "--account", account]
+    assert cli.main(args) == 0
+    cloud.assert_not_called()
+    terraform.run.assert_not_called()
+    assert cli.main([*args, "--approve-live"]) == 0
+    assert cloud.called == (infra == "cloudformation")
+    assert terraform.run.called == (infra == "terraform")
+
+
+def test_missing_live_account(monkeypatch):
+    monkeypatch.delenv("ACCOUNT", raising=False)
+    with pytest.raises(ValueError):
+        cli.main(
+            [
+                "deploy",
+                "--infra",
+                "terraform",
+                "--implementation",
+                "python",
+                "--approve-live",
+            ]
+        )
