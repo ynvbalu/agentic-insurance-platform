@@ -18,7 +18,16 @@ locals {
     Bucket    = [["s3:ListBucket", "s3:GetBucketLocation"], [local.state]]
     State     = [["s3:GetObject", "s3:PutObject"], [local.state_path]]
     Lock      = [["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], ["${local.state_path}.tflock"]]
-    Photos    = [["s3:GetBucket*", "s3:GetEncryptionConfiguration", "s3:ListBucket", "s3:ListBucketVersions", "s3:ListBucketMultipartUploads", "s3:DeleteBucket", "s3:DeleteBucketPolicy", "s3:PutBucketPublicAccessBlock", "s3:PutBucketOwnershipControls", "s3:PutBucketLogging", "s3:PutBucketVersioning", "s3:PutEncryptionConfiguration"], [local.evidence]]
+    # Terraform refreshes the bucket before destroying it. Acceleration,
+    # lifecycle and replication have IAM names outside s3:GetBucket*.
+    EvidenceConfig = [[
+      "s3:GetAccelerateConfiguration", "s3:GetLifecycleConfiguration", "s3:GetReplicationConfiguration",
+      "s3:GetBucketAcl", "s3:GetBucketCORS", "s3:GetBucketLocation", "s3:GetBucketLogging",
+      "s3:GetBucketObjectLockConfiguration", "s3:GetBucketOwnershipControls", "s3:GetBucketPolicy",
+      "s3:GetBucketPublicAccessBlock", "s3:GetBucketRequestPayment", "s3:GetBucketTagging",
+      "s3:GetBucketVersioning", "s3:GetBucketWebsite", "s3:GetEncryptionConfiguration"
+    ], [local.evidence]]
+    Photos    = [["s3:ListBucket", "s3:ListBucketVersions", "s3:ListBucketMultipartUploads", "s3:DeleteBucket", "s3:DeleteBucketPolicy", "s3:PutBucketPublicAccessBlock", "s3:PutBucketOwnershipControls", "s3:PutBucketLogging", "s3:PutBucketVersioning", "s3:PutEncryptionConfiguration"], [local.evidence]]
     Clear     = [["s3:DeleteObject", "s3:DeleteObjectVersion", "s3:AbortMultipartUpload"], ["${local.evidence}/*"]]
     Records   = [["dynamodb:GetItem", "dynamodb:DeleteItem", "dynamodb:DeleteTable", "dynamodb:DescribeTable", "dynamodb:DescribeContinuousBackups", "dynamodb:DescribeTimeToLive", "dynamodb:ListTagsOfResource"], ["arn:aws:dynamodb:${local.identity}:table/${local.prefix}-records"]]
     Images    = [["ecr:DescribeRepositories", "ecr:DeleteRepository", "ecr:ListTagsForResource"], [for suffix in ["runtime", "portal"] : "arn:aws:ecr:${local.identity}:repository/${local.prefix}-${suffix}"]]
@@ -53,12 +62,22 @@ resource "aws_iam_role_policy" "cleanup" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = concat([{
-      Sid                                    = "StateKey", Effect = "Allow", Action = ["kms:Decrypt", "kms:GenerateDataKey"]
-      Resource                               = aws_kms_key.demo["state"].arn
-      Condition                              = { StringEquals = { "kms:ViaService" = "s3.us-east-2.amazonaws.com", "kms:CallerAccount" = local.account } }
+      Sid       = "StateKey", Effect = "Allow", Action = ["kms:Decrypt", "kms:GenerateDataKey"]
+      Resource  = aws_kms_key.demo["state"].arn
+      Condition = { StringEquals = { "kms:ViaService" = "s3.us-east-2.amazonaws.com", "kms:CallerAccount" = local.account } }
+      }, {
+      # DynamoDB refreshes the encrypted seed items as the worker principal.
+      Sid      = "SeedTableKey", Effect = "Allow", Action = ["kms:Decrypt"]
+      Resource = aws_kms_key.demo["workload"].arn
+      Condition = { StringEquals = {
+        "kms:ViaService"                                  = "dynamodb.us-east-2.amazonaws.com"
+        "kms:CallerAccount"                               = local.account
+        "kms:EncryptionContext:aws:dynamodb:subscriberId" = local.account
+        "kms:EncryptionContext:aws:dynamodb:tableName"    = "${local.prefix}-records"
+      } }
       }], [for id, g in local.grants : { Sid = id, Effect = "Allow", Action = g[0], Resource = g[1] }], [{
       Sid                                    = "Login", Effect = "Allow"
-      Action                                 = ["cognito-idp:DescribeUserPool", "cognito-idp:DescribeUserPoolClient", "cognito-idp:ListTagsForResource", "cognito-idp:GetGroup", "cognito-idp:AdminGetUser", "cognito-idp:AdminListGroupsForUser", "cognito-idp:DeleteUserPool", "cognito-idp:DeleteUserPoolClient", "cognito-idp:DeleteUserPoolDomain", "cognito-idp:AdminRemoveUserFromGroup", "cognito-idp:AdminDeleteUser", "cognito-idp:DeleteGroup"]
+      Action                                 = ["cognito-idp:DescribeUserPool", "cognito-idp:GetUserPoolMfaConfig", "cognito-idp:DescribeUserPoolClient", "cognito-idp:ListTagsForResource", "cognito-idp:GetGroup", "cognito-idp:AdminGetUser", "cognito-idp:AdminListGroupsForUser", "cognito-idp:DeleteUserPool", "cognito-idp:DeleteUserPoolClient", "cognito-idp:DeleteUserPoolDomain", "cognito-idp:AdminRemoveUserFromGroup", "cognito-idp:AdminDeleteUser", "cognito-idp:DeleteGroup"]
       Resource                               = "arn:aws:cognito-idp:${local.identity}:userpool/*"
       Condition                              = { StringEquals = { "aws:ResourceTag/RunId" = var.run_id } }
     }])

@@ -45,6 +45,38 @@ run "arm" {
     error_message = "Workload state must be encrypted, locked, versioned and isolated."
   }
   assert {
+    condition = length([for grant in jsondecode(aws_iam_role_policy.cleanup.policy).Statement : grant if try(
+      grant.Sid == "EvidenceConfig" && grant.Effect == "Allow" &&
+      one(grant.Resource) == "arn:aws:s3:::claims-demo-${local.account}-${var.run_id}-evidence" &&
+      alltrue([for action in grant.Action : startswith(action, "s3:Get") && !strcontains(action, "*")]) &&
+      alltrue([for action in ["s3:GetAccelerateConfiguration", "s3:GetLifecycleConfiguration", "s3:GetReplicationConfiguration", "s3:GetBucketObjectLockConfiguration", "s3:GetEncryptionConfiguration"] : contains(grant.Action, action)]),
+      false
+    )]) == 1
+    error_message = "Bucket refresh requires explicit reads on this run's evidence bucket only."
+  }
+  assert {
+    condition = length([for grant in jsondecode(aws_iam_role_policy.cleanup.policy).Statement : grant if try(
+      grant.Effect == "Allow" && contains(grant.Action, "cognito-idp:GetUserPoolMfaConfig") &&
+      grant.Resource == "arn:aws:cognito-idp:us-east-2:${local.account}:userpool/*" &&
+      grant.Condition.StringEquals["aws:ResourceTag/RunId"] == var.run_id &&
+      !contains(grant.Action, "cognito-idp:SetUserPoolMfaConfig"),
+      false
+    )]) == 1
+    error_message = "MFA configuration lookup must be restricted to the tagged demo pool."
+  }
+  assert {
+    condition = length([for grant in jsondecode(aws_iam_role_policy.cleanup.policy).Statement : grant if try(
+      grant.Effect == "Allow" && grant.Resource == aws_kms_key.demo["workload"].arn &&
+      one(grant.Action) == "kms:Decrypt" &&
+      grant.Condition.StringEquals["kms:ViaService"] == "dynamodb.us-east-2.amazonaws.com" &&
+      grant.Condition.StringEquals["kms:CallerAccount"] == local.account &&
+      grant.Condition.StringEquals["kms:EncryptionContext:aws:dynamodb:subscriberId"] == local.account &&
+      grant.Condition.StringEquals["kms:EncryptionContext:aws:dynamodb:tableName"] == "claims-demo-${var.run_id}-records",
+      false
+    )]) == 1
+    error_message = "Only DynamoDB may decrypt the seed table key in the demo account and table context."
+  }
+  assert {
     condition     = !strcontains(lower(local.buildspec), "cloudformation") && strcontains(local.buildspec, "terraform destroy") && !strcontains(aws_iam_role_policy.cleanup.policy, "secretsmanager:GetSecretValue")
     error_message = "The worker must use Terraform and cannot read model credentials."
   }
