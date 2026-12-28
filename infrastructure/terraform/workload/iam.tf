@@ -2,6 +2,21 @@ locals {
   principals = merge({ infra = "ecs.amazonaws.com" }, local.runtime ? { runtime = "bedrock-agentcore.amazonaws.com" } : {}, {
     for role in setproduct(keys(local.portals), ["execution", "task"]) : join("-", role) => "ecs-tasks.amazonaws.com"
   })
+  # DynamoDB decrypts its table key on behalf of the calling task or runtime.
+  records_decrypt = {
+    Sid      = "DecryptClaimsTable"
+    Effect   = "Allow"
+    Action   = "kms:Decrypt"
+    Resource = var.evidence_key_arn
+    Condition = {
+      StringEquals = {
+        "kms:ViaService"                                  = "dynamodb.us-east-2.amazonaws.com"
+        "kms:CallerAccount"                               = local.account
+        "kms:EncryptionContext:aws:dynamodb:subscriberId" = local.account
+        "kms:EncryptionContext:aws:dynamodb:tableName"    = aws_dynamodb_table.records.name
+      }
+    }
+  }
   records = {
     Effect   = "Allow"
     Action   = ["dynamodb:GetItem", "dynamodb:Query", "dynamodb:PutItem", "dynamodb:ConditionCheckItem"]
@@ -37,7 +52,7 @@ resource "aws_iam_role_policy" "runtime" {
   role  = aws_iam_role.service["runtime"].name
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = concat(local.evidence_key_grants.runtime, [local.records, local.ecr_token, local.pull.runtime,
+    Statement = concat(local.evidence_key_grants.runtime, [local.records, local.records_decrypt, local.ecr_token, local.pull.runtime,
       { Effect = "Allow", Action = "kms:Decrypt", Resource = var.evidence_key_arn, Condition = { StringEquals = { "kms:ViaService" = "secretsmanager.us-east-2.amazonaws.com", "kms:EncryptionContext:SecretARN" = aws_secretsmanager_secret.mistral.arn } } },
       { Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = aws_secretsmanager_secret.mistral.arn },
       { Effect = "Allow", Action = "s3:GetObject", Resource = local.photos },
@@ -62,7 +77,7 @@ resource "aws_iam_role_policy" "portal" {
   role     = aws_iam_role.service["${each.key}-task"].name
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = concat(local.evidence_key_grants[each.key], [local.records, {
+    Statement = concat(local.evidence_key_grants[each.key], [local.records, local.records_decrypt, {
       Effect = "Allow", Action = each.key == "customer" ? ["s3:GetObject", "s3:PutObject"] : ["s3:GetObject"], Resource = local.photos
       }], each.key == "customer" ? [{
       Effect   = "Allow", Action = "bedrock-agentcore:InvokeAgentRuntime"

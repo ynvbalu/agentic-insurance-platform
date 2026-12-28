@@ -89,6 +89,20 @@ run "login" {
     condition     = strcontains(aws_iam_role_policy.portal["customer"].policy, "bedrock-agentcore:InvokeAgentRuntime") && !strcontains(aws_iam_role_policy.portal["adjuster"].policy, "bedrock-agentcore:") && !strcontains(aws_iam_role_policy.portal["adjuster"].policy, "s3:PutObject")
     error_message = "Adjuster must not call AgentCore or upload evidence."
   }
+  assert {
+    condition = alltrue([
+      for policy in concat(aws_iam_role_policy.runtime[*].policy, [for role in ["customer", "adjuster"] : aws_iam_role_policy.portal[role].policy]) :
+      length([for grant in jsondecode(policy).Statement : grant if try(grant.Sid, "") == "DecryptClaimsTable" && try(grant.Action == "kms:Decrypt" && grant.Effect == "Allow" && grant.Resource == var.evidence_key_arn && grant.Condition == {
+        StringEquals = {
+          "kms:ViaService"                                  = "dynamodb.us-east-2.amazonaws.com"
+          "kms:CallerAccount"                               = var.expected_account
+          "kms:EncryptionContext:aws:dynamodb:subscriberId" = var.expected_account
+          "kms:EncryptionContext:aws:dynamodb:tableName"    = "claims-demo-${var.run_id}-records"
+        }
+      }, false)]) == 1
+    ]) && alltrue([for p in aws_iam_role_policy.execution : !strcontains(p.policy, "kms:Decrypt")])
+    error_message = "Only application roles may decrypt the exact run's DynamoDB table via the regional service."
+  }
 }
 
 run "python" {
