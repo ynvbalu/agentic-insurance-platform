@@ -4,6 +4,30 @@ set +x
 set -u
 root=$(cd "$(dirname "$0")" && pwd) || exit 1
 app="$root/applications/python"
+case "${1:-}" in
+    preflight|plan|deploy|status|destroy|verify-cleanup)
+        py="$app/.venv/bin/python"
+        [[ -x $py ]] || { echo "Prepare the Python deployment environment first. See docs/LOCAL_SETUP.md."; exit 1; }
+        exec "$py" -B "$root/infrastructure/common/cli.py" "$@"
+        ;;
+    local)
+        if [[ $# == 4 && $3 == --implementation ]]; then
+            case "$4" in
+                python) set -- local "$2" ;;
+                java)
+                    cd "$root/applications/java" || exit 1
+                    case "$2" in
+                        setup|start|status|stop) exec ./demo-java "$2" ;;
+                        walkthrough)
+                            ./demo-java status || exit 1
+                            sed -n '/^## Reproduce the synthetic case/,/^~~~sh/p' "$root/docs/JAVA_LOCAL.md" | sed '$d'
+                            exit 0 ;;
+                        *) echo 'Unknown Java action.' >&2; exit 2 ;;
+                    esac ;;
+                *) echo 'Choose python or java.' >&2; exit 2 ;;
+            esac
+        fi ;;
+esac
 if [[ ${1:-} == terraform ]]; then
     if [[ $# != 2 || $2 != rehearse ]]; then
         echo 'Usage: ./demo terraform rehearse (offline only)' >&2
