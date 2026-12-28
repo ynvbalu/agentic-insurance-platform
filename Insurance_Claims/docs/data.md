@@ -52,15 +52,15 @@ filesystem; use GCS evidence when the agent runs on Vertex.
 
 ## Seed or import
 
-Checked-in examples live in `data/seed/`. Runtime writes go to `.local/`
+Checked-in examples live in `../shared/data/seed/`. Runtime writes go to `.local/`
 or the selected cloud backend. Run these commands from the repository root:
 
 ```bash
 # Preview records and validate bundled photos.
-uv run --package claims-core claims-data seed --source data/seed --with-evidence
+uv run --package claims-core claims-data seed --source ../shared/data/seed --with-evidence
 
 # Copy records and photos; existing document IDs are skipped.
-uv run --package claims-core claims-data seed --source data/seed --apply --with-evidence
+uv run --package claims-core claims-data seed --source ../shared/data/seed --apply --with-evidence
 ```
 
 `--with-evidence` resolves historical local photo paths against the bundled

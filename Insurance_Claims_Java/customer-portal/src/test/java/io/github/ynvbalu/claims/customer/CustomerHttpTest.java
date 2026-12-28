@@ -62,10 +62,16 @@ class CustomerHttpTest {
                         "--spring.main.banner-mode=off");
         base = "http://127.0.0.1:" + app.getWebServer().getPort();
         client = HttpClient.newHttpClient();
-        var response = send(request("/api/session").header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString("{}")), 200);
+        var example = JSON.readTree(Files.readString(Path.of("../../shared/contracts/portal-v1.json")))
+                .required("session");
+        var response = send(request(example.required("path").asText()).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(example.required("request").toString())), 200);
         cookie = response.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
-        session = JSON.readTree(response.body()).required("session_id").asText();
+        var actual = JSON.readTree(response.body());
+        session = actual.required("session_id").asText();
+        UUID.fromString(session);
+        assertEquals(example.required("response"), ((com.fasterxml.jackson.databind.node.ObjectNode) actual)
+                .put("session_id", example.at("/response/session_id").asText()));
     }
 
     @AfterEach
@@ -118,7 +124,7 @@ class CustomerHttpTest {
         send(request("/api/claims/CLM-X/photos/0").header("Cookie", cookie), 403);
         send(message(new byte[21], 1).header("Cookie", cookie), 400);
         send(message(new byte[21], 7).header("Cookie", cookie), 400);
-        var photo = Files.readAllBytes(Path.of("../../Insurance_Claims/data/seed/photos/CLM-93776584/0.webp"));
+        var photo = Files.readAllBytes(Path.of("../../shared/data/sample-photos/CLM-93776584/0.webp"));
         var response = send(message(photo, 1).header("Cookie", cookie), 200);
         assertFalse(response.body().contains("private"));
         assertTrue(JSON.readTree(payload.get()).at("/images/0/0").asText().startsWith("s3://local-demo/photos/" + session + "/"));

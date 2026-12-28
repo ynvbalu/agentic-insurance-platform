@@ -13,7 +13,7 @@ BOOTSTRAP = "https://bootstrap.invalid"
 
 def pricing():
     # Never import the rest of the seed directory or a developer database.
-    rows = json.loads((ROOT / "data/seed/parts_pricing.json").read_text())
+    rows = json.loads((ROOT.parent / "shared/data/seed/parts_pricing.json").read_text())
     require(isinstance(rows, dict) and rows, "Missing parts pricing")
     for fields in rows.values():
         require(
@@ -49,6 +49,8 @@ def image_builds(foundation, revision, implementation="python"):
     ):
         image = foundation[name + "Repository"] + ":" + revision
         args = ["docker", "buildx", "build", "--platform", "linux/" + arch, "--target", target]
+        if implementation == "python":
+            args.extend(["--file", "Insurance_Claims/Dockerfile"])
         if name == "Portal" and implementation == "python":
             args.extend(["--build-arg", "AGENT_EXTRA="])
         yield args + ["--provenance=false", "--load", "-t", image, "."]

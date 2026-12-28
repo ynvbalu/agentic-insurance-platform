@@ -79,7 +79,7 @@ dependencies.
 | [`local_apps/`](local_apps/README.md) | Customer chat and adjuster queue |
 | [`packages/claims_core/`](packages/claims_core/README.md) | Shared claims rules, records, and evidence storage |
 | [`deploy/aws/`](deploy/aws/README.md) | AWS templates, preflight checks and teardown scripts |
-| [`data/seed/`](data/README.md) | Example records; runtime writes go elsewhere |
+| [`../shared/data/seed/`](data/README.md) | Example records; runtime writes go elsewhere |
 | [`docs/`](docs/architecture.md) | Architecture, data, deployment, and claims policy |
 
 ## Local setup

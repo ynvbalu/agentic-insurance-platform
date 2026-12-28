@@ -8,8 +8,10 @@ import os
 from hashlib import sha256
 from pathlib import Path
 
-from .config import load_environment
+from .config import load_environment, workspace_root
 from .storage import get_store
+
+BUNDLED_SEED = workspace_root().parent / "shared/data/seed"
 
 COLLECTIONS = (
     "policies",
@@ -88,7 +90,12 @@ def import_records(collections: dict[str, dict], store) -> dict:
 
 def seed_photo_files(collections: dict, source: Path) -> dict[str, Path]:
     """Resolve historical local photo references against the supplied seed directory."""
-    root = (source / "photos").resolve()
+    # Custom imports keep their own photos/ and cannot select a sibling directory.
+    root = (
+        BUNDLED_SEED.parent / "sample-photos"
+        if source.resolve() == BUNDLED_SEED
+        else source / "photos"
+    ).resolve()
     files = {}
     for documents in collections.values():
         for fields in documents.values():
@@ -133,7 +140,7 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     subcommands = parser.add_subparsers(dest="command", required=True)
     seed = subcommands.add_parser("seed", help="Import collection JSON files")
-    seed.add_argument("--source", type=Path, default=Path("data/seed"))
+    seed.add_argument("--source", type=Path, default=BUNDLED_SEED)
     seed.add_argument(
         "--with-evidence",
         action="store_true",

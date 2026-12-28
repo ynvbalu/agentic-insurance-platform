@@ -71,7 +71,7 @@ async function scenario(browser) {
   local('restart-runtime');
   await c.reload();
   await c.setInputFiles('#photoInput',[0,1,2].map(i => path.resolve(root,
-    '../Insurance_Claims/data/seed/photos/CLM-93776584/'+i+'.webp')));
+    '../shared/data/sample-photos/CLM-93776584/'+i+'.webp')));
   const result = await send('VIN DEMO-1. Test Driver at Junction on 2026-09-03. Front impact with suspension noise. Not drivable, no injuries, no other party, no police report.');
   assert.equal(result.outcome?.status,'pending_review');
   await c.waitForSelector('#refreshDecision');

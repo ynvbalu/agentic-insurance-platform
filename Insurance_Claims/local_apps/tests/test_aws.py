@@ -108,7 +108,7 @@ def sign(demo, monkeypatch):
 
 def portal(role, token=None):
     module = customer if role == "customer" else adjuster
-    app = create_portal(role, role, module.router, Path(module.__file__).parent / "static")
+    app = create_portal(role, role, module.router)
     client = TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}, follow_redirects=False)
     if token:
         client.cookies.set(TOKEN, token)
@@ -267,11 +267,11 @@ def test_claim_across_restart_and_lost_response(demo, sign, monkeypatch):
         },
     ).json()
     number = policy["policy_number"]
-    prices = json.loads((ROOT / "data/seed/parts_pricing.json").read_text())
+    prices = json.loads((ROOT.parent / "shared/data/seed/parts_pricing.json").read_text())
     for part in ["front_bumper", "hood", "headlight", "fender"]:
         demo.collection("parts_pricing").document(part).set(prices[part])
 
-    photos = sorted((ROOT / "data/seed/photos/CLM-93776584").glob("*.webp"))
+    photos = sorted((ROOT.parent / "shared/data/sample-photos/CLM-93776584").glob("*.webp"))
     files = [("images", (p.name, p.read_bytes(), "image/webp")) for p in photos]
     assert len(photos) == 3
     stages, observed_photos = [], []

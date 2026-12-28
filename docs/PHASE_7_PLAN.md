@@ -1,6 +1,6 @@
 # Phase 7 • Unified deployment platform
 
-**Scope of this commit** — Steps 7.1 and 7.2 only. The proposed paths and commands below are future work. Keep the existing launchers available throughout migration.
+**Progress** — Steps 7.1–7.3 are complete. Paths and commands from Step 7.4 onward are proposed. Keep the existing launchers available throughout migration.
 
 A user should choose an application and a deployment engine independently. Both portals must use the selected runtime. Every demo ends with verified teardown.
 
@@ -44,11 +44,15 @@ Create `feature/unified-deployment-platform` directly from `56b04bd` without an 
 
 For a failed move, revert the isolated change and rerun the baseline. Never use a Git rollback to recover cloud state. Preserve the original launcher and run checkpoint until any existing run can be retired safely.
 
-## Planned work • Steps 7.3–7.15
+## Shared inputs
 
 ### 7.3 — Extract shared inputs
 
 Move customer and adjuster assets to `shared/frontend/customer-portal` and `shared/frontend/adjuster-portal`, fixtures to `shared/data/seed` and `shared/data/sample-photos`, and request, response and event examples to `shared/contracts`. Update Maven resources, Python loaders, tests and image inputs. Compare file hashes, prices, photo counts and portal behavior in both implementations before removing duplicate paths.
+
+The [claims contract](../shared/contracts/claims-v1.json) contains the Python reference cases verified by Java. The [portal example](../shared/contracts/portal-v1.json) supplies the session request and response to both HTTP suites and a synthetic intake handoff to the Python walkthrough test. Session identifiers vary by run. Java also appends its existing Cognito logout script at runtime.
+
+## Planned work • Steps 7.4–7.15
 
 ### 7.4 — Relocate the applications
 

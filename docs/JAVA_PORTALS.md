@@ -1,8 +1,8 @@
 # Browser contract for the Java portals
 
-The source of truth for the pages, scripts and CSS is the Python demo's
-[customer static directory](../Insurance_Claims/local_apps/client_portal/static/)
-and [adjuster static directory](../Insurance_Claims/local_apps/adjuster_portal/static/).
+Python and Java load the same pages, scripts and CSS from the
+[customer static directory](../shared/frontend/customer-portal/)
+and [adjuster static directory](../shared/frontend/adjuster-portal/).
 Maven copies those assets into the respective JARs during packaging. Edit the
 originals once and rebuild. Keep the two origins separate, even in development.
 

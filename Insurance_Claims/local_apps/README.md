@@ -45,6 +45,6 @@ selects where records live. Restart the portals after changing `.env`.
 ## Source map
 
 Each portal keeps HTTP endpoints in `routers.py`, request/response models
-in `schemas.py`, and browser assets in `static/`.
+in `schemas.py`, and browser assets in [shared/frontend](../../shared/frontend/).
 `client_portal/runner_service.py` handles agent sessions and streaming;
 shared decision and storage logic lives in `claims-core`.

@@ -39,7 +39,7 @@ class Operations:
             "Invalid subnets",
         )
         result["pricing"] = json.loads(
-            (ROOT / "Insurance_Claims/data/seed/parts_pricing.json").read_text()
+            (ROOT / "shared/data/seed/parts_pricing.json").read_text()
         )
         require(result["pricing"], "Empty pricing")
         return result

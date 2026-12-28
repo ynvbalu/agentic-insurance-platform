@@ -38,7 +38,7 @@ and [customer chat](http://127.0.0.1:8002). Explain each step as it happens.
    $5,000 limit and $500 deductible. Use its new policy number throughout.
 2. In customer chat report a pole collision, an undrivable vehicle and front
    suspension noise. Supply the policy number and VIN printed by the guide and attach the
-   [three example photos](../Insurance_Claims/data/seed/photos/CLM-93776584/).
+   [three example photos](../shared/data/sample-photos/CLM-93776584/).
 3. Follow one claim through intake (policy and evidence), assessment
    (coverage, history and estimate), escalation (priority and review) and
    reply (customer update). Explain the three handoffs. Distinguish observed

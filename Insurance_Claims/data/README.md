@@ -1,12 +1,12 @@
 # Example data
 
-`seed/` contains the original JSON records: policies, parts prices, claim
-history, VIN references, adjuster handoffs, and outcomes. Its `photos/`
+[Shared seed data](../../shared/data/seed/) contains the original JSON records: policies, parts prices, claim
+history, VIN references, adjuster handoffs, and outcomes. The [sample photos](../../shared/data/sample-photos/)
 directory holds three example WEBP images. Treat these files as import
 sources; runtime writes belong in `.local/data/` or Firestore.
 
 ```bash
-uv run --package claims-core claims-data seed --source data/seed --apply --with-evidence
+uv run --package claims-core claims-data seed --source ../shared/data/seed --apply --with-evidence
 ```
 
 `--with-evidence` resolves old photo references against the bundled images,

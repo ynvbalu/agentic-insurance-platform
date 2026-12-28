@@ -53,7 +53,7 @@ class PortalCheckpointTest {
             String first = "POL-DEMO VIN DEMO-1 collision on 2026-09-03. Test Driver at Junction.";
             assertNull(send(storage, UUID.randomUUID(), first, 0).claim_id());
             for (int i = 0; i < 3; i++) {
-                var photo = Path.of("../../Insurance_Claims/data/seed/photos/CLM-93776584/" + i + ".webp");
+                var photo = Path.of("../../shared/data/sample-photos/CLM-93776584/" + i + ".webp");
                 storage.photos().save(session.toString(), "" + i, Files.readAllBytes(photo), "image/webp");
             }
         }

@@ -172,7 +172,7 @@ class DurableTurnsTest {
         var photos = new LinkedHashMap<String, byte[]>();
         var resolved = new ArrayList<String>();
         if (resume && live) {
-            Path sample = Path.of("../../Insurance_Claims/data/seed/photos/CLM-93776584");
+            Path sample = Path.of("../../shared/data/sample-photos/CLM-93776584");
             for (int i = 0; i < REFS.size(); i++) {
                 photos.put(REFS.get(i), Files.readAllBytes(sample.resolve(i + ".webp")));
             }

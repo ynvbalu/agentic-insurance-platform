@@ -1,0 +1,21 @@
+# Repository-root context. Only package Python sources and public portal assets.
+**
+!Insurance_Claims/pyproject.toml
+!Insurance_Claims/uv.lock
+!Insurance_Claims/agent/pyproject.toml
+!Insurance_Claims/agent/README.md
+!Insurance_Claims/agent/insurance_claim_agent/**
+!Insurance_Claims/local_apps/**
+!Insurance_Claims/packages/claims_core/**
+!shared/frontend/*/*.html
+!shared/frontend/*/js/*.js
+!shared/frontend/*/css/*.css
+**/.env*
+**/secrets/**
+**/__pycache__/**
+**/*.pyc
+**/*.pem
+**/*.key
+**/tests/**
+**/.adk/**
+**/.local/**

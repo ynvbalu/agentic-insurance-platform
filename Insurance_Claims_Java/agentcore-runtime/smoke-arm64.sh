@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 image=claims-java-runtime:step-1.8
 classes=io/github/ynvbalu/claims/runtime
-fixtures=../../Insurance_Claims/data/seed/photos/CLM-93776584
+fixtures=../../shared/data/sample-photos/CLM-93776584
 # Image scanners may skip compressed Java dependencies. Inspect those before building.
 python3 - <<'SCAN'
 import io

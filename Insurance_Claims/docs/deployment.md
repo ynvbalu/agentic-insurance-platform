@@ -11,7 +11,7 @@ in this directory with separate services for each portal.
 ### Cloud Run demo without Vertex AI
 
 For this alternative, skip the Agent Engine provisioning and deployment steps.
-Build from this folder using the supplied Dockerfile. Use two authenticated
+From Insurance_Claims, run `docker build -f Dockerfile ..` so the build includes the shared frontend. Use two authenticated
 Cloud Run services with separate runtime accounts. Use `PORTAL=client_portal`
 for the customer service and `PORTAL=adjuster_portal` for the adjuster.
 Both need `CLAIMS_STORE=firestore`, the same `CLAIMS_EVIDENCE_BUCKET` and
@@ -298,7 +298,7 @@ writing either backend:
 
 ```bash
 uv run --package claims-core claims-data seed \
-  --source data/seed \
+  --source ../shared/data/seed \
   --with-evidence
 ```
 
@@ -306,7 +306,7 @@ Apply it after reviewing the counts:
 
 ```bash
 uv run --package claims-core claims-data seed \
-  --source data/seed \
+  --source ../shared/data/seed \
   --with-evidence \
   --apply
 ```

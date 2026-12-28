@@ -205,7 +205,7 @@ def test_assessment_does_not_substitute_unreported_damage(store, state):
     from pathlib import Path
 
     prices = json.loads(
-        (Path(__file__).resolve().parents[2] / "data/seed/parts_pricing.json").read_text()
+        (Path(__file__).resolve().parents[3] / "shared/data/seed/parts_pricing.json").read_text()
     )
     for key in ("front_bumper", "hood", "headlight", "suspension", "radiator", "airbag_system"):
         store.collection("parts_pricing").document(key).set(prices[key])

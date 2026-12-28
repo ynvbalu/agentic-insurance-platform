@@ -25,7 +25,7 @@ final class SamplePhotos {
     static final List<String> REFS = List.of("evidence://sample/0", "evidence://sample/1", "evidence://sample/2");
 
     static Map<String, byte[]> read() throws IOException {
-        Path directory = Path.of("../../Insurance_Claims/data/seed/photos/CLM-93776584");
+        Path directory = Path.of("../../shared/data/sample-photos/CLM-93776584");
         var photos = new LinkedHashMap<String, byte[]>();
         for (int i = 0; i < REFS.size(); i++) {
             photos.put(REFS.get(i), Files.readAllBytes(directory.resolve(i + ".webp")));

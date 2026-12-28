@@ -249,8 +249,8 @@
                           ],
                           "customer_damage_description": "the front bumper is damaged on the left, the left headlight is broken and the hood is slightly bent",
                           "photo_refs": [
-                            "data/seed/photos/CLM-93776584/1.webp",
-                            "data/seed/photos/CLM-93776584/2.webp"
+                            "../shared/data/sample-photos/CLM-93776584/1.webp",
+                            "../shared/data/sample-photos/CLM-93776584/2.webp"
                           ],
                           "consistency_score": 0.95,
                           "consistency_note": "",
@@ -605,8 +605,8 @@
                             ],
                             "customer_damage_description": "the front bumper is damaged on the left, the left headlight is broken and the hood is slightly bent",
                             "photo_refs": [
-                              "data/seed/photos/CLM-93776584/1.webp",
-                              "data/seed/photos/CLM-93776584/2.webp"
+                              "../shared/data/sample-photos/CLM-93776584/1.webp",
+                              "../shared/data/sample-photos/CLM-93776584/2.webp"
                             ],
                             "consistency_score": 0.95,
                             "consistency_note": "",

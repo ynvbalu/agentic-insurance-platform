@@ -27,7 +27,7 @@
                 <directory>src/main/resources</directory>
             </resource>
             <resource>
-                <directory>${project.basedir}/../../Insurance_Claims/local_apps/adjuster_portal/static</directory>
+                <directory>${project.basedir}/../../shared/frontend/adjuster-portal</directory>
                 <targetPath>static</targetPath>
                 <includes>
                     <include>*.html</include>

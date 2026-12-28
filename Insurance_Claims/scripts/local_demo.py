@@ -100,8 +100,6 @@ def setup():
                 "-m",
                 "claims_core.seed",
                 "seed",
-                "--source",
-                "data/seed",
                 "--apply",
                 "--with-evidence",
             ],
@@ -111,7 +109,9 @@ def setup():
             check=False,
         )
         if result.returncode or not database.is_file():
-            raise DemoError("Local seed failed. Check data/seed and data directory permissions.")
+            raise DemoError(
+                "Local seed failed. Check ../shared/data/seed and data directory permissions."
+            )
         print("Initialized synthetic claims and bundled photos.")
     print("Local setup complete. Run ./demo local start.")
 

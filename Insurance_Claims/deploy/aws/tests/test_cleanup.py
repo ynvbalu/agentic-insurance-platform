@@ -2165,7 +2165,7 @@ def test_java_images_use_only_approved_sources_and_verified_outputs(monkeypatch,
         if args[0] == "git":
             assert args[:6] == ["git", "-C", "..", "archive", revision, "--"]
             assert all(".env" not in arg and ".local" not in arg for arg in args)
-            assert "Insurance_Claims/data/seed/parts_pricing.json" in args
+            assert "shared/data/seed/parts_pricing.json" in args
             assert "Insurance_Claims_Java" not in args and "Insurance_Claims" not in args
             return approved.getvalue()
         if args[0] == "mvn":
@@ -2237,8 +2237,18 @@ def test_ecr_and_images(cloud, monkeypatch):
 
     def command(args, **kwargs):
         commands.append(args)
+        if args[0] == "git":
+            assert ".dockerignore" in args and "Insurance_Claims" in args
+            assert set(services.FRONTEND_INPUTS).issubset(args)
+            assert "shared" not in args
         if args[0] == "tar":
-            (Path(args[-1]) / "Dockerfile").touch()
+            app = Path(args[-1]) / "Insurance_Claims"
+            app.mkdir()
+            (app / "Dockerfile").touch()
+            (app.parent / ".dockerignore").touch()
+        if args[1:3] == ["buildx", "build"]:
+            assert args[args.index("--file") + 1] == "Insurance_Claims/Dockerfile"
+            assert kwargs["cwd"] == Path(args[-1])
         if args[1:3] == ["image", "inspect"]:
             return b"linux/amd64" if "portal" in args[-1] else b"linux/arm64"
         return b"unix:///docker.sock"

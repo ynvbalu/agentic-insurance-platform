@@ -26,7 +26,7 @@ import demo_evidence  # noqa: E402
 import walkthrough  # noqa: E402
 
 DECISION = "approved:4859.0"
-PHOTO_DIR = application.ROOT / "data/seed/photos/CLM-93776584"
+PHOTO_DIR = application.ROOT.parent / "shared/data/sample-photos/CLM-93776584"
 
 
 def photos():

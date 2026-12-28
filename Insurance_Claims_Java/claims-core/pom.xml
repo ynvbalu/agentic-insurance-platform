@@ -62,9 +62,16 @@
         <resources>
             <resource><directory>src/main/resources</directory></resource>
             <resource>
-                <directory>../../Insurance_Claims/data/seed</directory>
+                <directory>../../shared/data/seed</directory>
                 <includes><include>parts_pricing.json</include></includes>
             </resource>
         </resources>
+        <testResources>
+            <testResource>
+                <directory>../../shared/contracts</directory>
+                <targetPath>contracts</targetPath>
+                <includes><include>claims-v1.json</include></includes>
+            </testResource>
+        </testResources>
     </build>
 </project>

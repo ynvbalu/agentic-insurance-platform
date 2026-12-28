@@ -89,7 +89,7 @@ def get(client, path):
 
 
 def guide(app, customer_url, adjuster_url, *, record=None):
-    photos = sorted((app / "data/seed/photos/CLM-93776584").glob("*.webp"))
+    photos = sorted((app.parent / "shared/data/sample-photos/CLM-93776584").glob("*.webp"))
     if len(photos) != 3:
         raise SystemExit("Restore all three bundled WebP files before starting.")
     print("Use synthetic details only. Live chat sends text and photos to Mistral and uses quota.")

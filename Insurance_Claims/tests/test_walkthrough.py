@@ -17,13 +17,8 @@ spec.loader.exec_module(walk)
 
 
 def events():
-    facts = {
-        "claim_id": "CLM-A",
-        "policy_number": "POL-A",
-        "incident": {},
-        "policy": {},
-        "evidence": {"photo_refs": ["a", "b", "c"]},
-    }
+    event = json.loads((APP.parent / "shared/contracts/portal-v1.json").read_text())["handoff"]
+    facts = event["output"]["claim_context"]
     result = []
     for author in walk.AGENTS:
         result.append(SimpleNamespace(author=author, output=None))
@@ -33,7 +28,7 @@ def events():
             facts.update(priority_result={})
         if author != "reply_agent":
             result.append(
-                SimpleNamespace(author="workflow", output={"claim_context": facts.copy()})
+                SimpleNamespace(author=event["author"], output={"claim_context": facts.copy()})
             )
     return result
 
@@ -59,7 +54,7 @@ def test_reject_inconsistent_handoff(key):
 )
 def test_guided_run(monkeypatch, capsys, scenario):
     row = {"claim_id": "CLM-A", "policy_number": "POL-A"}
-    photos = sorted((APP / "data/seed/photos/CLM-93776584").glob("*.webp"))
+    photos = sorted((APP.parent / "shared/data/sample-photos/CLM-93776584").glob("*.webp"))
     pending = scenario != "auto_denied"
     posts = []
 

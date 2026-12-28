@@ -92,7 +92,7 @@ class AdjusterHttpTest {
 
     @Test
     void queueDetailPhotosAndDecisionsFollowTheBrowserContract() throws Exception {
-        byte[] photo = Files.readAllBytes(Path.of("../../Insurance_Claims/data/seed/photos/CLM-93776584/0.webp"));
+        byte[] photo = Files.readAllBytes(Path.of("../../shared/data/sample-photos/CLM-93776584/0.webp"));
         storage.photos().save("sample", "front", photo, "image/webp");
         var claim = new Key("escalations", "CLM-1");
         var policy = new Key("policies", "POL-1");

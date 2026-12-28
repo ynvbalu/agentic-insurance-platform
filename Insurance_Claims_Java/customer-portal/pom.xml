@@ -44,8 +44,13 @@
         <resources>
             <resource><directory>src/main/resources</directory></resource>
             <resource>
-                <directory>../../Insurance_Claims/local_apps/client_portal/static</directory>
+                <directory>../../shared/frontend/customer-portal</directory>
                 <targetPath>static</targetPath>
+                <includes>
+                    <include>*.html</include>
+                    <include>js/*.js</include>
+                    <include>css/*.css</include>
+                </includes>
             </resource>
         </resources>
         <plugins>

@@ -15,7 +15,7 @@ rules are preserved; see the [claims handling policy](../../docs/claims_handling
 - `CLAIMS_STORE=firestore`: one Firestore document per record.
 - Evidence: local files, or GCS when `CLAIMS_EVIDENCE_BUCKET` is set.
 
-The JSON files under `data/seed/` are import sources. GCS JSON collections
+The JSON files under `../shared/data/seed/` are import sources. GCS JSON collections
 are supported only as a legacy import source. See [data storage](../../docs/data.md)
 for configuration and migration details.
 
@@ -24,8 +24,8 @@ for configuration and migration details.
 Run from the repository root:
 
 ```bash
-uv run --package claims-core claims-data seed --source data/seed --with-evidence
-uv run --package claims-core claims-data seed --source data/seed --with-evidence --apply
+uv run --package claims-core claims-data seed --source ../shared/data/seed --with-evidence
+uv run --package claims-core claims-data seed --source ../shared/data/seed --with-evidence --apply
 ```
 
 The first command previews the import; the second writes to the configured

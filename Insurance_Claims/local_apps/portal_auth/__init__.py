@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 import httpx
 import jwt
 from claims_core import aws
-from claims_core.config import load_environment
+from claims_core.config import load_environment, workspace_root
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -142,7 +142,16 @@ class Cognito:
         return await call_next(request)
 
 
-def create_portal(title: str, role: str, router, static: Path) -> FastAPI:
+def frontend(role: str) -> Path:
+    directory = {"customer": "customer-portal", "adjuster": "adjuster-portal"}[role]
+    module = Path(__file__).resolve()
+    # Container wheels include a private copy. Editable installs read the checkout.
+    packaged = module.parent / "frontend"
+    root = packaged if packaged.is_dir() else workspace_root().parent / "shared/frontend"
+    return root / directory
+
+
+def create_portal(title: str, role: str, router) -> FastAPI:
     load_environment()
     auth = Cognito(role) if aws.aws_mode() else None
     app = FastAPI(title=title)
@@ -179,5 +188,5 @@ def create_portal(title: str, role: str, router, static: Path) -> FastAPI:
         return {"role": role if auth else None}
 
     app.include_router(router)
-    app.mount("/", StaticFiles(directory=static, html=True), name="static")
+    app.mount("/", StaticFiles(directory=frontend(role), html=True), name="static")
     return app

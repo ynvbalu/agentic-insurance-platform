@@ -57,7 +57,7 @@ contains bytes. The Mistral connector in 1.23.0 defaults raw base64 to
 JPEG, so the adapter builds data URIs with the actual declared media type.
 
 The offline suite passed 14 tests. A loopback server checked two replays
-against the [three WebP fixtures](../Insurance_Claims/data/seed/photos/CLM-93776584/).
+against the [three WebP fixtures](../shared/data/sample-photos/CLM-93776584/).
 Each request contained the three original files once each in order.
 The serialized ADK input stayed reference-only. Captured logs and test
 reports contained no photo payloads or key. Step 1.6 covers durable session persistence.
@@ -391,7 +391,7 @@ languages. Retrying a turn or decision creates no duplicate record.
 
 ### Step 2.1 — Python reference contract
 
-The [version 1 fixture](../Insurance_Claims_Java/claims-core/src/test/resources/contracts/claims-v1.json)
+The [version 1 fixture](../shared/contracts/claims-v1.json)
 contains 13 independent synthetic cases. Each has a unique `name`, the
 complete `input` and the Python `expected` result. The
 [capture script](../Insurance_Claims_Java/claims-core/capture_contract.py)

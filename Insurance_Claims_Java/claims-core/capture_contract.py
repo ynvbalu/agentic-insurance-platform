@@ -12,7 +12,7 @@ from uuid import UUID
 
 MODULE = Path(__file__).resolve().parent
 PYTHON = MODULE.parents[1] / "Insurance_Claims"
-FIXTURE = MODULE / "src/test/resources/contracts/claims-v1.json"
+FIXTURE = MODULE.parents[1] / "shared/contracts/claims-v1.json"
 sys.path.insert(0, str(PYTHON / "packages/claims_core/src"))
 
 from claims_core import aws, claims, decisions, policies
@@ -20,7 +20,7 @@ from claims_core.storage import LocalStore
 
 
 def scenarios():
-    prices = json.loads((PYTHON / "data/seed/parts_pricing.json").read_text())
+    prices = json.loads((PYTHON.parent / "shared/data/seed/parts_pricing.json").read_text())
     visible = ["hood", "front_bumper", "headlight", "fender"]
     policy = {
         "policyholder_name": " Demo Driver ",

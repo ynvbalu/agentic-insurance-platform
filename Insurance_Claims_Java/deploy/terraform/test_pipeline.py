@@ -113,8 +113,8 @@ class Rehearsal(unittest.TestCase):
             {"customer": "one", "adjuster": "two"},
             Mock(),
         )
-        (self.home / "Insurance_Claims/data/seed").mkdir(parents=True)
-        (self.home / "Insurance_Claims/data/seed/parts_pricing.json").write_text(
+        (self.home / "shared/data/seed").mkdir(parents=True)
+        (self.home / "shared/data/seed/parts_pricing.json").write_text(
             '{"hood":{"part_cost":600,"labor_hours":3}}'
         )
         with patch.object(operations, "ROOT", self.home):

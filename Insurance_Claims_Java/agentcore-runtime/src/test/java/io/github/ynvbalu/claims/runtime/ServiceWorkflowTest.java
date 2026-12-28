@@ -51,7 +51,7 @@ class ServiceWorkflowTest {
     void setup(@TempDir Path directory) throws Exception {
         var photos = new LocalPhotoStore(directory);
         for (int i = 0; i < 3; i++) {
-            Path path = Path.of("../../Insurance_Claims/data/seed/photos/CLM-93776584", i + ".webp");
+            Path path = Path.of("../../shared/data/sample-photos/CLM-93776584", i + ".webp");
             photos.save("sample", "" + i, Files.readAllBytes(path), "image/webp");
             refs.add("evidence://sample/" + i + ".webp");
         }

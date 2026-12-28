@@ -47,7 +47,7 @@ See [the HTTP contract](JAVA_PORTALS.md) for request fields and access controls.
 
 3. Wait for the assistant to ask for details. Run `./demo-java restart-runtime`.
    Refresh the chat and verify the previous turn is present.
-4. Attach all three [sample WebP photos](../Insurance_Claims/data/seed/photos/CLM-93776584/).
+4. Attach all three [sample WebP photos](../shared/data/sample-photos/CLM-93776584/).
    Send the exact fixture text below. The scripted model only handles this case.
 
    > VIN DEMO-1. Test Driver at Junction on 2026-09-03. Front impact with suspension noise. Not drivable, no injuries, no other party, no police report.

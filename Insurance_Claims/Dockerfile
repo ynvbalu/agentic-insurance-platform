@@ -3,16 +3,17 @@ COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 
 FROM tools AS builder
 WORKDIR /app
-COPY pyproject.toml uv.lock ./
-COPY agent/pyproject.toml agent/pyproject.toml
-COPY packages/claims_core/pyproject.toml packages/claims_core/pyproject.toml
-COPY local_apps/pyproject.toml local_apps/pyproject.toml
+COPY Insurance_Claims/pyproject.toml Insurance_Claims/uv.lock ./
+COPY Insurance_Claims/agent/pyproject.toml agent/pyproject.toml
+COPY Insurance_Claims/packages/claims_core/pyproject.toml packages/claims_core/pyproject.toml
+COPY Insurance_Claims/local_apps/pyproject.toml local_apps/pyproject.toml
 ARG AGENT_EXTRA=--extra=local-agent
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --package claims-local-apps $AGENT_EXTRA --no-dev --no-install-workspace
-COPY agent/ agent/
-COPY packages/claims_core/ packages/claims_core/
-COPY local_apps/ local_apps/
+COPY Insurance_Claims/agent/ agent/
+COPY Insurance_Claims/packages/claims_core/ packages/claims_core/
+COPY Insurance_Claims/local_apps/ local_apps/
+COPY shared/frontend/ local_apps/portal_auth/frontend/
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --package claims-local-apps $AGENT_EXTRA --no-dev --no-editable
 

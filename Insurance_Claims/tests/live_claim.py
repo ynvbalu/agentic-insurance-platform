@@ -33,7 +33,7 @@ def main(directory):
             str(Path(sys.executable).with_name("claims-data")),
             "seed",
             "--source",
-            "data/seed",
+            "../shared/data/seed",
             "--apply",
         ],
         check=True,
@@ -115,7 +115,7 @@ def main(directory):
         )
         files = [
             ("images", (f.name, f.read_bytes(), "image/webp"))
-            for f in sorted(Path("data/seed/photos/CLM-93776584").glob("*.webp"))
+            for f in sorted(Path("../shared/data/sample-photos/CLM-93776584").glob("*.webp"))
         ]
         r = show(
             c.post(

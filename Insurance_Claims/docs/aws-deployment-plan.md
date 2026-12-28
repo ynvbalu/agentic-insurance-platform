@@ -222,7 +222,7 @@ use the deployed URLs and a separate authenticated smoke test for AWS.
 | Step | Demonstration | Pass condition |
 | --- | --- | --- |
 | 1 | Adjuster creates Taylor Demo's active collision policy with a $5,000 limit and $500 deductible. | Record its policy number. |
-| 2 | Customer reports a collision with a pole, an undrivable vehicle and front suspension noise. Attach the [three example photos](../data/seed/photos/CLM-93776584/). | One claim ID connects the conversation and all three photos. |
+| 2 | Customer reports a collision with a pole, an undrivable vehicle and front suspension noise. Attach the [three example photos](../../shared/data/sample-photos/CLM-93776584/). | One claim ID connects the conversation and all three photos. |
 | 3 | Trace intake, assessment, escalation and reply by claim ID. | Three handoffs preserve the claim ID and carry the new evidence, coverage, risk, estimate and priority as each becomes available. The sample reaches pending review. |
 | 4 | Adjuster reviews the photos and recommendation, then tries $5,001. | The API rejects the over-limit approval and the claim remains pending. |
 | 5 | Approve $4,859, then repeat the same approval. | The first succeeds. The duplicate returns HTTP 409. One decision exists in history and the queue entry is gone. |

@@ -39,7 +39,7 @@ a, c, other = client(8001), client(8002), client(8002)
 photos = [
     p.read_bytes()
     for p in sorted(
-        Path("../Insurance_Claims/data/seed/photos/CLM-93776584").glob("*.webp")
+        Path("../shared/data/sample-photos/CLM-93776584").glob("*.webp")
     )
 ][:3]
 policy = {

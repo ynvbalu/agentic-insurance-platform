@@ -36,7 +36,6 @@ def test_private_setup_and_repeat(demo, monkeypatch, capsys):
     monkeypatch.setenv("AWS_EXECUTION_ENV", "AWS_ECS")
     monkeypatch.setenv("CLAIMS_EVIDENCE_BUCKET", "ignored")
     original = env.read_bytes()
-    (demo.APP / "data").symlink_to(ROOT / "data", target_is_directory=True)
     response = Mock(status_code=200)
     response.json.return_value = {"data": [{"id": "model", "aliases": ["mistral-small-latest"]}]}
     get = Mock(return_value=response)

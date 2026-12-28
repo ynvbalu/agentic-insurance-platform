@@ -27,7 +27,7 @@ mvn -o -B -ntp -f Insurance_Claims_Java/pom.xml clean verify
 ```
 
 The Java build extracts the approved commit into a private temporary
-directory. It includes Java sources, module build files, the contract fixture,
+directory. It includes Java sources, module build files, the contract fixtures,
 shared browser assets, prices and the three synthetic photos. Maven runs
 offline with a restricted environment. Docker receives only the Java context
 and its three packaged JARs via the Java `.dockerignore`. Both implementations
@@ -431,7 +431,9 @@ executor stack remains.
 
 ## Step 3 local application checks
 
-Run these commands from `Insurance_Claims/`. The builds download public
+Run these commands from `Insurance_Claims/`. The Python Dockerfile uses the repository
+root as its context. The root `.dockerignore` includes the shared frontend and excludes
+seed data, photos, test contracts and local settings. The builds download public
 dependencies and load images into local Docker. They do not push to ECR.
 The Python tests use Moto, generated signing keys and scripted inference.
 The container checks run without networking, publish no ports and remove
@@ -441,9 +443,9 @@ the temporary containers when finished.
 uv sync --locked --all-packages --inexact
 AWS_EC2_METADATA_DISABLED=true LITELLM_LOCAL_MODEL_COST_MAP=True .venv/bin/python -m pytest -q
 docker buildx build --platform linux/amd64 --target aws-portal --build-arg AGENT_EXTRA= \
-  --provenance=false --load -t claims-step3-portal:local .
+  --provenance=false --load -t claims-step3-portal:local -f Dockerfile ..
 docker buildx build --platform linux/arm64 --target agentcore \
-  --provenance=false --load -t claims-step3-runtime:local .
+  --provenance=false --load -t claims-step3-runtime:local -f Dockerfile ..
 .venv/bin/python deploy/aws/tests/smoke_images.py
 ```
 

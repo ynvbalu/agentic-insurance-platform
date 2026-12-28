@@ -1,3 +1,4 @@
+import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -10,7 +11,9 @@ from client_portal import runner_service
 from client_portal.app import app as client_app
 from fastapi.testclient import TestClient
 
-PHOTO = (Path(__file__).resolve().parents[2] / "data/seed/photos/CLM-93776584/0.webp").read_bytes()
+PHOTO = (
+    Path(__file__).resolve().parents[3] / "shared/data/sample-photos/CLM-93776584/0.webp"
+).read_bytes()
 
 
 def pending_claim(store, claim_id="CLM-1"):
@@ -121,7 +124,9 @@ def test_invalid_policy_never_writes(local_store, policy_input, changes):
 
 
 def test_customer_chat_upload_and_local_session_expiry(local_store, monkeypatch):
-    start = AsyncMock(return_value="session-1")
+    shared = Path(__file__).resolve().parents[3] / "shared"
+    example = json.loads((shared / "contracts/portal-v1.json").read_text())["session"]
+    start = AsyncMock(return_value=example["response"]["session_id"])
     turn = AsyncMock(
         side_effect=[
             runner_service._empty_result() | {"reply_text": "How can I help?"},
@@ -132,8 +137,8 @@ def test_customer_chat_upload_and_local_session_expiry(local_store, monkeypatch)
     monkeypatch.setattr(runner_service, "send_turn", turn)
     client = TestClient(client_app)
     assert client.get("/").status_code == 200
-    response = client.post("/api/session", json={"policy_number": "POL-1"})
-    assert response.json()["session_id"] == "session-1"
+    response = client.post(example["path"], json=example["request"])
+    assert response.json() == example["response"]
     response = client.post(
         "/api/session/session-1/message",
         data={"text": "Damage"},
@@ -311,7 +316,9 @@ def test_relative_time_handles_offsets():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node is needed to exercise the browser formatter")
-    source = (Path(__file__).parents[1] / "adjuster_portal/static/js/format.js").read_text()
+    source = (
+        Path(__file__).resolve().parents[3] / "shared/frontend/adjuster-portal/js/format.js"
+    ).read_text()
     subprocess.run(
         [
             node,
@@ -328,3 +335,17 @@ for (const invalid of ['',null,'not a date']) assert.equal(relativeTime(invalid)
         ],
         check=True,
     )
+
+
+@pytest.mark.parametrize(
+    "app,folder", [(client_app, "customer-portal"), (adjuster_app, "adjuster-portal")]
+)
+def test_shared_frontend(app, folder):
+    root = Path(__file__).resolve().parents[3] / "shared/frontend" / folder
+    client = TestClient(app)
+    assert client.get("/").content == (root / "index.html").read_bytes()
+    for asset in root.rglob("*"):
+        if asset.suffix in {".html", ".css", ".js"}:
+            response = client.get("/" + asset.relative_to(root).as_posix())
+            assert response.status_code == 200
+            assert response.content == asset.read_bytes()

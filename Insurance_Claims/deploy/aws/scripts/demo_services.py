@@ -81,6 +81,11 @@ def command(argv, timeout=600, *, cwd=ROOT, **kwargs):
 
 # Export only reviewed build inputs. Maven uses the two shared UI directories,
 # pricing fixture and three bundled photos for resources and offline tests.
+FRONTEND_INPUTS = tuple(
+    f":(glob)shared/frontend/{portal}/{asset}"
+    for portal in ("customer-portal", "adjuster-portal")
+    for asset in ("*.html", "js/*.js", "css/*.css")
+)
 JAVA_INPUTS = (
     "Insurance_Claims_Java/pom.xml",
     "Insurance_Claims_Java/Dockerfile",
@@ -89,14 +94,11 @@ JAVA_INPUTS = (
     ":(glob)Insurance_Claims_Java/*/src/**/*.java",
     ":(glob)Insurance_Claims_Java/*/src/main/resources/application.properties",
     "Insurance_Claims_Java/portal-common/src/main/resources/claims-logout.js",
-    "Insurance_Claims_Java/claims-core/src/test/resources/contracts/claims-v1.json",
-    "Insurance_Claims/data/seed/parts_pricing.json",
-    *(f"Insurance_Claims/data/seed/photos/CLM-93776584/{i}.webp" for i in range(3)),
-    *(
-        f":(glob)Insurance_Claims/local_apps/{portal}/static/{asset}"
-        for portal in ("client_portal", "adjuster_portal")
-        for asset in ("*.html", "js/*.js", "css/*.css")
-    ),
+    "shared/contracts/claims-v1.json",
+    "shared/contracts/portal-v1.json",
+    "shared/data/seed/parts_pricing.json",
+    *(f"shared/data/sample-photos/CLM-93776584/{i}.webp" for i in range(3)),
+    *FRONTEND_INPUTS,
 )
 
 
@@ -140,14 +142,31 @@ def build(foundation, revision, guard, implementation="python"):
             guard()
             context = java_context(folder, revision)
         else:
-            archive = command(["git", "-C", "..", "archive", revision + ":Insurance_Claims"])
+            archive = command(
+                [
+                    "git",
+                    "-C",
+                    "..",
+                    "archive",
+                    revision,
+                    "--",
+                    ".dockerignore",
+                    "Insurance_Claims",
+                    *FRONTEND_INPUTS,
+                ]
+            )
             command(["tar", "-xf", "-", "-C", folder], input=archive)
             context = folder
-        require((Path(context) / "Dockerfile").is_file(), "Missing Docker build context")
+            require(
+                (Path(context) / ".dockerignore").is_file(),
+                "Missing Python build allowlist",
+            )
+        dockerfile = "Dockerfile" if implementation == "java" else "Insurance_Claims/Dockerfile"
+        require((Path(context) / dockerfile).is_file(), "Missing Docker build context")
         for args in image_builds(foundation, revision, implementation):
             guard()
             image = args[-2]
-            command([*args[:-1], context], timeout=1200)
+            command([*args[:-1], context], cwd=Path(context), timeout=1200)
             platform = (
                 command(
                     ["docker", "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", image]
@@ -244,7 +263,7 @@ def probe(aws, foundation, runtime):
     )
     bucket = foundation["BucketName"]
     key = f"photos/{sid}/0.webp"
-    photo = (ROOT / "data/seed/photos/CLM-93776584/0.webp").read_bytes()
+    photo = (ROOT.parent / "shared/data/sample-photos/CLM-93776584/0.webp").read_bytes()
     aws("s3").put_object(
         Bucket=bucket,
         Key=key,
