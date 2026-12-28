@@ -89,7 +89,9 @@ class Operations:
         self.aws("secretsmanager").put_secret_value(
             SecretId=secret, SecretString=self.model_key
         )
+        guard()
         self.services.cognito(self.aws, self.foundation, self.passwords)
+        guard()
         images = self.services.build(
             self.foundation, self.revision, guard, implementation=self.implementation
         )

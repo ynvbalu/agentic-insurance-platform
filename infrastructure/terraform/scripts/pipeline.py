@@ -1,4 +1,4 @@
-"""Two Terraform roots. No live entry point until operator acceptance.
+"""Two Terraform roots. Live execution requires a reviewed adapter.
 
 The caller supplies application operations (images, credentials and probes).
 Terraform alone manages infrastructure. A failed run stays recoverable.
@@ -56,10 +56,16 @@ def checkpoint(directory, run_id, account, revision, now, implementation):
             "implementation": implementation,
             "infra": "terraform",
         }
+        require(not record.is_symlink(), "Linked checkpoint")
         if record.exists():
+            require(
+                record.is_file() and not record.stat().st_mode & 0o077,
+                "Unsafe checkpoint",
+            )
             state = json.loads(record.read_text())
             require(
-                all(state[k] == v for k, v in identity.items()), "Run identity mismatch"
+                all(state.get(k) == v for k, v in identity.items()),
+                "Run identity mismatch",
             )
         else:
             require(set(path.iterdir()) == {path / "lock"}, "Missing checkpoint")
@@ -122,9 +128,15 @@ class Terraform:
     """Per-run private copies. Never initialize the tracked tree with real state."""
 
     def __init__(self, folder):
+        self.credentials = None
         self.work = folder / "workload"
         self.control = self.work / "control"
-        self.control.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for root in (self.work, self.control):
+            root.mkdir(mode=0o700, exist_ok=True)
+            require(
+                not root.is_symlink() and not root.stat().st_mode & 0o077,
+                "Unsafe Terraform root",
+            )
         for relative in (
             "versions.tf",
             "foundation.tf",
@@ -142,6 +154,7 @@ class Terraform:
         ):
             src = ROOT / relative if relative.startswith("control/") else ROOT / "workload" / relative
             dst = self.work / relative
+            require(not dst.is_symlink(), "Linked Terraform source")
             if dst.exists():
                 require(
                     dst.read_bytes() == src.read_bytes(), "Different Terraform revision"
@@ -150,20 +163,25 @@ class Terraform:
                 dst.write_bytes(src.read_bytes())
 
     def command(self, root, *args):
-        env = {
-            k: v
-            for k, v in os.environ.items()
-            if k
-            in {
-                "HOME",
-                "PATH",
-                "TMPDIR",
-                "AWS_PROFILE",
-                "AWS_REGION",
-                "AWS_DEFAULT_REGION",
-            }
-        }
+        require(root in (self.work, self.control), "Unknown Terraform directory")
+        require(callable(self.credentials), "Live authorization required")
+        session = self.credentials()
+        require(
+            set(session)
+            == {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"}
+            and all(isinstance(v, str) and v for v in session.values()),
+            "Temporary session required",
+        )
+        # Refresh on every command. Never accept a profile, credentials file,
+        # inherited provider endpoint or extra Terraform arguments.
+        env = {k: os.environ[k] for k in ("PATH", "TMPDIR") if k in os.environ}
+        env.update(session)
         env.update(
+            HOME=str(self.work.parent),
+            AWS_REGION="us-east-2",
+            AWS_DEFAULT_REGION="us-east-2",
+            AWS_SHARED_CREDENTIALS_FILE=os.devnull,
+            AWS_CONFIG_FILE=os.devnull,
             TF_INPUT="0",
             CHECKPOINT_DISABLE="1",
             TF_IN_AUTOMATION="1",
@@ -176,6 +194,11 @@ class Terraform:
             check=True,
             capture_output=True,
         ).stdout
+
+    def review_plan(self, root, plan):
+        # Overridden by the authorized operator. A plain Terraform instance
+        # cannot apply anything, even with a temporary session attached.
+        raise ValueError("Live plan review required")
 
     def apply(self, root, values, guard):
         private_json(root / "run.auto.tfvars.json", values)
@@ -190,6 +213,7 @@ class Terraform:
             ),
             "Deployment would delete resources",
         )
+        self.review_plan(root, plan)
         guard()
         self.command(root, "apply", "-lock-timeout=60s", "stage.tfplan")
         return {
@@ -234,7 +258,7 @@ def deploy(folder, state, ops, clock, tf):
     mark("arming")
     controls = tf.apply(
         tf.control,
-        dict(fixed, started_at=state["started_at"]),
+        dict(fixed, started_at=state["started_at"], expected_account=state["account"]),
         time_guard,
     )
     security = controls["demo_security"]
@@ -270,6 +294,19 @@ def deploy(folder, state, ops, clock, tf):
             guard()
             mark(stage)
             output = tf.apply(tf.work, dict(args, stage=stage), guard)
+            # Keep only non-secret identifiers needed to recover the next step.
+            for key in (
+                "pool_id",
+                "login_domain",
+                "client_ids",
+                "cluster_arn",
+                "runtime_id",
+                "service_arns",
+                "ingress",
+            ):
+                if output.get(key):
+                    state[key] = output[key]
+            mark(stage)
             guard()
             if stage == "foundation":
                 digests = ops.publish_and_provision_credentials(output, guard)
@@ -283,6 +320,7 @@ def deploy(folder, state, ops, clock, tf):
                     "Invalid image pair",
                 )
                 state["image_digests"] = digests
+                mark(stage)
                 args["images"] = dict(
                     digests,
                     revision=state["revision"],
@@ -293,6 +331,8 @@ def deploy(folder, state, ops, clock, tf):
                 args["subnets"] = options["subnets"]
             elif stage == "portals":
                 args["origins"] = origins(output["ingress"])
+                state["origins"] = args["origins"]
+                mark(stage)
             else:
                 require(
                     origins(output["ingress"]) == args["origins"],
@@ -302,6 +342,7 @@ def deploy(folder, state, ops, clock, tf):
         guard()
         mark("ready")
     except BaseException:
+        state["failed_stage"] = state["phase"]
         mark("cleanup-required")
         ops.request_cleanup_once(state)
         raise

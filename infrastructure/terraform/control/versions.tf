@@ -8,8 +8,17 @@ terraform {
   }
 }
 
-# Offline prototype. Impossible account allowlist prevents a real plan/apply.
+# A mock-only default. The reviewed live adapter binds a single account
+# before the plan, including the first bootstrap operation.
+variable "expected_account" {
+  type    = string
+  default = "000000000000"
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.expected_account))
+    error_message = "Expected one account identifier."
+  }
+}
 provider "aws" {
   region              = "us-east-2"
-  allowed_account_ids = ["000000000000"]
+  allowed_account_ids = [var.expected_account]
 }

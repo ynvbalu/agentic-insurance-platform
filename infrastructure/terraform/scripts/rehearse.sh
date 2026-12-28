@@ -8,7 +8,11 @@ umask 077
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/infra/control" "$work/home"
-cp -R workload scripts tests "$work/infra/"
+mkdir -p "$work/infra"/{workload,scripts,tests}
+cp workload/*.tf workload/.terraform.lock.hcl "$work/infra/workload/"
+cp -R workload/tests "$work/infra/workload/"
+cp scripts/*.py "$work/infra/scripts/"
+cp tests/*.py "$work/infra/tests/"
 cp -R control/*.tf control/.terraform.lock.hcl control/destroy.sh control/tests "$work/infra/control/"
 python3 -IB - "$TF_MIRROR" "$work/config.tfrc" <<'PY'
 import json, pathlib, sys
@@ -27,4 +31,4 @@ for root in control workload; do
     sandbox terraform -chdir="$root" validate -no-color
     sandbox terraform -chdir="$root" test -no-color
 done
-sandbox python3 -B -c 'import sys,unittest; sys.path[:0]=["scripts","tests"]; unittest.main(module=None,argv=["test","-v","test_pipeline"])'
+sandbox python3 -B -c 'import sys,unittest; sys.path[:0]=["scripts","tests"]; unittest.main(module=None,argv=["test","discover","-s","tests","-v"])'

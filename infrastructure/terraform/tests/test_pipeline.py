@@ -67,12 +67,13 @@ class Rehearsal(unittest.TestCase):
             "runtime": "sha256:" + "b" * 64,
         }
 
-    def exercise(self, implementation="java"):
+    def exercise(self, implementation="java", fail_after=None):
         with checkpoint(self.home, RUN, ACCOUNT, SHA, NOW, implementation) as (
             path,
             state,
         ):
             tf = Terraform(path)
+            tf.review_plan = Mock()
 
             def command(root, op, *args):
                 if op == "show":
@@ -83,6 +84,9 @@ class Rehearsal(unittest.TestCase):
                     values = json.loads((root / "run.auto.tfvars.json").read_text())
                     self.actions.append(values.get("stage", "arm"))
                     self.assertEqual(values["implementation"], implementation)
+                    self.assertEqual(values["expected_account"], ACCOUNT)
+                    if self.actions[-1] == fail_after:
+                        raise KeyboardInterrupt
                     if values.get("stage") in ("runtime", "portals", "login"):
                         self.assertEqual(
                             values["images"]["implementation"], implementation
@@ -95,13 +99,81 @@ class Rehearsal(unittest.TestCase):
                     outputs = (
                         self.outputs
                         if root == tf.control
-                        else {"runtime_id": "mock", "ingress": self.ingress}
+                        else {
+                            "runtime_id": "mock",
+                            "ingress": self.ingress,
+                            "pool_id": "pool",
+                            "service_arns": {
+                                "customer": "service-a",
+                                "adjuster": "service-b",
+                            },
+                            "secret": "DO_NOT_PERSIST",
+                        }
                     )
                     return json.dumps({k: {"value": v} for k, v in outputs.items()})
 
             tf.command = command
             deploy(path, state, self.ops, self.clock, tf)
+            self.assertEqual(tf.review_plan.call_count, 5)
             return state
+
+    def test_interrupted_each_stage(self):
+        base = self.home
+        for stage in ("arm", "foundation", "runtime", "portals", "login"):
+            with self.subTest(stage=stage):
+                self.home = base / stage
+                self.ops.reset_mock()
+                with self.assertRaises(KeyboardInterrupt):
+                    self.exercise(fail_after=stage)
+                state = json.loads((self.home / RUN / "checkpoint.json").read_text())
+                self.assertNotIn("DO_NOT_PERSIST", json.dumps(state))
+                if stage == "arm":
+                    self.assertEqual(state["phase"], "arming")
+                    self.ops.request_cleanup_once.assert_not_called()
+                else:
+                    self.assertEqual(state["phase"], "cleanup-required")
+                    self.assertEqual(state["failed_stage"], stage)
+                    self.ops.request_cleanup_once.assert_called_once()
+                if stage == "login":
+                    self.assertEqual(state["origins"], origins(self.ingress))
+                    self.assertEqual(state["runtime_id"], "mock")
+                    self.assertEqual(state["pool_id"], "pool")
+                with self.assertRaisesRegex(ValueError, "requires recovery"):
+                    self.exercise()
+
+    def test_explicit_temporary_session_and_plan_review(self):
+        tf = Terraform(self.home)
+        with patch.object(subprocess, "run") as run:
+            with self.assertRaisesRegex(ValueError, "authorization"):
+                tf.command(tf.work, "init")
+            tf.credentials = lambda: {"AWS_PROFILE": "unreviewed"}
+            with self.assertRaisesRegex(ValueError, "session"):
+                tf.command(tf.work, "init")
+            run.assert_not_called()
+            tf.credentials = Mock(
+                return_value={
+                    k: "test"
+                    for k in (
+                        "AWS_ACCESS_KEY_ID",
+                        "AWS_SECRET_ACCESS_KEY",
+                        "AWS_SESSION_TOKEN",
+                    )
+                }
+            )
+            run.return_value.stdout = b'{"resource_changes":[]}'
+            with (
+                patch.dict(
+                    os.environ, {"AWS_PROFILE": "unsafe", "TF_CLI_ARGS": "-unsafe"}
+                ),
+                self.assertRaisesRegex(ValueError, "plan review"),
+            ):
+                tf.apply(tf.work, {}, lambda: None)
+            self.assertEqual(tf.credentials.call_count, 3)
+            for call in run.call_args_list:
+                self.assertNotIn("AWS_PROFILE", call.kwargs["env"])
+                self.assertNotIn("TF_CLI_ARGS", call.kwargs["env"])
+                self.assertNotIn("apply", call.args[0])
+                self.assertEqual(call.kwargs["env"]["AWS_SESSION_TOKEN"], "test")
 
     def test_complete(self):
         self.assertEqual(self.exercise()["phase"], "ready")
