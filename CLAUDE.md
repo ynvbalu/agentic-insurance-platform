@@ -12,5 +12,13 @@ follow these same commands and approval boundaries.
   provisioning and verify the target before destructive operations.
 - Use synthetic data and Mistral only. Keep credentials, private inventories
   and AWS account details out of chat, reports and commits.
+- Select Python or Java and CloudFormation or Terraform explicitly for new AWS
+  previews. Follow [Phase 7](docs/PHASE_7_PLAN.md). Preserve the original run ID,
+  checkpoint, implementation and engine for recovery. Require verified cleanup
+  after every authorized demo, even when the scheduled worker ran.
 - Treat the Phase 6 plan as a roadmap. Use only commands implemented in this
   checkout. Report what actually ran, what remains and any verification gaps.
+
+For Java requests, follow the [Java local guide](docs/JAVA_LOCAL.md).
+Use scripted responses by default. A synthetic adjuster decision still
+requires specific permission. Stop before live AWS access unless approved.

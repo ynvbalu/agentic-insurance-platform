@@ -5,11 +5,62 @@ For live use prepare Docker Buildx with Linux AMD64 and ARM64 support, Trivy,
 a temporary AWS CLI profile, the Mistral key and an eligible AWS Free Plan.
 Review [security](SECURITY.md) and [cleanup](AWS_CLEANUP.md) first.
 
+## Select a deployment
+
+Prepare the Python tooling even for Java. Choose one pair from the
+[architecture](ARCHITECTURE.md). The following example is offline.
+
+~~~sh
+APP=java             # java or python
+ENGINE=terraform     # terraform or cloudformation
+./demo plan --implementation "$APP" --infra "$ENGINE"
+./demo preflight --implementation "$APP" --infra "$ENGINE" --dry-run
+./demo deploy --implementation "$APP" --infra "$ENGINE" --dry-run
+~~~
+
+Previews describe intent. Terraform previews do not contact the provider or
+calculate a live diff. First run the [mock rehearsal](../infrastructure/terraform/README.md).
+CloudFormation renders templates. The new matrix awaits live acceptance.
+
+### Budget and authorization
+
+The [earlier CloudFormation estimate](../infrastructure/cloudformation/README.md)
+was $0.63–$1.00 for four hours before credits. Reprice each run. Include
+Fargate tasks, load balancing and IPv4, runtime use, builds, logs, storage,
+encryption, secrets and traffic. For Terraform include both dedicated KMS
+keys, state versions and audit storage through retirement. Mistral usage
+is separate. Check current prices, quota, credit eligibility and expiry.
+Require at least $2 of eligible credit and an active Free Plan with more
+than five hours left. This threshold cannot cap charges.
+
+### Future live commands
+
+Only after authorization for read access, select a temporary AWS profile and
+privately set ACCOUNT to the expected account number. Use a clean revision.
+Run the first command alone. Stop on failed checks or unclear ownership.
+
+~~~sh
+./demo preflight --implementation "$APP" --infra "$ENGINE" --account "$ACCOUNT" --approve-live
+~~~
+
+Review the baseline, costs, four-hour timer and mandatory teardown. Obtain
+separate approval for provisioning and teardown before running this command.
+
+~~~sh
+./demo deploy --implementation "$APP" --infra "$ENGINE" --account "$ACCOUNT" --approve-live
+~~~
+
+Review prompts and each proposed change. Keep the run ID private. Verify
+the schedule before workload provisioning and follow [recovery](AWS_CLEANUP.md)
+on failure or as soon as the demo ends. Use one engine for the whole run.
+
 ## AWS approval and deployment sequence
+
+The remaining legacy commands apply only to CloudFormation.
 
 **Preview only.** From the root, use `./demo aws plan`. It estimates the
 cost, renders templates and calculates a hypothetical four-hour deadline
-offline. See the [AWS operator guide](../Insurance_Claims/deploy/aws/README.md).
+offline. See the [AWS operator guide](../infrastructure/cloudformation/README.md).
 
 **Authorized read-only checks.** Use the user's temporary AWS session.
 Keep `ACCOUNT` as the privately verified expected account number and `RUN`
@@ -18,8 +69,11 @@ as the exact run ID from the matching inventory. Check the caller and
 `./demo aws preflight --account "$ACCOUNT"` with the selected temporary
 profile. Add `--mistral-tpm "$TPM" --mistral-rps "$RPS"` only for current
 limits confirmed by the operator in Studio. Unverified rate limits trigger a warning.
-Mistral access and required model capabilities remain mandatory.
-Use the [preflight guide](../Insurance_Claims/deploy/aws/README.md#read-only-account-validation)
+Both implementations require a successful authenticated Mistral catalog read.
+For Java, unavailable Small or Medium capabilities warn during infrastructure
+deployment. Verify live model responses before testing a claim. Python still
+requires the configured model capabilities.
+Use the [preflight guide](../infrastructure/cloudformation/README.md#read-only-account-validation)
 to investigate failures. Never proceed on a nonzero exit or replace the private
 baseline to bypass a discrepancy.
 
@@ -48,7 +102,7 @@ run. Report outstanding resources and the cleanup deadline.
 
 ## Cloud validation and demonstration
 
-See the [Step 6.9 guide](../Insurance_Claims/deploy/aws/README.md#step-69--check-and-demonstrate-a-deployed-run).
+See the [Step 6.9 guide](../infrastructure/cloudformation/README.md#step-69--check-and-demonstrate-a-deployed-run).
 Use only `--dry-run` for offline previews of `./demo aws status`,
 `./demo aws walkthrough` and `./demo aws test`. For approved live checks use
 `--account "$ACCOUNT" --run-id "$RUN"` and start with status. Check remaining
@@ -61,5 +115,5 @@ successful observation in that mode. Do not present earlier evidence as a
 new result. Verify the deadline and follow the approved cleanup scope.
 
 
-Use the [log and evidence guide](../Insurance_Claims/deploy/aws/README.md#reports-and-execution-logs)
+Use the [log and evidence guide](../infrastructure/cloudformation/README.md#reports-and-execution-logs)
 for ECS, AgentCore, CodeBuild and DynamoDB. Finish with [cleanup](AWS_CLEANUP.md).

@@ -1,0 +1,30 @@
+{
+  "session": {
+    "path": "/api/session",
+    "request": {
+      "policy_number": "POL-1"
+    },
+    "response": {
+      "session_id": "session-1",
+      "policy_number": "POL-1"
+    }
+  },
+  "handoff": {
+    "author": "workflow",
+    "output": {
+      "claim_context": {
+        "claim_id": "CLM-A",
+        "policy_number": "POL-A",
+        "incident": {},
+        "policy": {},
+        "evidence": {
+          "photo_refs": [
+            "a",
+            "b",
+            "c"
+          ]
+        }
+      }
+    }
+  }
+}

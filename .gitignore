@@ -246,11 +246,16 @@ id_ed25519*
 
 # Cloud keys can be named after a project. Review new JSON files before tracking.
 *.json
+!/shared/contracts/claims-v1.json
+!/shared/contracts/portal-v1.json
 # The reviewed example uses bundled images and omits model signatures.
-!/Insurance_Claims/agent/insurance_claim_agent/eval_set_1.evalset.json
+!/applications/python/agent/insurance_claim_agent/eval_set_1.evalset.json
 # Only the workshop fixtures below are public. Keep new uploads local.
 /ADK Tutorial/local_data/*
-/Insurance_Claims/data/seed/*
+/applications/python/data/seed/*
+/shared/data/*
+!/shared/data/seed/
+/shared/data/seed/*
 !/ADK Tutorial/local_data/policies.json
 !/ADK Tutorial/local_data/parts_pricing.json
 !/ADK Tutorial/local_data/vin_claims.json
@@ -262,21 +267,21 @@ id_ed25519*
 !/ADK Tutorial/local_data/photos/CLM-93776584/
 /ADK Tutorial/local_data/photos/CLM-93776584/*
 !/ADK Tutorial/local_data/photos/CLM-93776584/[012].webp
-!/Insurance_Claims/data/seed/policies.json
-!/Insurance_Claims/data/seed/parts_pricing.json
-!/Insurance_Claims/data/seed/vin_claims.json
-!/Insurance_Claims/data/seed/claim_history.json
-!/Insurance_Claims/data/seed/escalations.json
-!/Insurance_Claims/data/seed/claims_log.json
-!/Insurance_Claims/data/seed/photos/
-/Insurance_Claims/data/seed/photos/*
-!/Insurance_Claims/data/seed/photos/CLM-93776584/
-/Insurance_Claims/data/seed/photos/CLM-93776584/*
-!/Insurance_Claims/data/seed/photos/CLM-93776584/[012].webp
+!/shared/data/seed/policies.json
+!/shared/data/seed/parts_pricing.json
+!/shared/data/seed/vin_claims.json
+!/shared/data/seed/claim_history.json
+!/shared/data/seed/escalations.json
+!/shared/data/seed/claims_log.json
+!/shared/data/sample-photos/
+/shared/data/sample-photos/*
+!/shared/data/sample-photos/CLM-93776584/
+/shared/data/sample-photos/CLM-93776584/*
+!/shared/data/sample-photos/CLM-93776584/[012].webp
 
 # Private run state and retired EC2 deployment artifacts
-/Insurance_Claims/deploy/aws/demo.yaml
-/Insurance_Claims/deploy/aws/start.sh
+/applications/python/deploy/aws/demo.yaml
+/applications/python/deploy/aws/start.sh
 **/aws-inventory.*
 **/aws-baseline.*
 **/credentials

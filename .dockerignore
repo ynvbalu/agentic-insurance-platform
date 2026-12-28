@@ -1,0 +1,21 @@
+# Repository-root context. Only package Python sources and public portal assets.
+**
+!applications/python/pyproject.toml
+!applications/python/uv.lock
+!applications/python/agent/pyproject.toml
+!applications/python/agent/README.md
+!applications/python/agent/insurance_claim_agent/**
+!applications/python/local_apps/**
+!applications/python/packages/claims_core/**
+!shared/frontend/*/*.html
+!shared/frontend/*/js/*.js
+!shared/frontend/*/css/*.css
+**/.env*
+**/secrets/**
+**/__pycache__/**
+**/*.pyc
+**/*.pem
+**/*.key
+**/tests/**
+**/.adk/**
+**/.local/**

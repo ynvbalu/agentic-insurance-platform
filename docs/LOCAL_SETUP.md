@@ -1,5 +1,11 @@
 # Local setup
 
+Choose one implementation per session. Both use ports 8001 and 8002.
+For scripted Java use the [Java guide](JAVA_LOCAL.md). For live Python use
+the steps below. Add `--implementation python` after each local action to
+select Python explicitly. Stop the current application before switching.
+Both languages use the Python environment below for AWS previews and deployment.
+
 Use Git, Bash, Python 3.12 and [uv](https://docs.astral.sh/uv/). Run the
 `./demo` commands from the repository root. See [security](SECURITY.md)
 before entering any credentials.
@@ -27,7 +33,7 @@ From the repository root, run `./demo doctor` and resolve local tool issues.
 Use Python 3.12 and uv. Dependency installation may need internet access.
 
 1. Run `./demo local setup`. This syncs the locked environment and creates
-   `Insurance_Claims/.env` from the example only if missing. If prompted, have
+   `applications/python/.env` from the example only if missing. If prompted, have
    the user enter `MISTRAL_API_KEY` privately in their editor, save and rerun
    setup. An exported key takes precedence. Keep any `CLAIMS_ENV_FILE` or
    `CLAIMS_DATA_DIR` overrides consistent across setup and start.
@@ -39,7 +45,7 @@ Use Python 3.12 and uv. Dependency installation may need internet access.
    must return healthy responses on loopback. Status exits 1 if either is
    stopped or unhealthy. Keep these unauthenticated portals private.
    If a port is occupied, identify its owner. Never stop an unrelated process.
-   Local process logs are under `Insurance_Claims/.local/portals/`.
+   Local process logs are under `applications/python/.local/portals/`.
 4. At the end, use `./demo local stop` and confirm both portals stopped.
    Stop and restart to pick up configuration changes. Stored claims persist.
 
@@ -54,10 +60,15 @@ To prepare dependencies without a key, run the following from the root.
 The initial download needs internet or a populated uv cache.
 
 ```sh
-(cd Insurance_Claims && uv sync --locked --python 3.12 --all-packages --extra local-agent)
+(cd applications/python && uv sync --locked --python 3.12 --all-packages --extra local-agent)
 ```
 
-Run `./demo aws plan` to preview the infrastructure without signing in.
+Choose an [offline preview](../README.md#choose-an-application-and-deployment-engine).
+With the prerequisites and caches prepared, exercise both local lifecycles
+from the tracked Git index with `python3 -IB scripts/validate_local.py`.
+It uses isolated ports, a mocked model catalog and scripted Java responses.
+For Terraform also prepare the [provider mirror](../infrastructure/terraform/README.md#offline-rehearsal)
+and run `./demo terraform rehearse`.
 For the complete checks, follow [validation prerequisites](SECURITY.md#offline-checks)
 and run `bash scripts/validate.sh`. No live setup, model requests or AWS
 sign-in are part of validation.

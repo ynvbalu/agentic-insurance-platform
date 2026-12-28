@@ -6,6 +6,50 @@ a decision. This demo uses **Google Agent Development Kit (ADK)** to coordinate
 four agents, the **Mistral API** for text and image analysis, and **AWS** for
 the cloud deployment.
 
+## Choose an application and deployment engine
+
+**Deploy either Python or Java to AWS with either CloudFormation or Terraform.**
+Choose the language for both portals and the four agents, then choose the tool
+that creates and removes the AWS resources. All four combinations use ECS
+Fargate for the portals and Amazon Bedrock AgentCore Runtime for the agents.
+
+| Application | Infrastructure | Validation so far |
+| --- | --- | --- |
+| [Python](docs/LOCAL_SETUP.md) | CloudFormation | Earlier AWS demo completed through adjuster approval |
+| [Python](docs/LOCAL_SETUP.md) | Terraform | Offline preview and mock tests passed. Live AWS test pending |
+| [Java](docs/JAVA_LOCAL.md) | CloudFormation | Earlier AWS demo completed through adjuster approval |
+| [Java](docs/JAVA_LOCAL.md) | Terraform | Deployed on AWS. Both logins verified and a claim submitted using structured input |
+
+The [Phase 7 acceptance plan](docs/PHASE_7_PLAN.md) tracks live verification of
+the unified commands and scheduled cleanup. In the Java demo, free-form incident
+details can fail intake validation. Use labeled fields, an ISO date and a 24-hour
+time for the current walkthrough.
+
+### Preview a deployment
+
+[Prepare the shared command environment](docs/LOCAL_SETUP.md#offline-validation),
+then run **one** command from the repository root. These previews require no AWS
+credentials and create no resources.
+
+```sh
+./demo plan --implementation python --infra cloudformation
+./demo plan --implementation python --infra terraform
+./demo plan --implementation java --infra cloudformation
+./demo plan --implementation java --infra terraform
+```
+
+Keep the same choices for preflight and deployment. Use the original run ID
+for cleanup so the launcher selects the correct engine. See the
+[architecture diagrams](docs/ARCHITECTURE.md), [deployment and cost guide](docs/AWS_DEPLOYMENT.md)
+and [cleanup instructions](docs/AWS_CLEANUP.md).
+
+For **Java 21 and Spring Boot**, use the [local walkthrough](docs/JAVA_LOCAL.md)
+and [migration plan](docs/JAVA_MIGRATION.md). The offline demo uses scripted responses.
+The earlier Java CloudFormation walkthrough with Mistral Medium reached manual approval and
+customer confirmation. See the sanitized [HTML trace](docs/demo/claim-trace-CB20.html)
+or [two-page PDF](docs/demo/claim-trace-CB20.pdf). Offline negative tests cover the Java portals. Live teardown needs verification for each new run.
+The quick start below uses Python.
+
 ## Start with Codex or Claude Code
 
 Open this checkout at the repository root and give either assistant this prompt.
@@ -25,7 +69,7 @@ Linux or WSL. Keep a Mistral API key ready for the live demo. Run from the root.
 ./demo local setup
 ```
 
-When prompted, enter the key privately in `Insurance_Claims/.env` and repeat
+When prompted, enter the key privately in `applications/python/.env` and repeat
 setup. Setup checks the model with Mistral. Live claims send text and photos
 to Mistral and use your quota. No AWS account is needed for local use.
 
@@ -46,58 +90,60 @@ to Mistral and use your quota. No AWS account is needed for local use.
 | Review privacy and scan before sharing | [Security](docs/SECURITY.md) |
 | Recover an interrupted demo | [Troubleshooting](docs/TROUBLESHOOTING.md) |
 
-[View the $4,859 claim walkthrough (PDF)](Insurance_Claims/docs/demo/Claims-Demo.pdf) for screenshots of the customer portal, adjuster review and agent timeline.
+[View the $4,859 claim walkthrough (PDF)](applications/python/docs/demo/Claims-Demo.pdf) for screenshots of the customer portal, adjuster review and agent timeline.
 
 ## AWS demo results
 
-On December 25, 2026, deployment from `main` took **39 minutes 14 seconds**
+On December 25, 2026, the Python CloudFormation deployment from `main` took **39 minutes 14 seconds**
 including interactive approvals. This single run excludes local preparation
 and the claim walkthrough. An adjuster approved a synthetic **$4,859** claim
 after four agents completed three handoffs and ten tool calls.
 
-[Read the sanitized PDF](Insurance_Claims/docs/demo/aws-manual-claim-5F14.pdf) ·
-[Download the HTML timeline](Insurance_Claims/docs/demo/aws-manual-claim-5F14.html) and open it locally ·
-[Check Step 6.12 results and remaining work](Insurance_Claims/docs/phase-6-implementation-plan.md)
+[Read the sanitized PDF](applications/python/docs/demo/aws-manual-claim-5F14.pdf) ·
+[Download the HTML timeline](applications/python/docs/demo/aws-manual-claim-5F14.html) and open it locally ·
+[Check Step 6.12 results and remaining work](applications/python/docs/phase-6-implementation-plan.md)
 
-![Customer and adjuster portals on ECS Fargate, with the customer service invoking four ADK agents on AgentCore](Insurance_Claims/docs/assets/aws-claims-architecture.png)
+![Customer and adjuster portals on ECS Fargate, with the customer service invoking four ADK agents on AgentCore](applications/python/docs/assets/aws-claims-architecture.png)
 
-[Open the scalable diagram](Insurance_Claims/docs/assets/aws-claims-architecture.svg) ·
-[Explore the architecture](Insurance_Claims/docs/architecture.md)
+[Open the scalable diagram](applications/python/docs/assets/aws-claims-architecture.svg) ·
+[Explore the architecture](applications/python/docs/architecture.md)
 
-**Trying this in your own AWS account?** Start locally, then run `./demo aws plan`
-offline. Follow the [deployment guide](docs/AWS_DEPLOYMENT.md) with your own
+**Trying this in your own AWS account?** Start locally, then
+[preview your chosen combination](#preview-a-deployment). Follow the [deployment guide](docs/AWS_DEPLOYMENT.md) with your own
 Mistral key, Docker Buildx for AMD64 and ARM64, Trivy and a temporary AWS CLI
 session. Preflight checks Free Plan eligibility, credits, permissions and quotas
 in `us-east-2`. Charges are possible. A second account has yet to be tested.
 
-The four-hour timer starts cleanup. Follow the [cleanup guide](docs/AWS_CLEANUP.md)
-to verify deletion and remove the independent execution role. Automated cloud
-claim testing and full teardown verification remain open for this revision.
+The four-hour timer starts workload cleanup. After every demo, follow the
+[cleanup guide](docs/AWS_CLEANUP.md) to verify deletion and retire the
+CloudFormation execution role or Terraform recovery resources. Track pending
+KMS key deletions separately.
 
 ## How the four agents work together
 
 See the [four agents and their handoffs](docs/DEMO_WALKTHROUGH.md#how-the-four-agents-work-together)
-and the [implementation](Insurance_Claims/README.md#how-the-agents-communicate).
+and the [implementation](applications/python/README.md#how-the-agents-communicate).
 
 ## Technology stack
 
 | Layer | Technology |
 | --- | --- |
-| Agent workflow | Google ADK, Python 3.12 and LiteLLM for Mistral API calls |
-| Customer and adjuster portals | FastAPI, Uvicorn, HTML, CSS and JavaScript |
-| Local development | uv, SQLite and local photo storage |
+| Agent workflow | Google ADK and Mistral in both implementations |
+| Customer and adjuster portals | Python 3.12 with FastAPI and Uvicorn, or Java 21 with Spring Boot. Both serve the shared HTML, CSS and JavaScript |
+| Local development | uv for Python, Maven for Java, SQLite and local photo storage |
 | AWS compute | Amazon Bedrock AgentCore Runtime for the four agents and Amazon ECS on AWS Fargate for both portals |
 | AWS identity and data | Amazon Cognito, DynamoDB, S3 and AWS Secrets Manager |
-| Deployment and operations | Docker, Amazon ECR, AWS CloudFormation, CloudWatch, EventBridge Scheduler and CodeBuild |
+| Deployment and operations | Docker, Amazon ECR, AWS CloudFormation or Terraform, CloudWatch, EventBridge Scheduler and CodeBuild |
 
 ## Projects
 
 | Project | Where to start |
 | --- | --- |
 | [ADK Tutorial](ADK%20Tutorial/) | Run [ADK fundamentals](ADK%20Tutorial/01_ADK_Fundamentals.ipynb) followed by [the claims workflow](ADK%20Tutorial/02_Insurance_Claims_Agent.ipynb). |
-| [Insurance_Claims](Insurance_Claims/) | Follow the [local setup](docs/LOCAL_SETUP.md) to seed the example database and launch the app. |
+| [applications/python](applications/python/) | Follow the [local setup](docs/LOCAL_SETUP.md) to seed the example database and launch the app. |
+| [applications/java](applications/java/) | Follow the [Java walkthrough](docs/JAVA_LOCAL.md) to start Spring Boot and exercise the scripted claim. |
+| [infrastructure](infrastructure/) | Explore the [CloudFormation](infrastructure/cloudformation/README.md) and [Terraform](infrastructure/terraform/README.md) deployment guides. |
 
-
-The tutorial and the application have separate lockfiles and environments.
+The tutorial and the Python application have separate lockfiles and environments.
 Use the root commands above for the claims demo. See the [implementation
-plan](Insurance_Claims/docs/phase-6-implementation-plan.md) for milestones.
+plan](applications/python/docs/phase-6-implementation-plan.md) for milestones.

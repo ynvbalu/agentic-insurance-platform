@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Local Java demo. Only manage processes started by this launcher."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+
+ROOT = Path(__file__).resolve().parent
+APPS = {
+    "runtime": ("agentcore-runtime/target/claims-runtime.jar", 8080, "/ping"),
+    "adjuster": ("adjuster-portal/target/claims-adjuster.jar", 8001, "/healthz"),
+    "customer": ("customer-portal/target/claims-customer.jar", 8002, "/healthz"),
+}
+HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def owned(name, proc):
+    pid, token = proc
+    if not isinstance(pid, int) or pid <= 1 or not isinstance(token, str) or len(token) != 32:
+        return False
+    command = subprocess.run(["ps", "-ww", "-p", str(pid), "-o", "command="],
+                             capture_output=True, text=True).stdout
+    return f"-Dclaims.launch={token} " in command and str(data / (name + ".jar")) in command
+
+
+def healthy(name):
+    _, port, path = APPS[name]
+    try:
+        with HTTP.open(f"http://127.0.0.1:{port}{path}", timeout=1) as response:
+            return json.load(response)["status"] in ("Healthy", "ok")
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def save():
+    tmp = state.with_suffix(".tmp")
+    tmp.write_text(json.dumps(processes))
+    tmp.replace(state)
+
+
+def stop(names):
+    for name in reversed(list(names)):
+        proc = processes.get(name)
+        if not proc:
+            continue
+        if owned(name, proc):
+            os.kill(proc[0], signal.SIGTERM)
+            for _ in range(150):
+                if not owned(name, proc):
+                    break
+                time.sleep(.2)
+            else:
+                raise SystemExit(f"{name} still stopping. Retry stop later.")
+        if args.action != "restart-runtime":
+            (data / (name + ".jar")).unlink(missing_ok=True)
+        processes.pop(name)
+        save()
+
+
+def start(names):
+    for name in names:
+        jar, port, _ = APPS[name]
+        if args.action != "restart-runtime" and not (ROOT / jar).is_file():
+            raise SystemExit("Build first with ./demo-java setup")
+        with socket.socket() as check:
+            check.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                check.bind(("127.0.0.1", port))
+            except OSError:
+                raise SystemExit(f"Port {port} is busy. No process was stopped.") from None
+    if "runtime" in names and args.live and not os.getenv("MISTRAL_API_KEY"):
+        raise SystemExit("Live mode requires MISTRAL_API_KEY in the runtime environment.")
+    started = []
+    try:
+        for name in names:
+            jar, port, _ = APPS[name]
+            token = secrets.token_hex(16)
+            archive = data / (name + ".jar")
+            if args.action != "restart-runtime":
+                shutil.copyfile(ROOT / jar, archive)
+            cmd = ["java", f"-Dclaims.launch={token}", "-jar", str(archive),
+                   "--server.address=127.0.0.1", f"--server.port={port}", f"--claims.directory={data}"]
+            environment = {k: os.environ[k] for k in ("PATH", "HOME", "JAVA_HOME", "LANG", "TMPDIR")
+                           if k in os.environ}
+            if name == "runtime":
+                if args.live:
+                    environment["MISTRAL_API_KEY"] = os.environ["MISTRAL_API_KEY"]
+                else:
+                    cmd.append("--claims.fixture=true")
+            log = data / (name + ".log")
+            with log.open("ab") as out:
+                child = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=out,
+                                         stderr=out, env=environment, start_new_session=True)
+            processes[name] = [child.pid, token]
+            started.append(name)
+            save()
+            for _ in range(300):
+                if child.poll() is not None:
+                    raise SystemExit(f"{name} exited. See {log}")
+                if healthy(name):
+                    break
+                time.sleep(.25)
+            else:
+                raise SystemExit(f"{name} did not become healthy. See {log}")
+            print(f"{name} ready on http://127.0.0.1:{port}", flush=True)
+    except BaseException:
+        stop(started)
+        raise
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    options = argparse.ArgumentParser(description=__doc__)
+    options.add_argument("action", choices=["setup", "start", "status", "restart-runtime", "stop"])
+    options.add_argument("--live", action="store_true", help="Use the separately authorized Mistral API")
+    args = options.parse_args()
+    if args.action == "setup":
+        sys.exit(subprocess.call(["mvn", "-B", "-ntp", "clean", "verify"], cwd=ROOT))
+    run = os.getenv("CLAIMS_TEST_RUN", "fixture")
+    if run != "fixture" and (args.live or not re.fullmatch("browser-[A-Za-z0-9]{6}", run)):
+        raise SystemExit("Invalid local test directory")
+    data = ROOT / ".local" / ("live" if args.live else run)
+    data.mkdir(parents=True, exist_ok=True)
+    state = data / "processes.json"
+    processes = json.loads(state.read_text()) if state.exists() else {}
+    if args.action == "start":
+        start(APPS)
+    elif args.action == "restart-runtime":
+        if "runtime" not in processes or not owned("runtime", processes["runtime"]):
+            raise SystemExit("Start this demo first")
+        stop(["runtime"])
+        start(["runtime"])
+    elif args.action == "stop":
+        stop(APPS)
+    else:
+        ready = True
+        for name in APPS:
+            ok = name in processes and owned(name, processes[name]) and healthy(name)
+            ready &= ok
+            print(name, "ready" if ok else "not running or unhealthy")
+        sys.exit(0 if ready else 1)

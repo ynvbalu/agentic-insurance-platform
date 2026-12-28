@@ -1,10 +1,20 @@
 # Walk through one claim
 
+For either implementation create a synthetic policy in the adjuster portal.
+Use its exact policy number and VIN in the customer portal and attach the
+[three demo photos](../shared/data/sample-photos/). Check the estimate,
+coverage and evidence in the adjuster queue. Stop for a human decision.
+After an authorized decision, refresh the customer portal and compare both
+statuses. Follow the [Java instructions](JAVA_LOCAL.md) for the scripted case
+or use `./demo local walkthrough --implementation python` for the Python flow below.
+Infrastructure choice changes how the services run and how to remove them.
+It does not change who can approve a claim.
+
 Start both portals using [local setup](LOCAL_SETUP.md). Use synthetic data only.
 
 ## How the four agents work together
 
-All four agents use the same Mistral model, `mistral-small-latest` by default.
+In the default Python flow, all four agents use the same Mistral model, `mistral-small-latest` by default.
 Each gets its own instructions and tools. ADK passes the claim ID and the
 information gathered so far to the next agent.
 
@@ -18,7 +28,7 @@ information gathered so far to the next agent.
 **Example from the AWS demo.** The repair estimate was $4,770–$6,625.
 The upper end exceeded the $5,000 policy limit, so the claim went to an
 adjuster. The adjuster approved $4,859. The application rejected a duplicate
-approval. [Read the test results](../Insurance_Claims/docs/demo/claims-test.md).
+approval. [Read the test results](../applications/python/docs/demo/claims-test.md).
 
 ## File and review the claim
 
@@ -38,7 +48,7 @@ and [customer chat](http://127.0.0.1:8002). Explain each step as it happens.
    $5,000 limit and $500 deductible. Use its new policy number throughout.
 2. In customer chat report a pole collision, an undrivable vehicle and front
    suspension noise. Supply the policy number and VIN printed by the guide and attach the
-   [three example photos](../Insurance_Claims/data/seed/photos/CLM-93776584/).
+   [three example photos](../shared/data/sample-photos/CLM-93776584/).
 3. Follow one claim through intake (policy and evidence), assessment
    (coverage, history and estimate), escalation (priority and review) and
    reply (customer update). Explain the three handoffs. Distinguish observed
@@ -48,7 +58,7 @@ and [customer chat](http://127.0.0.1:8002). Explain each step as it happens.
    No money moves. Refresh customer chat and confirm one recorded decision
    and removal from the pending queue. For authorized automated testing,
    check over-limit and duplicate rejection using the
-   [test report](../Insurance_Claims/docs/demo/claims-test.md).
+   [test report](../applications/python/docs/demo/claims-test.md).
 5. After capturing the result, stop only the processes started for this demo.
    Local chat is in memory. Stored claims persist across restarts.
 
@@ -60,13 +70,13 @@ a specific claim. The default selects the newest local customer session with
 a claim ID. Keep the same `CLAIMS_DATA_DIR` as the walkthrough. Reports work
 after shutdown without an API key, network connection or AWS login.
 For an existing environment, install the locked reporting dependencies from
-`Insurance_Claims/` with `uv sync --locked --all-packages --extra local-agent`.
+`applications/python/` with `uv sync --locked --all-packages --extra local-agent`.
 
 The guide captures selected ADK event types and times when it verifies
 the handoffs and photos. It records the user's display confirmation after
 the final step. Finish these checkpoints before stopping the portals.
 The reporter reads SQLite and writes standalone HTML and PDF files to
-`Insurance_Claims/.local/reports/`. Inspect both before sharing. Only the
+`applications/python/.local/reports/`. Inspect both before sharing. Only the
 claim suffix appears. Names, VINs, raw prompts, photos, policy numbers,
 credentials and tool payloads stay out of the reports. Result summaries
 use saved claim facts. Runs without saved events show a record summary

@@ -1,7 +1,19 @@
 # Troubleshooting and recovery
 
+## Unified launcher
+
+| Symptom | Safe next step |
+| --- | --- |
+| Missing Python environment on a Java preview | Prepare [shared tooling](LOCAL_SETUP.md#offline-validation) in the current checkout. |
+| Provider unavailable offline | Verify TF_MIRROR, platform zip and pinned checksums in the [Terraform instructions](../infrastructure/terraform/README.md). |
+| Missing, duplicate or mismatched run | Stop and restore the original protected checkpoint and bootstrap state from backup. Never initialize replacement state against a live workload. |
+| Expired session or active worker | Renew temporary access for the same operator and account. Inspect worker status and wait for ownership to clear. Never extend the deadline or force unlock. |
+| Partial failure or overdue timer | Follow [recovery](AWS_CLEANUP.md) with the original run ID. Keep controls until workload removal is verified. Record pending KMS deletion separately. |
+
+The legacy AWS scripts below cover CloudFormation only.
+
 Use the [shared guide](AI_GUIDE.md). Run `./demo` at the repository root and
-`./deploy/aws/` scripts from `Insurance_Claims/`. Obtain approval for live actions.
+`./deploy/aws/` scripts from `applications/python/`. Obtain approval for live actions.
 
 ## Local recovery
 
@@ -17,7 +29,7 @@ Use the [shared guide](AI_GUIDE.md). Run `./demo` at the repository root and
 ## Resume the correct AWS run
 
 1. Check the authorized scope. Recover the original private
-   `Insurance_Claims/.local/aws-runs/` inventory. Verify the account, Ohio region, run ID,
+   `applications/python/.local/aws-runs/` inventory. Verify the account, Ohio region, run ID,
    baseline, timer, stack identifiers, tags and last checkpoint against AWS
    using authorized reads. Keep `ACCOUNT` and `RUN` in the operator's shell.
    Do not copy values into documentation or reports.

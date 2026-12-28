@@ -16,7 +16,7 @@ A hands-on introduction to Google Agent Development Kit (ADK), starting from bas
 
 1. Start with `01_ADK_Fundamentals.ipynb` to establish the core mental model.
 2. Continue to `02_Insurance_Claims_Agent.ipynb` to apply those ideas to the claims workflow.
-3. Continue with the [insurance claims application](../Insurance_Claims/README.md).
+3. Continue with the [insurance claims application](../applications/python/README.md).
 
 ## Topics Covered
 
