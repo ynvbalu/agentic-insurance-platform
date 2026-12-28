@@ -73,7 +73,21 @@ lock versions, then destroys and verifies the control root twice.
 Keep the private bootstrap state until the comparison succeeds. The
 automatic worker cannot retire its own recovery controls.
 
-## Live acceptance is still required
+## Live testing and recovery
+
+The [Python test on AWS](../../docs/demo/python-terraform-acceptance.pdf)
+completed a claim through approval. The Java run exercised both logins and
+claim submission. Both runs required operator intervention during cleanup.
+
+In the Python run, the CodeBuild worker completed both destroy passes and
+reported empty state. The independent inventory still showed the AgentCore
+runtime. CloudTrail recorded `AccessDenied` for `DeleteAgentRuntime`.
+Keep the recovery controls and checkpoint until inventory verification passes.
+For a leftover runtime, verify its account, region, exact runtime ID, creation
+time and image digest against the original run. Confirm it was absent from
+the baseline and that no worker is active. An authorized operator can then
+remove that specific runtime and resume [cleanup](../../docs/AWS_CLEANUP.md).
+Never delete by prefix or infer success from the CodeBuild status alone.
 
 Use the [unified operator guide](../../docs/AWS_DEPLOYMENT.md) to select
 Python or Java. The [live adapter](scripts/live.py) requires explicit approval

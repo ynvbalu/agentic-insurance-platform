@@ -16,7 +16,7 @@ Fargate for the portals and Amazon Bedrock AgentCore Runtime for the agents.
 | Application | Infrastructure | Validation so far |
 | --- | --- | --- |
 | [Python](docs/LOCAL_SETUP.md) | CloudFormation | Earlier AWS demo completed through adjuster approval |
-| [Python](docs/LOCAL_SETUP.md) | Terraform | Offline preview and mock tests passed. Live AWS test pending |
+| [Python](docs/LOCAL_SETUP.md) | Terraform | [Live claim approved via portal APIs](docs/demo/python-terraform-acceptance.pdf). Cleanup required operator recovery |
 | [Java](docs/JAVA_LOCAL.md) | CloudFormation | Earlier AWS demo completed through adjuster approval |
 | [Java](docs/JAVA_LOCAL.md) | Terraform | Deployed on AWS. Both logins verified and a claim submitted using structured input |
 
@@ -100,6 +100,24 @@ to Mistral and use your quota. No AWS account is needed for local use.
 
 ## AWS demo results
 
+### Python with Terraform
+
+On December 28, 2026, deployment to AWS Ohio took about **24 minutes**.
+Both Cognito logins worked. The authenticated portal APIs handled a synthetic
+collision policy and three photos. Four agents handed the claim to the adjuster
+for review. An authorized automated test approved **$4,312.50** once after
+checking coverage, the $5,000 policy limit and the repair prices. Both portals
+and DynamoDB agreed on the result. No payment was made.
+
+[Read the sanitized PDF](docs/demo/python-terraform-acceptance.pdf) ·
+[Download the HTML trace](docs/demo/python-terraform-acceptance.html)
+
+**Cleanup required operator recovery.** The worker reported empty Terraform
+state twice, but AWS denied removal of the AgentCore runtime. Always compare
+live inventory with the baseline. See the [Terraform recovery notes](infrastructure/terraform/README.md#live-testing-and-recovery).
+
+### Python with CloudFormation
+
 On December 25, 2026, the Python CloudFormation deployment from `main` took **39 minutes 14 seconds**
 including interactive approvals. This single run excludes local preparation
 and the claim walkthrough. An adjuster approved a synthetic **$4,859** claim
@@ -145,11 +163,13 @@ and the [implementation](applications/python/README.md#how-the-agents-communicat
 
 | Project | Where to start |
 | --- | --- |
-| [ADK Tutorial](ADK%20Tutorial/) | Run [ADK fundamentals](ADK%20Tutorial/01_ADK_Fundamentals.ipynb) followed by [the claims workflow](ADK%20Tutorial/02_Insurance_Claims_Agent.ipynb). |
 | [applications/python](applications/python/) | Follow the [local setup](docs/LOCAL_SETUP.md) to seed the example database and launch the app. |
 | [applications/java](applications/java/) | Follow the [Java walkthrough](docs/JAVA_LOCAL.md) to start Spring Boot and exercise the scripted claim. |
 | [infrastructure](infrastructure/) | Explore the [CloudFormation](infrastructure/cloudformation/README.md) and [Terraform](infrastructure/terraform/README.md) deployment guides. |
 
-The tutorial and the Python application have separate lockfiles and environments.
 Use the root commands above for the claims demo. See the [implementation
 plan](applications/python/docs/phase-6-implementation-plan.md) for milestones.
+
+For background on agents, tools and workflows, see the
+[original ADK tutorial](https://github.com/The-Gen-Academy/Shipping-Agents/tree/main/ADK%20Tutorial).
+The notebooks are optional for local setup and AWS deployment.

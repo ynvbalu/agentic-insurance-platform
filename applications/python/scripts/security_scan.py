@@ -31,6 +31,8 @@ def risk(name, data):
     if name.lower().endswith(".pdf"):
         # Require independent review of changed PDFs, including embedded screenshots.
         reviewed = {
+            "docs/demo/python-terraform-acceptance.pdf":
+                "7cb3029cf938d061305772d164d27b419e2a182cb29e4102ea39a79cbdf63c91",
             "docs/demo/claim-trace-CB20.pdf":
                 "45ac66ad024cf6a7b136ce63988549de7170d1dcd9374a9501a3a9922f2fe33a",
             "applications/python/docs/demo/Claims-Demo.pdf":
@@ -44,13 +46,6 @@ def risk(name, data):
         data += b"\n" + "\n".join(page.extract_text() for page in reader.pages).encode()
     if SECRET.search(data):
         return "credential"
-    # The reviewed tutorial PNG contains a run of ASCII digits in compressed pixels.
-    if (
-        name == "ADK Tutorial/Images/08_intake_structured_claim_state.png"
-        and hashlib.sha256(data).hexdigest()
-        == "fec25c702dd3d32b0d2a6c0c0e7e07b1f584f846f988a3754b76913a9401b473"
-    ):
-        return None
     # Only the all-zero sentinel can appear in these specific mock/deny files.
     tf = "applications/java/deploy/terraform/"
     if name.startswith("infrastructure/terraform/"):
@@ -142,6 +137,14 @@ def scan(history=False):
                     continue
                 seen.add((raw, oid))
                 data = git("cat-file", "blob", oid.decode())
+                # Only the historical tutorial image had digits in its compressed pixels.
+                if (
+                    raw == b"ADK Tutorial/Images/08_intake_structured_claim_state.png"
+                    and hashlib.sha256(data).hexdigest()
+                    == "fec25c702dd3d32b0d2a6c0c0e7e07b1f584f846f988a3754b76913a9401b473"
+                    and risk(raw.decode(), data) == "account identifier"
+                ):
+                    continue
                 # Two reviewed historical fixtures used sequential mock account IDs.
                 # Never exempt a new working file, staged change or other blob.
                 if (

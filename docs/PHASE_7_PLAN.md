@@ -1,17 +1,17 @@
 # Phase 7 • Unified deployment platform
 
-**Progress** — Steps 7.1–7.13 implemented locally. Codex exercised the offline paths in a fresh local clone. Hosted CI, independent Claude Code validation and Step 7.14 live acceptance remain pending. Keep both parent branches intact.
+**Progress** — Steps 7.1–7.13 are on `main`. All four offline combinations passed hosted CI. Step 7.14 has live evidence for both Terraform applications. Scheduled cleanup and independent Claude Code validation remain open.
 
 A user should choose an application and a deployment engine independently. Both portals must use the selected runtime. Every demo ends with verified teardown.
 
 | Application | CloudFormation today | Terraform today |
 | --- | --- | --- |
-| Python | Offline preview and regression tests | Offline preview and mocked rehearsal |
-| Java | Offline preview and regression tests | Offline preview and mocked rehearsal |
+| Python | Earlier live approval | Live API approval and verified handoffs. Operator recovery required |
+| Java | Earlier live approval | Both live logins and structured submission. Operator recovery required |
 
 ## 7.1 — Capture the baseline
 
-The local chain is `main` at `4bc31d4` → `feature/java-agentcore-deployment` at `ec38eac` (34 additional commits) → `feature/java-terraform-deployment` at `56b04bd` (three more). The clean Terraform tip is the recovery point. Keep both parent branches intact.
+The original branch chain was `main` at `4bc31d4` → `feature/java-agentcore-deployment` at `ec38eac` (34 additional commits) → `feature/java-terraform-deployment` at `56b04bd` (three more). The unified platform has since merged into `main`.
 
 | Area | Current dependencies to preserve |
 | --- | --- |
@@ -114,6 +114,28 @@ Update README, AGENTS.md, CLAUDE.md, architecture diagrams, setup, walkthrough, 
 ### 7.14 — Run separately authorized AWS acceptance
 
 Run Java/Terraform, Python/Terraform, Java/CloudFormation and Python/CloudFormation one at a time. Before each, confirm approval, credits, estimated cost, identity, limits and baseline inventory. Time deployment, inspect the timer and authenticate both portals. Create a synthetic policy, submit three photos, trace all four agents and stop for a human decision. Verify persisted results, structured logs and sanitized HTML/PDF evidence. Rehearse scheduled cleanup for each engine. Complete teardown checks and recheck credits before proceeding. Record pending deletions explicitly.
+
+#### Python with Terraform, December 28, 2026
+
+The live deployment of `807aff3` took about 24 minutes in Ohio. The test
+used Cognito and the portal APIs. The adjuster created a synthetic policy,
+and the customer submitted the three sample photos. The saved ADK session
+showed 34 events across intake, assessment, escalation and reply. The three
+handoffs preserved the claim and evidence. CloudWatch showed startup logs
+and one invalid HTTP request warning. Per-agent events came from the stored
+session. Browser interaction and structured CloudWatch tracing remain unverified.
+
+The authorized test submitted one approval for $4,312.50 after independently
+checking the $3,105 to $4,312.50 estimate against stored prices and validating
+coverage. Customer status, adjuster history and both DynamoDB decision records
+matched. See the [HTML trace](demo/python-terraform-acceptance.html) and
+[PDF report](demo/python-terraform-acceptance.pdf).
+
+The four-hour schedule was enabled. An operator triggered cleanup early.
+The worker reported empty state twice but missed the runtime after AWS
+denied its deletion. The operator requested removal of the verified runtime.
+See [recovery notes](../infrastructure/terraform/README.md#live-testing-and-recovery).
+Timer delivery and unattended teardown still need separate verification.
 
 ### 7.15 — Review and integrate
 

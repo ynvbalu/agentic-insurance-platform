@@ -20,7 +20,9 @@ ENGINE=terraform     # terraform or cloudformation
 
 Previews describe intent. Terraform previews do not contact the provider or
 calculate a live diff. First run the [mock rehearsal](../infrastructure/terraform/README.md).
-CloudFormation renders templates. The new matrix awaits live acceptance.
+CloudFormation renders templates. See the [live test results](../README.md#aws-demo-results)
+for the tested workflows and the [Terraform recovery notes](../infrastructure/terraform/README.md#live-testing-and-recovery)
+before deploying. Keep operator access available for cleanup.
 
 ### Budget and authorization
 

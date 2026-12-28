@@ -18,7 +18,6 @@ bash -n demo
 for file in applications/python/deploy/aws/*.sh infrastructure/cloudformation/*.sh; do bash -n "$file"; done
 actionlint -shellcheck= -pyflakes= .github/workflows/validation.yml
 "$py" scripts/validate.py docs
-(cd 'ADK Tutorial' && uv lock --check)
 (
     cd applications/python
     uv lock --check

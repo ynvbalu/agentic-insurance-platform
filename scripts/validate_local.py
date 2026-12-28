@@ -95,20 +95,9 @@ def java_demo(root, env):
     app = root / "applications/java"
     launcher = app / "demo-java"
     suite = app / "scripts/negative.py"
-    runtime, customer, adjuster = ports(3)
-    for old, new in [(8080, runtime), (8002, customer), (8001, adjuster)]:
-        patch(launcher, f", {old},", f", {new},")
-    patch(
-        launcher,
-        '"--server.address=',
-        f'"--claims.runtime-port={runtime}", "--server.address=',
-    )
+    # The negative suite reserves loopback ports and passes CLAIMS_TEST_PORTS
+    # to the launcher. Keep that path intact in the isolated checkout.
     patch(launcher, '["mvn", "-B"', '["mvn", "-o", "-B"')
-    patch(
-        suite,
-        "client(8001), client(8002), client(8002)",
-        f"client({adjuster}), client({customer}), client({customer})",
-    )
     patch(suite, '    launch("start")', '    launch("start")\n    launch("status")')
     run(root, env, "./demo", "local", "setup", "--implementation", "java")
     # The HTTP suite builds a synthetic claim, restarts the runtime, tests
