@@ -43,6 +43,12 @@ for cleanup so the launcher selects the correct engine. See the
 [architecture diagrams](docs/ARCHITECTURE.md), [deployment and cost guide](docs/AWS_DEPLOYMENT.md)
 and [cleanup instructions](docs/AWS_CLEANUP.md).
 
+**[Follow a $4,859 claim through Java (interactive HTML)](docs/demo/java-flow.html)**
+
+Download the HTML file and open it in Chrome. Step through the four agents,
+see how the adjuster makes the decision, and switch between local and AWS
+views. Each step links to its Java source on GitHub.
+
 For **Java 21 and Spring Boot**, use the [local walkthrough](docs/JAVA_LOCAL.md)
 and [migration plan](docs/JAVA_MIGRATION.md). The offline demo uses scripted responses.
 The earlier Java CloudFormation walkthrough with Mistral Medium reached manual approval and
