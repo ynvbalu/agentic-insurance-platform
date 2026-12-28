@@ -4,10 +4,23 @@ permissions:
   contents: read
 jobs:
   validate:
+    name: ${{ matrix.implementation }} / ${{ matrix.infra }}
+    strategy:
+      fail-fast: false
+      matrix:
+        implementation: [python, java]
+        infra: [cloudformation, terraform]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
+      IMPLEMENTATION: ${{ matrix.implementation }}
+      INFRA: ${{ matrix.infra }}
+      AWS_CONFIG_FILE: /dev/null
+      AWS_SHARED_CREDENTIALS_FILE: /dev/null
       AWS_EC2_METADATA_DISABLED: 'true'
+      CHECKPOINT_DISABLE: '1'
+      TF_INPUT: '0'
+      TF_IN_AUTOMATION: '1'
       LITELLM_LOCAL_MODEL_COST_MAP: 'True'
       TRIVY_DISABLE_TELEMETRY: 'true'
       TRIVY_SKIP_VERSION_CHECK: 'true'
@@ -32,24 +45,79 @@ jobs:
           fetch_tool gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb gitleaks
           fetch_tool aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 trivy
           fetch_tool rhysd/actionlint/releases/download/v1.7.9/actionlint_1.7.9_linux_amd64.tar.gz 233b280d05e100837f4af1433c7b40a5dcb306e3aa68fb4f17f8a7f45a7df7b4 actionlint
-      - name: Prepare locked environment and vulnerability database
+      - name: Prepare pinned Terraform CLI and offline provider mirror
+        if: matrix.infra == 'terraform'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_linux_amd64.zip -o terraform.zip
+          echo "c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510  terraform.zip" | sha256sum --check
+          unzip -q terraform.zip terraform -d checks/bin
+          provider=terraform-provider-aws_6.75.0_linux_amd64.zip
+          curl -fsSL --retry 3 "https://releases.hashicorp.com/terraform-provider-aws/6.75.0/$provider" -o "$provider"
+          echo "6b59582cebdf72fbd59bb5d857c2e6c9e1621d3e6aac0ebd74ec86616de80c6a  $provider" | sha256sum --check
+          mirror="$RUNNER_TEMP/mirror/registry.terraform.io/hashicorp/aws"
+          mkdir -p "$mirror"
+          mv "$provider" "$mirror/"
+          echo "TF_MIRROR=$RUNNER_TEMP/mirror" >> "$GITHUB_ENV"
+      - name: Prepare locked environment, Trivy databases and ARM64 emulation
         working-directory: applications/python
         run: |
-          uv sync --locked --python 3.12 --all-packages --extra local-agent
+          set -euo pipefail
+          uv sync --locked --python 3.12.16 --all-packages --extra local-agent
           trivy image --db-repository ghcr.io/aquasecurity/trivy-db:2 --download-db-only
           trivy image --download-java-db-only
-      - name: Run offline checks without cloud credentials
-        run: bash scripts/validate.sh
-      - name: Prepare Java 21 dependencies and cross-platform test images
+          sudo apt-get update
+          sudo apt-get install -y qemu-user-static
+      - name: Prepare Java 21 dependencies and base images
+        if: matrix.implementation == 'java'
         working-directory: applications/java
         run: |
           set -euo pipefail
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
-          JAVA_HOME="$JAVA_HOME_21_X64" mvn -B -ntp clean verify
-          sudo apt-get update
-          sudo apt-get install -y qemu-user-static
+          JAVA_HOME="$JAVA_HOME_21_X64" mvn -B -ntp clean verify > "$RUNNER_TEMP/maven.log" 2>&1
           docker buildx build --platform linux/amd64 --target patched --load -t claims-java-portals-base:security .
           docker buildx build --platform linux/arm64 --target patched --load -t claims-java-base:security .
-      - name: Verify Java contracts, dependencies, container health and security offline
-        run: bash applications/java/scripts/validate.sh
+      - name: Prepare Python portal and runtime images
+        if: matrix.implementation == 'python'
+        run: |
+          set -euo pipefail
+          docker buildx build --platform linux/amd64 --target aws-portal --build-arg AGENT_EXTRA= \
+            -f applications/python/Dockerfile --provenance=false --load -t claims-step3-portal:local .
+          docker buildx build --platform linux/arm64 --target agentcore \
+            -f applications/python/Dockerfile --provenance=false --load -t claims-step3-runtime:local .
+      - name: Check source, dependencies, Git history and mocked deployment operations
+        run: bash scripts/validate.sh
+      - name: Preview the selected application and deployment engine
+        run: ./demo plan --implementation "$IMPLEMENTATION" --infra "$INFRA"
+      - name: Rehearse Terraform creation and teardown with mocked AWS
+        if: matrix.infra == 'terraform'
+        run: PATH="$GITHUB_WORKSPACE/applications/python/.venv/bin:$PATH" ./demo terraform rehearse
+      - name: Verify Java contracts, container health and image security offline
+        if: matrix.implementation == 'java'
+        run: bash applications/java/scripts/validate.sh > "$RUNNER_TEMP/java-validation.log" 2>&1
+      - name: Verify Python container health and image security offline
+        if: matrix.implementation == 'python'
+        run: |
+          set -euo pipefail
+          applications/python/.venv/bin/python -IB infrastructure/cloudformation/tests/smoke_images.py
+          for image in claims-step3-portal:local claims-step3-runtime:local; do
+            trivy image --quiet --image-src docker --scanners vuln,secret \
+              --offline-scan --skip-db-update --skip-java-db-update --skip-check-update \
+              --severity HIGH,CRITICAL --exit-code 1 --output "$RUNNER_TEMP/$image.scan" "$image"
+          done
+      - name: Record only the successful matrix selection
+        run: printf 'Offline checks passed for %s / %s.\n' "$IMPLEMENTATION" "$INFRA" >> "$GITHUB_STEP_SUMMARY"
+  required:
+    name: All four deployment combinations
+    needs: validate
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Require every matrix job to pass
+        env:
+          RESULT: ${{ needs.validate.result }}
+        run: test "$RESULT" = success
