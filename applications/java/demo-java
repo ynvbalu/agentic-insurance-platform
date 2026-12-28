@@ -89,6 +89,8 @@ def start(names):
                 shutil.copyfile(ROOT / jar, archive)
             cmd = ["java", f"-Dclaims.launch={token}", "-jar", str(archive),
                    "--server.address=127.0.0.1", f"--server.port={port}", f"--claims.directory={data}"]
+            if name == "customer":
+                cmd.append(f"--claims.runtime-port={APPS['runtime'][1]}")
             environment = {k: os.environ[k] for k in ("PATH", "HOME", "JAVA_HOME", "LANG", "TMPDIR")
                            if k in os.environ}
             if name == "runtime":
@@ -128,6 +130,14 @@ if __name__ == "__main__":
     run = os.getenv("CLAIMS_TEST_RUN", "fixture")
     if run != "fixture" and (args.live or not re.fullmatch("browser-[A-Za-z0-9]{6}", run)):
         raise SystemExit("Invalid local test directory")
+    if "CLAIMS_TEST_PORTS" in os.environ:
+        ports = [int(value) for value in os.environ["CLAIMS_TEST_PORTS"].split(",")]
+        if (args.live or not run.startswith("browser-") or len(ports) != 3
+                or len(set(ports)) != 3 or not all(1024 <= port <= 65535 for port in ports)):
+            raise SystemExit("Invalid isolated test ports")
+        for name, port in zip(("runtime", "adjuster", "customer"), ports):
+            jar, _, path = APPS[name]
+            APPS[name] = (jar, port, path)
     data = ROOT / ".local" / ("live" if args.live else run)
     data.mkdir(parents=True, exist_ok=True)
     state = data / "processes.json"

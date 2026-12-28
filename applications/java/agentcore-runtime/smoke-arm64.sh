@@ -6,6 +6,7 @@ image=claims-java-runtime:step-1.8
 classes=io/github/ynvbalu/claims/runtime
 fixtures=../../../shared/data/sample-photos/CLM-93776584
 # Image scanners may skip compressed Java dependencies. Inspect those before building.
+echo "CI_STAGE runtime-archive"
 python3 - <<'SCAN'
 import io
 import re
@@ -47,6 +48,7 @@ cp target/test-classes/"$classes"/ContainerSmoke*.class "$stage/smoke/$classes/"
 cp "$fixtures"/{0,1,2}.webp "$stage/smoke/"
 chmod -R a+rX "$stage/smoke"
 # Provision the patched base separately. No package download during the smoke test.
+echo "CI_STAGE runtime-build"
 base=claims-java-base:security
 docker image inspect "$base" >/dev/null || {
     echo "Build the patched ARM64 base first (see docs/JAVA_MIGRATION.md)." >&2
@@ -67,22 +69,35 @@ probe=(java -Dloader.path=/smoke -Dloader.main=io.github.ynvbalu.claims.runtime.
 # Use the shipped entrypoint for the first turn. Only the client is injected.
 server=$(docker create "${options[@]}" "$image")
 docker cp "$stage/smoke" "$server:/smoke"
-docker start "$server" >/dev/null
+# Wait for the shipped health check before launching a second JVM under QEMU.
+start_ready() {
+    docker start "$server" >/dev/null
+    local deadline=$((SECONDS + 120))
+    while (( SECONDS < deadline )); do
+        case "$(docker inspect -f '{{.State.Running}} {{.State.Health.Status}}' "$server")" in
+            "true healthy") return 0 ;;
+            "true "*) sleep 1 ;;
+            *) echo "container stopped before readiness" >&2; return 1 ;;
+        esac
+    done
+    echo "readiness deadline exceeded" >&2
+    return 1
+}
+echo "CI_STAGE start-readiness"
+start_ready
+echo "CI_STAGE first-turn"
 docker exec "$server" "${probe[@]}" start
-for attempt in {1..35}; do
-    [[ "$(docker inspect -f '{{.State.Health.Status}}' "$server")" == healthy ]] && break
-    sleep 1
-done
-[[ "$(docker inspect -f '{{.State.Health.Status}}' "$server")" == healthy ]]
-echo "Docker health check passed"
 docker stop "$server" >/dev/null
 
 # A separate JVM starts Spring with an offline model and only the saved volume.
+echo "CI_STAGE resume"
 worker=$(docker create "${options[@]}" --entrypoint java "$image" "${probe[@]:1}" resume)
 docker cp "$stage/smoke" "$worker:/smoke"
 docker start -a "$worker"
 [[ "$(docker inspect -f '{{.State.ExitCode}}' "$worker")" == 0 ]]
 
 # Cold start the unmodified service again. Replaying both turns needs no model.
-docker start "$server" >/dev/null
+echo "CI_STAGE replay-readiness"
+start_ready
+echo "CI_STAGE replay"
 docker exec "$server" "${probe[@]}" replay

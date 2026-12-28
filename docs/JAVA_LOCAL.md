@@ -111,12 +111,19 @@ as automated.
 
 From `applications/java`, build the JARs with Maven first. Use the
 repository's locked Python environment from the [local setup guide](LOCAL_SETUP.md).
-Leave ports 8001, 8002 and 8080 free. The offline Java validation script
-includes this check. To run just the HTTP scenarios:
+The HTTP suite picks three available loopback ports so the regular demo
+can keep running. The offline Java validation script includes this check.
+Run just the HTTP scenarios with the following command.
 
 ~~~sh
-../applications/python/.venv/bin/python -IB scripts/negative.py
+../python/.venv/bin/python -IB scripts/negative.py
 ~~~
+
+GitHub Actions reports fixed Java stage names and a failure category, exit
+code and elapsed time. Raw output stays out of the CI log. For detailed local
+diagnostics, run `bash scripts/validate.sh` from `applications/java` and
+keep the output private. The ARM64 smoke test waits up to two minutes
+for Docker health on both initial startup and replay.
 
 The test starts three isolated Java processes with scripted responses,
 restarts the runtime during intake and stops its own processes on exit.

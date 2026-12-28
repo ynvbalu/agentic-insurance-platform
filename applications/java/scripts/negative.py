@@ -2,12 +2,13 @@
 
 import json
 import os
+import socket
 import sqlite3
 import struct
 import subprocess
 import uuid
 import zlib
-from contextlib import closing
+from contextlib import ExitStack, closing
 from pathlib import Path
 
 import httpx
@@ -35,7 +36,14 @@ def client(port):
     )
 
 
-a, c, other = client(8001), client(8002), client(8002)
+# Reserve distinct loopback ports together, then release them for the launcher.
+with ExitStack() as stack:
+    sockets = [stack.enter_context(socket.socket()) for _ in range(3)]
+    for listener in sockets:
+        listener.bind(("127.0.0.1", 0))
+    runtime, adjuster, customer = [s.getsockname()[1] for s in sockets]
+os.environ["CLAIMS_TEST_PORTS"] = f"{runtime},{adjuster},{customer}"
+a, c, other = client(adjuster), client(customer), client(customer)
 photos = [
     p.read_bytes()
     for p in sorted(

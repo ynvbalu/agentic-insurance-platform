@@ -77,7 +77,7 @@ jobs:
           set -euo pipefail
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
-          JAVA_HOME="$JAVA_HOME_21_X64" mvn -B -ntp clean verify > "$RUNNER_TEMP/maven.log" 2>&1
+          JAVA_HOME="$JAVA_HOME_21_X64" python3 -IB scripts/ci_check.py mvn -B -ntp clean verify
           docker buildx build --platform linux/amd64 --target patched --load -t claims-java-portals-base:security .
           docker buildx build --platform linux/arm64 --target patched --load -t claims-java-base:security .
       - name: Prepare Python portal and runtime images
@@ -97,7 +97,7 @@ jobs:
         run: PATH="$GITHUB_WORKSPACE/applications/python/.venv/bin:$PATH" ./demo terraform rehearse
       - name: Verify Java contracts, container health and image security offline
         if: matrix.implementation == 'java'
-        run: bash applications/java/scripts/validate.sh > "$RUNNER_TEMP/java-validation.log" 2>&1
+        run: python3 -IB applications/java/scripts/ci_check.py bash applications/java/scripts/validate.sh
       - name: Verify Python container health and image security offline
         if: matrix.implementation == 'python'
         run: |

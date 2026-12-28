@@ -8,9 +8,14 @@ unset CLAIMS_AWS_TABLE CLAIMS_EVIDENCE_BUCKET AGENTCORE_RUNTIME_ARN MISTRAL_SECR
 export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_EC2_METADATA_DISABLED=true
 export TRIVY_DISABLE_TELEMETRY=true TRIVY_SKIP_VERSION_CHECK=true
 bash -n scripts/images.sh
+python3 -IB scripts/test_ci_check.py
+echo "CI_STAGE contracts"
 ../python/.venv/bin/python -IB claims-core/capture_contract.py
+echo "CI_STAGE maven"
 mvn -o -B -ntp clean verify
+echo "CI_STAGE negative-http"
 ../python/.venv/bin/python -IB scripts/negative.py
+echo "CI_STAGE source-scan"
 trivy fs --quiet --offline-scan --skip-db-update --skip-java-db-update --skip-check-update \
     --skip-dirs .local --include-dev-deps --scanners vuln,secret,misconfig --exit-code 1 .
 bash scripts/images.sh

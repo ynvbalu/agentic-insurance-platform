@@ -16,12 +16,14 @@ for arch in amd64 arm64; do
         base=claims-java-base:security
         modes=(runtime)
     fi
+    echo "CI_STAGE $arch-build"
     image=claims-java-$target:offline
     [[ $(docker image inspect -f '{{.Architecture}}' "$base") == "$arch" ]]
     docker buildx build --platform linux/"$arch" --load --network none --target "$target" \
         --build-arg JAVA_BASE="$base" -t "$image" .
     [[ $(docker image inspect -f '{{.Architecture}} {{.Config.User}}' "$image") == "$arch 10001:10001" ]]
     for mode in "${modes[@]}"; do
+        echo "CI_STAGE $mode-health"
         start=$SECONDS
         container=$(docker run -d --network none --platform linux/"$arch" --cap-drop ALL \
             --security-opt no-new-privileges --memory=1g -e CLAIMS_AWS_IMAGE=0 -e PORTAL="$mode" "$image")
@@ -43,6 +45,7 @@ for arch in amd64 arm64; do
         cleanup
         container=
     done
+    echo "CI_STAGE $arch-scan"
     trivy image --quiet --image-src docker --scanners vuln,secret --image-config-scanners misconfig,secret \
         --offline-scan --skip-db-update --skip-java-db-update --skip-check-update --exit-code 1 "$image"
     echo "$arch image scan passed"
