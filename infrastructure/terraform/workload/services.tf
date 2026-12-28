@@ -1,4 +1,7 @@
 locals {
+  # Both implementations share the session table, Cognito schema, port and
+  # HTTP health paths. The Java adapter pins Medium for both text and vision.
+  model = var.implementation == "java" ? "mistral-medium-latest" : "mistral-small-latest"
   storage = {
     CLAIMS_AWS_TABLE       = aws_dynamodb_table.records.name
     CLAIMS_EVIDENCE_BUCKET = aws_s3_bucket.evidence.bucket
@@ -13,12 +16,12 @@ resource "aws_bedrockagentcore_agent_runtime" "claims" {
   platform_version   = "V2"
   agent_runtime_artifact {
     container_configuration {
-      container_uri = "${aws_ecr_repository.image["runtime"].repository_url}:${var.revision}"
+      container_uri = "${aws_ecr_repository.image["runtime"].repository_url}@${try(var.images.runtime, "")}"
     }
   }
   network_configuration { network_mode = "PUBLIC" }
   protocol_configuration { server_protocol = "HTTP" }
-  environment_variables = merge(local.storage, { MISTRAL_SECRET_ARN = aws_secretsmanager_secret.mistral.arn })
+  environment_variables = merge(local.storage, { MISTRAL_SECRET_ARN = aws_secretsmanager_secret.mistral.arn, MISTRAL_MODEL = local.model })
   depends_on            = [aws_iam_role_policy.runtime]
 }
 
@@ -44,7 +47,7 @@ resource "aws_ecs_express_gateway_service" "portal" {
   network_configuration   = [{ subnets = var.subnets, security_groups = null }]
   scaling_target          = [{ min_task_count = 1, max_task_count = 1, auto_scaling_metric = null, auto_scaling_target_value = null }]
   primary_container {
-    image                  = "${aws_ecr_repository.image["portal"].repository_url}:${var.revision}"
+    image                  = "${aws_ecr_repository.image["portal"].repository_url}@${try(var.images.portal, "")}"
     container_port         = 8080
     aws_logs_configuration = [{ log_group = aws_cloudwatch_log_group.portal[each.key].name, log_stream_prefix = each.key }]
     dynamic "environment" {

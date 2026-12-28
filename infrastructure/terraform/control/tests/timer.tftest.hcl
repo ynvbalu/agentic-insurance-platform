@@ -13,9 +13,10 @@ mock_provider "aws" {
   mock_resource "aws_codebuild_project" { defaults = { arn = "arn:aws:codebuild:us-east-2:000000000000:project/mock" } }
 }
 variables {
-  run_id     = "abcdef0123456789"
-  revision   = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-  started_at = "2026-12-31T22:30:00Z"
+  implementation = "java"
+  run_id         = "abcdef0123456789"
+  revision       = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  started_at     = "2026-12-31T22:30:00Z"
 }
 run "arm" {
   command = apply

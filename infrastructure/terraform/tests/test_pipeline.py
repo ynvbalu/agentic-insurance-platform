@@ -62,9 +62,16 @@ class Rehearsal(unittest.TestCase):
             for role in ("customer", "adjuster")
         }
         self.actions = []
+        self.ops.publish_and_provision_credentials.return_value = {
+            "portal": "sha256:" + "a" * 64,
+            "runtime": "sha256:" + "b" * 64,
+        }
 
-    def exercise(self):
-        with checkpoint(self.home, RUN, ACCOUNT, SHA, NOW) as (path, state):
+    def exercise(self, implementation="java"):
+        with checkpoint(self.home, RUN, ACCOUNT, SHA, NOW, implementation) as (
+            path,
+            state,
+        ):
             tf = Terraform(path)
 
             def command(root, op, *args):
@@ -75,6 +82,12 @@ class Rehearsal(unittest.TestCase):
                 if op == "apply":
                     values = json.loads((root / "run.auto.tfvars.json").read_text())
                     self.actions.append(values.get("stage", "arm"))
+                    self.assertEqual(values["implementation"], implementation)
+                    if values.get("stage") in ("runtime", "portals", "login"):
+                        self.assertEqual(
+                            values["images"]["implementation"], implementation
+                        )
+                        self.assertEqual(values["images"]["revision"], SHA)
                     if root == tf.work:
                         self.assertTrue((root / "backend.tf.json").is_file())
                         self.assertTrue(values["disposable"])
@@ -101,6 +114,28 @@ class Rehearsal(unittest.TestCase):
             (self.home / RUN / "checkpoint.json").stat().st_mode & 0o777, 0o600
         )
 
+    def test_python_and_reject_mixed_revision(self):
+        state = self.exercise("python")
+        self.assertEqual(state["implementation"], "python")
+        with (
+            self.assertRaises(ValueError),
+            checkpoint(self.home, RUN, ACCOUNT, SHA, NOW, "java"),
+        ):
+            pass
+        with (
+            self.assertRaises(ValueError),
+            checkpoint(self.home, RUN, ACCOUNT, SHA, NOW, "ruby"),
+        ):
+            pass
+
+    def test_reject_duplicate_digest(self):
+        self.ops.publish_and_provision_credentials.return_value["portal"] = (
+            "sha256:" + "b" * 64
+        )
+        with self.assertRaisesRegex(ValueError, "image pair"):
+            self.exercise()
+        self.assertEqual(self.actions, ["arm", "foundation"])
+
     def test_interstage_operations(self):
         aws = Mock(account=ACCOUNT)
         services = Mock()
@@ -124,6 +159,7 @@ class Rehearsal(unittest.TestCase):
                     "region": "us-east-2",
                     "run_id": RUN,
                     "revision": SHA,
+                    "implementation": "python",
                 }
             )
         self.assertIn("hood", config["pricing"])
@@ -137,7 +173,12 @@ class Rehearsal(unittest.TestCase):
             "repositories": {"portal": "one", "runtime": "two"},
             "service_arns": {"adjuster": "service1", "customer": "service2"},
         }
+        services.publish.return_value = {
+            f"claims-demo-{RUN}-{role}": digest
+            for role, digest in self.ops.publish_and_provision_credentials.return_value.items()
+        }
         op.publish_and_provision_credentials(output, Mock())
+        self.assertEqual(services.build.call_args.kwargs["implementation"], "python")
         aws.return_value.put_secret_value.assert_called_once_with(
             SecretId=secret, SecretString=key
         )
@@ -155,20 +196,22 @@ class Rehearsal(unittest.TestCase):
 
     def test_busy_and_wrong_target(self):
         with (
-            checkpoint(self.home, RUN, ACCOUNT, SHA, NOW),
+            checkpoint(self.home, RUN, ACCOUNT, SHA, NOW, "java"),
             self.assertRaises(BlockingIOError),
-            checkpoint(self.home, RUN, ACCOUNT, SHA, NOW),
+            checkpoint(self.home, RUN, ACCOUNT, SHA, NOW, "java"),
         ):
             pass
         with (
             self.assertRaises(ValueError),
-            checkpoint(self.home, RUN, ACCOUNT, "b" * 40, NOW),
+            checkpoint(self.home, RUN, ACCOUNT, "b" * 40, NOW, "java"),
         ):
             pass
 
     def test_no_extension(self):
         self.exercise()
-        with checkpoint(self.home, RUN, ACCOUNT, SHA, NOW + timedelta(hours=2)) as (
+        with checkpoint(
+            self.home, RUN, ACCOUNT, SHA, NOW + timedelta(hours=2), "java"
+        ) as (
             _,
             state,
         ):

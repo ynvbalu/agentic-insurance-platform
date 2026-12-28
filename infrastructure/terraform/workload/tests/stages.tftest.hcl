@@ -20,6 +20,13 @@ mock_provider "aws" {
 }
 
 variables {
+  implementation = "java"
+  images = {
+    implementation = "java"
+    revision       = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    portal         = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    runtime        = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
   audit_bucket     = "claims-audit-000000000000-abcdef0123456789"
   evidence_key_arn = "arn:aws:kms:us-east-2:000000000000:key/bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee"
   run_id           = "abcdef0123456789"
@@ -34,7 +41,7 @@ run "foundation" {
   }
   assert {
     condition     = aws_s3_bucket_public_access_block.evidence.restrict_public_buckets && aws_s3_bucket_versioning.evidence.versioning_configuration[0].status == "Enabled" && aws_dynamodb_table.records.hash_key == "collection" && aws_dynamodb_table.records.range_key == "id"
-    error_message = "Evidence controls and claim keys must match the Java application."
+    error_message = "Evidence controls and claim keys must match both implementations."
   }
 }
 
@@ -67,6 +74,10 @@ run "login" {
     origins = { customer = "https://first.ecs.us-east-2.on.aws", adjuster = "https://second.ecs.us-east-2.on.aws" }
   }
   assert {
+    condition     = aws_bedrockagentcore_agent_runtime.claims[0].environment_variables["MISTRAL_MODEL"] == "mistral-medium-latest"
+    error_message = "Java deployment pins Medium."
+  }
+  assert {
     condition     = alltrue([for role, client in aws_cognito_user_pool_client.portal : client.allowed_oauth_flows_user_pool_client && one(client.callback_urls) == "${var.origins[role]}/auth/callback" && one(client.logout_urls) == "${var.origins[role]}/signed-out"])
     error_message = "Each client must use its own origin."
   }
@@ -78,6 +89,43 @@ run "login" {
     condition     = strcontains(aws_iam_role_policy.portal["customer"].policy, "bedrock-agentcore:InvokeAgentRuntime") && !strcontains(aws_iam_role_policy.portal["adjuster"].policy, "bedrock-agentcore:") && !strcontains(aws_iam_role_policy.portal["adjuster"].policy, "s3:PutObject")
     error_message = "Adjuster must not call AgentCore or upload evidence."
   }
+}
+
+run "python" {
+  command = apply
+  variables {
+    implementation = "python"
+    stage          = "portals"
+    subnets        = ["subnet-aaaaaaaa", "subnet-bbbbbbbb"]
+    images = {
+      implementation = "python"
+      revision       = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      portal         = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      runtime        = "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    }
+  }
+  assert {
+    condition     = aws_bedrockagentcore_agent_runtime.claims[0].environment_variables["MISTRAL_MODEL"] == "mistral-small-latest" && endswith(aws_bedrockagentcore_agent_runtime.claims[0].agent_runtime_artifact[0].container_configuration[0].container_uri, "@${var.images.runtime}")
+    error_message = "Python must use Small with its own scanned immutable runtime."
+  }
+  assert {
+    condition     = alltrue([for s in aws_ecs_express_gateway_service.portal : endswith(s.primary_container[0].image, "@${var.images.portal}") && s.health_check_path == "/healthz"])
+    error_message = "Both portals must use the same scanned portal image."
+  }
+}
+
+run "mixed_images" {
+  command = plan
+  variables {
+    implementation = "python"
+    stage          = "runtime"
+  }
+  expect_failures = [var.images]
+}
+run "unknown_language" {
+  command = plan
+  variables { implementation = "ruby" }
+  expect_failures = [var.implementation]
 }
 
 run "invalid_stage" {

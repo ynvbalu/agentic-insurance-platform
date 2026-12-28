@@ -19,6 +19,13 @@ mock_provider "aws" {
   mock_resource "aws_ecr_repository" { defaults = { repository_url = "000000000000.dkr.ecr.us-east-2.amazonaws.com/demo" } }
 }
 variables {
+  implementation = "java"
+  images = {
+    implementation = "java"
+    revision       = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    portal         = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    runtime        = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
   run_id     = "abcdef0123456789"
   revision   = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   disposable = true

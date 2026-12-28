@@ -33,6 +33,8 @@ class Operations:
         )
         self.run = state["run_id"]
         self.revision = state["revision"]
+        self.implementation = state["implementation"]
+        require(self.implementation in ("python", "java"), "Unknown implementation")
         result = self.review(state)
         require(
             len(set(result["subnets"])) == 2 and len(result["subnets"]) == 2,
@@ -89,9 +91,16 @@ class Operations:
         )
         self.services.cognito(self.aws, self.foundation, self.passwords)
         images = self.services.build(
-            self.foundation, self.revision, guard, implementation="java"
+            self.foundation, self.revision, guard, implementation=self.implementation
         )
-        self.services.publish(self.aws, images, self.run, self.revision, guard)
+        scanned = self.services.publish(
+            self.aws, images, self.run, self.revision, guard
+        )
+        expected = {
+            f"claims-demo-{self.run}-{role}": role for role in ("runtime", "portal")
+        }
+        require(scanned.keys() == expected.keys(), "Wrong image repositories")
+        return {role: scanned[name] for name, role in expected.items()}
 
     def verify_runtime(self, identifier):
         require(

@@ -1,3 +1,12 @@
+variable "implementation" {
+  type     = string
+  nullable = false
+  validation {
+    condition     = contains(["python", "java"], var.implementation)
+    error_message = "Select exactly one implementation, python or java."
+  }
+}
+
 variable "run_id" {
   type = string
   validation {
@@ -8,7 +17,7 @@ variable "run_id" {
 
 variable "revision" {
   type        = string
-  description = "Full commit used to build both immutable Java images."
+  description = "Full commit used to build both immutable application images."
   validation {
     condition     = can(regex("^[a-f0-9]{40}$", var.revision))
     error_message = "Expected a full git SHA."
@@ -21,6 +30,25 @@ variable "stage" {
   validation {
     condition     = contains(["foundation", "runtime", "portals", "login"], var.stage)
     error_message = "Unknown deployment stage."
+  }
+}
+
+# Worker destroys use the foundation configuration with no live image inputs.
+variable "images" {
+  type = object({
+    implementation = string
+    revision       = string
+    portal         = string
+    runtime        = string
+  })
+  default = null
+  validation {
+    condition = !contains(["runtime", "portals", "login"], var.stage) ? true : try(
+      var.images.implementation == var.implementation && var.images.revision == var.revision &&
+      var.images.portal != var.images.runtime &&
+      alltrue([for digest in [var.images.portal, var.images.runtime] : can(regex("^sha256:[0-9a-f]{64}$", digest))]),
+    false)
+    error_message = "Use two distinct scanned image digests for this language and revision."
   }
 }
 

@@ -32,11 +32,12 @@ def private_json(path, value):
 
 
 @contextmanager
-def checkpoint(directory, run_id, account, revision, now):
+def checkpoint(directory, run_id, account, revision, now, implementation):
     """Exclusive local operator. S3 locking is separate and shared with the worker."""
     require(re.fullmatch("[a-f0-9]{16}", run_id), "Bad run identifier")
     require(re.fullmatch("[a-f0-9]{40}", revision), "Bad revision")
     require(re.fullmatch("[0-9]{12}", account), "Bad account")
+    require(implementation in ("python", "java"), "Unknown implementation")
     path = directory / run_id
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     require(
@@ -52,6 +53,8 @@ def checkpoint(directory, run_id, account, revision, now):
             "account": account,
             "revision": revision,
             "region": "us-east-2",
+            "implementation": implementation,
+            "infra": "terraform",
         }
         if record.exists():
             state = json.loads(record.read_text())
@@ -198,6 +201,11 @@ class Terraform:
 def deploy(folder, state, ops, clock, tf):
     """One-way transitions only. Recovery after partial failure is teardown."""
     require(state["phase"] == "new", "Existing run requires recovery")
+    require(
+        state.get("infra") == "terraform"
+        and state.get("implementation") in ("python", "java"),
+        "Invalid Terraform selection",
+    )
     options = ops.preflight(state)
     require(
         options["credits_ok"]
@@ -207,7 +215,7 @@ def deploy(folder, state, ops, clock, tf):
         and options["clean_revision"],
         "Preflight failed",
     )
-    fixed = {k: state[k] for k in ("run_id", "revision")}
+    fixed = {k: state[k] for k in ("run_id", "revision", "implementation")}
 
     def mark(phase):
         state["phase"] = phase
@@ -264,7 +272,22 @@ def deploy(folder, state, ops, clock, tf):
             output = tf.apply(tf.work, dict(args, stage=stage), guard)
             guard()
             if stage == "foundation":
-                ops.publish_and_provision_credentials(output, guard)
+                digests = ops.publish_and_provision_credentials(output, guard)
+                guard()
+                require(
+                    set(digests) == {"runtime", "portal"}
+                    and len(set(digests.values())) == 2
+                    and all(
+                        re.fullmatch("sha256:[a-f0-9]{64}", d) for d in digests.values()
+                    ),
+                    "Invalid image pair",
+                )
+                state["image_digests"] = digests
+                args["images"] = dict(
+                    digests,
+                    revision=state["revision"],
+                    implementation=state["implementation"],
+                )
             elif stage == "runtime":
                 ops.verify_runtime(output["runtime_id"])
                 args["subnets"] = options["subnets"]

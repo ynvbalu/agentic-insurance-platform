@@ -1,4 +1,13 @@
 # This root outlives the workload. Keep its state in a private per-run directory.
+variable "implementation" {
+  type     = string
+  nullable = false
+  validation {
+    condition     = contains(["python", "java"], var.implementation)
+    error_message = "Select exactly one implementation, python or java."
+  }
+}
+
 variable "run_id" {
   type = string
   validation {
@@ -35,11 +44,11 @@ locals {
   }
 }
 resource "terraform_data" "identity" {
-  input = [var.run_id, var.revision, var.started_at]
+  input = [var.run_id, var.revision, var.started_at, var.implementation]
   lifecycle {
     ignore_changes = [input]
     postcondition {
-      condition     = self.input == [var.run_id, var.revision, var.started_at]
+      condition     = self.input == [var.run_id, var.revision, var.started_at, var.implementation]
       error_message = "Run, revision and original deadline cannot be changed."
     }
   }
