@@ -33,7 +33,7 @@ jobs:
           fetch_tool aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 trivy
           fetch_tool rhysd/actionlint/releases/download/v1.7.9/actionlint_1.7.9_linux_amd64.tar.gz 233b280d05e100837f4af1433c7b40a5dcb306e3aa68fb4f17f8a7f45a7df7b4 actionlint
       - name: Prepare locked environment and vulnerability database
-        working-directory: Insurance_Claims
+        working-directory: applications/python
         run: |
           uv sync --locked --python 3.12 --all-packages --extra local-agent
           trivy image --db-repository ghcr.io/aquasecurity/trivy-db:2 --download-db-only
@@ -41,7 +41,7 @@ jobs:
       - name: Run offline checks without cloud credentials
         run: bash scripts/validate.sh
       - name: Prepare Java 21 dependencies and cross-platform test images
-        working-directory: Insurance_Claims_Java
+        working-directory: applications/java
         run: |
           set -euo pipefail
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
@@ -52,4 +52,4 @@ jobs:
           docker buildx build --platform linux/amd64 --target patched --load -t claims-java-portals-base:security .
           docker buildx build --platform linux/arm64 --target patched --load -t claims-java-base:security .
       - name: Verify Java contracts, dependencies, container health and security offline
-        run: bash Insurance_Claims_Java/scripts/validate.sh
+        run: bash applications/java/scripts/validate.sh

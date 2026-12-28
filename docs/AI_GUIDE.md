@@ -18,12 +18,12 @@ data, run directories, reports and credentials private.
 ## Establish current state
 
 1. From the repository root, check `git status --short --branch`. Preserve
-   unrelated changes. The main project is [Insurance_Claims](../Insurance_Claims/README.md).
-   Run `./demo` from the repository root and other examples from `Insurance_Claims/`.
+   unrelated changes. The main project is [applications/python](../applications/python/README.md).
+   Run `./demo` from the repository root and other examples from `applications/python/`.
 2. For a local run, check for an existing `.venv`, `.env`, local database and
    listeners on ports 8001 and 8002. Identify their owners before starting
    processes. Reuse healthy instances from this checkout. Keep existing data.
-3. For an AWS request, look for private run checkpoints in `Insurance_Claims/.local/aws-runs/`.
+3. For an AWS request, look for private run checkpoints in `applications/python/.local/aws-runs/`.
    Before any live action, reconcile the intended account, region, run ID,
    deadline, stack IDs and original inventory with authorized live reads.
    A missing local checkpoint does not establish that the account is empty.
@@ -51,5 +51,5 @@ data, run directories, reports and credentials private.
    Report pending items and verification gaps. Never infer deletion from
    the timer alone.
 
-The [implementation plan](../Insurance_Claims/docs/phase-6-implementation-plan.md)
+The [implementation plan](../applications/python/docs/phase-6-implementation-plan.md)
 records milestones. Follow the current guides for executable commands.

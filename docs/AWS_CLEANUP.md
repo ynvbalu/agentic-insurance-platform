@@ -7,7 +7,7 @@ operator verification and removal. Never assume the timer succeeded.
 
 Preview safely from the root with `./demo aws destroy --dry-run`. For live
 commands set `ACCOUNT` and `RUN` privately using the original checkpoint in
-`Insurance_Claims/.local/aws-runs/`. Review [run recovery](TROUBLESHOOTING.md#resume-the-correct-aws-run).
+`applications/python/.local/aws-runs/`. Review [run recovery](TROUBLESHOOTING.md#resume-the-correct-aws-run).
 Use the same temporary profile. Check remaining credits with authorized
 reads. Preserve the baseline for both manual cleanup passes.
 

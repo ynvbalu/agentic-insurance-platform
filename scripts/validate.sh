@@ -9,21 +9,21 @@ export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null
 export AWS_EC2_METADATA_DISABLED=true LITELLM_LOCAL_MODEL_COST_MAP=True
 export UV_OFFLINE=1 UV_PYTHON_DOWNLOADS=never PYTHONDONTWRITEBYTECODE=1
 export TRIVY_DISABLE_TELEMETRY=true TRIVY_SKIP_VERSION_CHECK=true
-py="$PWD/Insurance_Claims/.venv/bin/python"
+py="$PWD/applications/python/.venv/bin/python"
 export UV_PYTHON="$py"
 for tool in git uv actionlint trivy gitleaks "$py"; do
     command -v "$tool" >/dev/null || { echo "Missing $tool. See docs/SECURITY.md."; exit 1; }
 done
 bash -n demo
-for file in Insurance_Claims/deploy/aws/*.sh; do bash -n "$file"; done
+for file in applications/python/deploy/aws/*.sh; do bash -n "$file"; done
 actionlint -shellcheck= -pyflakes= .github/workflows/validation.yml
 "$py" scripts/validate.py docs
 (cd 'ADK Tutorial' && uv lock --check)
 (
-    cd Insurance_Claims
+    cd applications/python
     uv lock --check
     uv pip check --python "$py"
-    .venv/bin/ruff check --no-cache ../scripts scripts deploy/aws/scripts deploy/aws/tests
+    .venv/bin/ruff check --no-cache ../../scripts scripts deploy/aws/scripts deploy/aws/tests
     "$py" -m pytest -q -p no:cacheprovider --disable-warnings --tb=short
 )
 ./demo aws plan >/dev/null
@@ -31,12 +31,12 @@ for command in status walkthrough test destroy cleanup-status resume-cleanup ver
     ./demo aws "$command" --dry-run >/dev/null
 done
 (
-    cd Insurance_Claims
+    cd applications/python
     ./deploy/aws/preflight.sh >/dev/null
     ./deploy/aws/deploy.sh >/dev/null
     ./deploy/aws/deploy.sh --cleanup-only >/dev/null
     ./deploy/aws/deploy.sh --demo >/dev/null
 )
 echo 'Passed all 12 offline previews.'
-"$py" Insurance_Claims/scripts/security_scan.py --history
+"$py" applications/python/scripts/security_scan.py --history
 "$py" scripts/validate.py scan

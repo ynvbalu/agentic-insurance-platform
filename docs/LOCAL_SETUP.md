@@ -27,7 +27,7 @@ From the repository root, run `./demo doctor` and resolve local tool issues.
 Use Python 3.12 and uv. Dependency installation may need internet access.
 
 1. Run `./demo local setup`. This syncs the locked environment and creates
-   `Insurance_Claims/.env` from the example only if missing. If prompted, have
+   `applications/python/.env` from the example only if missing. If prompted, have
    the user enter `MISTRAL_API_KEY` privately in their editor, save and rerun
    setup. An exported key takes precedence. Keep any `CLAIMS_ENV_FILE` or
    `CLAIMS_DATA_DIR` overrides consistent across setup and start.
@@ -39,7 +39,7 @@ Use Python 3.12 and uv. Dependency installation may need internet access.
    must return healthy responses on loopback. Status exits 1 if either is
    stopped or unhealthy. Keep these unauthenticated portals private.
    If a port is occupied, identify its owner. Never stop an unrelated process.
-   Local process logs are under `Insurance_Claims/.local/portals/`.
+   Local process logs are under `applications/python/.local/portals/`.
 4. At the end, use `./demo local stop` and confirm both portals stopped.
    Stop and restart to pick up configuration changes. Stored claims persist.
 
@@ -54,7 +54,7 @@ To prepare dependencies without a key, run the following from the root.
 The initial download needs internet or a populated uv cache.
 
 ```sh
-(cd Insurance_Claims && uv sync --locked --python 3.12 --all-packages --extra local-agent)
+(cd applications/python && uv sync --locked --python 3.12 --all-packages --extra local-agent)
 ```
 
 Run `./demo aws plan` to preview the infrastructure without signing in.

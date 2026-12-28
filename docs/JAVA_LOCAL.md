@@ -8,12 +8,12 @@ model key or Python application. Use synthetic data only. The separate
 ## Setup and lifecycle
 
 Use JDK 21, Maven 3.9, Python 3.12 for the launcher, Bash and Chrome on
-macOS or Linux. Open a checkout containing [the Maven parent](../Insurance_Claims_Java/pom.xml).
+macOS or Linux. Open a checkout containing [the Maven parent](../applications/java/pom.xml).
 Start at the repository root. The first setup downloads Maven dependencies.
 If they are already cached, substitute `mvn -o -B -ntp clean verify` for setup.
 
 ~~~sh
-cd Insurance_Claims_Java
+cd applications/java
 ./demo-java setup
 ./demo-java start
 ./demo-java status
@@ -70,7 +70,7 @@ browser test below creates a separate directory on each run.
 
 ## Chrome verification and reports
 
-Install Node.js 22 and Chrome. Run these commands from `Insurance_Claims_Java`.
+Install Node.js 22 and Chrome. Run these commands from `applications/java`.
 Keep the optional browser dependency under the ignored local folder.
 
 ~~~sh
@@ -95,13 +95,13 @@ as automated.
 
 ## Negative scenarios and log checks
 
-From `Insurance_Claims_Java`, build the JARs with Maven first. Use the
+From `applications/java`, build the JARs with Maven first. Use the
 repository's locked Python environment from the [local setup guide](LOCAL_SETUP.md).
 Leave ports 8001, 8002 and 8080 free. The offline Java validation script
 includes this check. To run just the HTTP scenarios:
 
 ~~~sh
-../Insurance_Claims/.venv/bin/python -IB scripts/negative.py
+../applications/python/.venv/bin/python -IB scripts/negative.py
 ~~~
 
 The test starts three isolated Java processes with scripted responses,
@@ -158,17 +158,17 @@ and Java databases and both base images first. The base builds fetch and
 patch the pinned Java 21 image. Run from the repository root.
 
 ~~~sh
-docker buildx build --platform linux/amd64 --target patched --load -t claims-java-portals-base:security Insurance_Claims_Java
-docker buildx build --platform linux/arm64 --target patched --load -t claims-java-base:security Insurance_Claims_Java
+docker buildx build --platform linux/amd64 --target patched --load -t claims-java-portals-base:security applications/java
+docker buildx build --platform linux/arm64 --target patched --load -t claims-java-base:security applications/java
 bash scripts/validate.sh
-bash Insurance_Claims_Java/scripts/validate.sh
+bash applications/java/scripts/validate.sh
 ./demo aws plan
 ./demo aws plan --implementation java
 ~~~
 
 The two plans are offline previews. Python is the default. The Java plan
 builds a shared AMD64 portal image and an ARM64 AgentCore image from the
-approved revision. See [deployment selection](../Insurance_Claims/deploy/aws/README.md).
+approved revision. See [deployment selection](../applications/python/deploy/aws/README.md).
 Each live deployment requires separate approval. The Java AWS walkthrough
 verified sign-in, agent handoffs and the manual approval flow. See the
 [Phase 5 results and remaining checks](JAVA_MIGRATION.md#phase-5--aws-acceptance-cleanup-and-release).

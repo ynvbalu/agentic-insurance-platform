@@ -249,10 +249,10 @@ id_ed25519*
 !/shared/contracts/claims-v1.json
 !/shared/contracts/portal-v1.json
 # The reviewed example uses bundled images and omits model signatures.
-!/Insurance_Claims/agent/insurance_claim_agent/eval_set_1.evalset.json
+!/applications/python/agent/insurance_claim_agent/eval_set_1.evalset.json
 # Only the workshop fixtures below are public. Keep new uploads local.
 /ADK Tutorial/local_data/*
-/Insurance_Claims/data/seed/*
+/applications/python/data/seed/*
 /shared/data/*
 !/shared/data/seed/
 /shared/data/seed/*
@@ -280,8 +280,8 @@ id_ed25519*
 !/shared/data/sample-photos/CLM-93776584/[012].webp
 
 # Private run state and retired EC2 deployment artifacts
-/Insurance_Claims/deploy/aws/demo.yaml
-/Insurance_Claims/deploy/aws/start.sh
+/applications/python/deploy/aws/demo.yaml
+/applications/python/deploy/aws/start.sh
 **/aws-inventory.*
 **/aws-baseline.*
 **/credentials

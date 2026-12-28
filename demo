@@ -3,13 +3,13 @@
 set +x
 set -u
 root=$(cd "$(dirname "$0")" && pwd) || exit 1
-app="$root/Insurance_Claims"
+app="$root/applications/python"
 if [[ ${1:-} == terraform ]]; then
     if [[ $# != 2 || $2 != rehearse ]]; then
         echo 'Usage: ./demo terraform rehearse (offline only)' >&2
         exit 2
     fi
-    exec bash "$root/Insurance_Claims_Java/deploy/terraform/rehearse.sh"
+    exec bash "$root/applications/java/deploy/terraform/rehearse.sh"
 fi
 if [[ ${1:-} == aws ]]; then
     cd "$app" || exit 1
@@ -108,13 +108,13 @@ echo 'Local setup (macOS, Linux or WSL)'
 check local Git 'repository and revision checks' 'Install Git and add it to PATH.' git --version
 check local uv 'locked dependencies' 'Install uv or add its bin directory to PATH.' uv --version
 if ! command -v uv >/dev/null && [[ -x $app/.local/tools/bin/uv ]]; then
-    echo '  Existing uv found. From the repo root, use export PATH="$PWD/Insurance_Claims/.local/tools/bin:$PATH"'
+    echo '  Existing uv found. From the repo root, use export PATH="$PWD/applications/python/.local/tools/bin:$PATH"'
 fi
 check local 'Python 3.12' 'application interpreter' 'Install Python 3.12 or use uv python install 3.12.' python312
 if has_key; then
     echo '[Present] Mistral key for live inference (validity unchecked).'
 else
-    echo '[Needed for live inference] Set MISTRAL_API_KEY privately in Insurance_Claims/.env or your environment. Check CLAIMS_ENV_FILE if overridden.'
+    echo '[Needed for live inference] Set MISTRAL_API_KEY privately in applications/python/.env or your environment. Check CLAIMS_ENV_FILE if overridden.'
 fi
 
 echo 'AWS deployment only (optional locally)'
@@ -122,7 +122,7 @@ check cloud 'Docker CLI' 'container builds' 'Install Docker Desktop or Docker En
 check cloud 'Docker Buildx' 'AMD64 and ARM64 builds' 'Install the Docker Buildx plugin.' docker buildx version
 check cloud 'AWS CLI' 'AWS deployment operations' 'Install AWS CLI v2 or add it to PATH.' aws --version
 if ! command -v aws >/dev/null && [[ -x $app/.local/tools/aws-check/expanded/aws-cli.pkg/Payload/aws-cli/aws ]]; then
-    echo '  Existing AWS CLI found. From the repo root, use export PATH="$PWD/Insurance_Claims/.local/tools/aws-check/expanded/aws-cli.pkg/Payload/aws-cli:$PATH"'
+    echo '  Existing AWS CLI found. From the repo root, use export PATH="$PWD/applications/python/.local/tools/aws-check/expanded/aws-cli.pkg/Payload/aws-cli:$PATH"'
 fi
 if [[ -n ${AWS_ACCESS_KEY_ID:-} && -n ${AWS_SECRET_ACCESS_KEY:-} && -n ${AWS_SESSION_TOKEN:-} ]]; then
     echo '[Present] Temporary AWS session variables (validity unchecked).'

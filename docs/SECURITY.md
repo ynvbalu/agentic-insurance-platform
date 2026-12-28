@@ -47,6 +47,6 @@ scans Git history and proposed files, and checks dependencies and templates.
 It needs no AWS credentials, Mistral key or Docker daemon. Investigate any
 nonzero exit privately. Never paste scanner output containing secrets.
 
-Review the [open demo findings](../Insurance_Claims/deploy/aws/README.md#step-610-security-review).
+Review the [open demo findings](../applications/python/deploy/aws/README.md#step-610-security-review).
 A passing validation can include those known findings. It does not establish
 production readiness or grant permission to publish.

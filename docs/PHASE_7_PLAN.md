@@ -15,13 +15,13 @@ The local chain is `main` at `4bc31d4` → `feature/java-agentcore-deployment` a
 
 | Area | Current dependencies to preserve |
 | --- | --- |
-| Python | `Insurance_Claims/`, uv lock, FastAPI, Google ADK, LiteLLM and Mistral. Root `./demo local` resolves paths relative to this folder. |
-| Java | `Insurance_Claims_Java/demo-java`, Java 21, Maven, Spring Boot, Google ADK and Mistral. Modules are claims-core, claims-agents, portal-common, customer-portal, adjuster-portal and agentcore-runtime. |
+| Python | `applications/python/`, uv lock, FastAPI, Google ADK, LiteLLM and Mistral. Root `./demo local` resolves paths relative to this folder. |
+| Java | `applications/java/demo-java`, Java 21, Maven, Spring Boot, Google ADK and Mistral. Modules are claims-core, claims-agents, portal-common, customer-portal, adjuster-portal and agentcore-runtime. |
 | Shared inputs | Java Maven resources and contract capture depend on Python seed data, pricing, photos and static assets under `local_apps/{client_portal,adjuster_portal}`. Preserve Java logout behavior, relative asset URLs and both API contracts. |
-| Packaging | Preserve Docker build contexts, COPY paths, ignore rules and the Java source archive allowlist in `Insurance_Claims/deploy/aws/scripts/demo_services.py`. Check AMD64 portal and ARM64 AgentCore targets independently. |
-| CloudFormation | `./demo aws` dispatches to `Insurance_Claims/deploy/aws/scripts/deployment.py`. Keep the implementation selector, preview, status, destroy, resume-cleanup and verify-cleanup paths. Check Python assumptions in `cloud_demo.py`. |
-| Terraform | [Current rehearsal and retirement guide](../Insurance_Claims_Java/deploy/terraform/README.md). Workload root plus separate control root, provider locks, private control state and encrypted S3 workload state with locking. |
-| Validation | Update `.github/workflows/validation.yml`, `scripts/validate.py`, both validation scripts, security scan paths, debug configurations and guide links together. The parent revision has 39 tracked files matching `git grep -l Insurance_Claims/`. Repeat the search for both old directory names after each move. |
+| Packaging | Preserve Docker build contexts, COPY paths, ignore rules and the Java source archive allowlist in `applications/python/deploy/aws/scripts/demo_services.py`. Check AMD64 portal and ARM64 AgentCore targets independently. |
+| CloudFormation | `./demo aws` dispatches to `applications/python/deploy/aws/scripts/deployment.py`. Keep the implementation selector, preview, status, destroy, resume-cleanup and verify-cleanup paths. Check Python assumptions in `cloud_demo.py`. |
+| Terraform | [Current rehearsal and retirement guide](../applications/java/deploy/terraform/README.md). Workload root plus separate control root, provider locks, private control state and encrypted S3 workload state with locking. |
+| Validation | Update `.github/workflows/validation.yml`, `scripts/validate.py`, both validation scripts, security scan paths, debug configurations and guide links together. The parent revision has 39 tracked files matching `git grep -l applications/python/`. Repeat the search for both old directory names after each move. |
 
 ### Reproducible offline checks
 
@@ -29,7 +29,7 @@ Use a prepared environment with cached dependencies, images and scanner database
 
 ~~~sh
 bash scripts/validate.sh
-bash Insurance_Claims_Java/scripts/validate.sh
+bash applications/java/scripts/validate.sh
 # Set TF_MIRROR to the verified local provider mirror as described in the guide.
 ./demo terraform rehearse
 ~~~

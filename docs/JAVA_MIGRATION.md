@@ -1,6 +1,6 @@
 # Java migration plan
 
-**Phase 5 in progress. The live Java claim reached approval.** The [Java 21 Maven parent](../Insurance_Claims_Java/pom.xml)
+**Phase 5 in progress. The live Java claim reached approval.** The [Java 21 Maven parent](../applications/java/pom.xml)
 and six module boundaries are in place on `feature/java-agentcore-deployment`.
 The Python application at `4bc31d4` (v1.0.0) remains the reference for the
 quick start. See the [Java local guide](JAVA_LOCAL.md) for the Java path. This plan grants no
@@ -11,8 +11,8 @@ permission to use a live model, provision AWS resources or publish a release.
 Use JDK 21 and Maven (validated with 3.9.6). Run from the repository root.
 
 ```sh
-mvn -f Insurance_Claims_Java/claims-core/pom.xml clean verify
-mvn -f Insurance_Claims_Java/pom.xml clean verify
+mvn -f applications/java/claims-core/pom.xml clean verify
+mvn -f applications/java/pom.xml clean verify
 ```
 
 The first build can download dependencies from Maven Central. Add `-o` for
@@ -24,7 +24,7 @@ starts loopback servers. The core builds independently without ADK.
 
 ### Step 1.2 — ADK text integration verified
 
-[The model factory](../Insurance_Claims_Java/claims-agents/src/main/java/io/github/ynvbalu/claims/agents/MistralModel.java)
+[The model factory](../applications/java/claims-agents/src/main/java/io/github/ynvbalu/claims/agents/MistralModel.java)
 connects ADK Java and its LangChain4j bridge (both 2.0.1) to LangChain4j
 Mistral 1.23.0. The parent aligns transitive versions and runs Maven
 Enforcer dependency convergence in every module. The agent module excludes
@@ -44,13 +44,13 @@ with zero skipped. Maven offline mode prevents dependency downloads.
 The test itself sends the synthetic prompt to Mistral.
 
 ```sh
-CLAIMS_MISTRAL_LIVE=true mvn -o -f Insurance_Claims_Java/pom.xml \
+CLAIMS_MISTRAL_LIVE=true mvn -o -f applications/java/pom.xml \
   -pl claims-agents -am -Dtest=MistralLiveIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 ### Step 1.3 — Photo handling and live findings
 
-[PhotoRequest](../Insurance_Claims_Java/claims-agents/src/main/java/io/github/ynvbalu/claims/agents/PhotoRequest.java)
+[PhotoRequest](../applications/java/claims-agents/src/main/java/io/github/ynvbalu/claims/agents/PhotoRequest.java)
 keeps the last occurrence of each evidence reference in turn order. The
 caller supplies a resolver scoped to the claim. Only the outbound copy
 contains bytes. The Mistral connector in 1.23.0 defaults raw base64 to
@@ -79,13 +79,13 @@ root after the offline build, run the following and check for one test run
 with no skips.
 
 ```sh
-CLAIMS_MISTRAL_VISION_LIVE=true mvn -o -f Insurance_Claims_Java/pom.xml \
+CLAIMS_MISTRAL_VISION_LIVE=true mvn -o -f applications/java/pom.xml \
   -pl claims-agents -am -Dtest=MistralVisionLiveIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 ### Step 1.4 — Policy tool calling verified
 
-[PolicyToolTurn](../Insurance_Claims_Java/claims-agents/src/main/java/io/github/ynvbalu/claims/agents/PolicyToolTurn.java)
+[PolicyToolTurn](../applications/java/claims-agents/src/main/java/io/github/ynvbalu/claims/agents/PolicyToolTurn.java)
 offers one ADK function at a time. The model requests `identify_policy`,
 receives its result and, for a found policy, requests `verify_coverage`.
 Each result carries the original call ID. The final request has no tools.
@@ -109,13 +109,13 @@ normally calls Mistral three times. The vision turn sends the sample photos
 with each request. Confirm two tests ran with no skips.
 
 ```sh
-CLAIMS_MISTRAL_TOOLS_LIVE=true mvn -o -f Insurance_Claims_Java/pom.xml \
+CLAIMS_MISTRAL_TOOLS_LIVE=true mvn -o -f applications/java/pom.xml \
   -pl claims-agents -am -Dtest=PolicyToolLiveIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 ### Step 1.5 — Four-agent orchestration verified
 
-[ClaimsWorkflow](../Insurance_Claims_Java/claims-agents/src/main/java/io/github/ynvbalu/claims/agents/ClaimsWorkflow.java)
+[ClaimsWorkflow](../applications/java/claims-agents/src/main/java/io/github/ynvbalu/claims/agents/ClaimsWorkflow.java)
 runs four Google ADK Java function nodes in order. Intake checks the
 submitted fields and calls the scoped policy tools directly. Missing details,
 missing evidence or an unknown policy trigger an ADK input request before
@@ -138,19 +138,19 @@ run this opt-in test from the repository root. It uses Mistral quota for
 four requests. Confirm one test ran with no skips.
 
 ```sh
-CLAIMS_MISTRAL_WORKFLOW_LIVE=true mvn -o -f Insurance_Claims_Java/pom.xml \
+CLAIMS_MISTRAL_WORKFLOW_LIVE=true mvn -o -f applications/java/pom.xml \
   -pl claims-agents -am -Dtest=ClaimsWorkflowLiveIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 ### Step 1.6 — Local checkpoint and recovery verified
 
-[DurableTurns](../Insurance_Claims_Java/agentcore-runtime/src/main/java/io/github/ynvbalu/claims/runtime/DurableTurns.java)
+[DurableTurns](../applications/java/agentcore-runtime/src/main/java/io/github/ynvbalu/claims/runtime/DurableTurns.java)
 binds a session to an authenticated owner and a fixed claim ID. Each successful
 turn saves a versioned ADK session, claim fields, evidence references and
 response receipts. The next turn supplies only changed fields. Intake uses
 the outstanding request ID because ADK can retain several earlier answers.
 
-[SessionFiles](../Insurance_Claims_Java/agentcore-runtime/src/main/java/io/github/ynvbalu/claims/runtime/SessionFiles.java)
+[SessionFiles](../applications/java/agentcore-runtime/src/main/java/io/github/ynvbalu/claims/runtime/SessionFiles.java)
 uses a private local POSIX directory, JVM and file locks, and atomic replacement.
 Use synthetic data only. Checkpoints contain plaintext claim information.
 Tests use temporary directories. Keep other local runs under ignored `.local/`.
@@ -175,15 +175,15 @@ repository root. The resume process sends the sample photos and uses quota
 for four model requests. Confirm one test ran with no skips.
 
 ```sh
-CLAIMS_MISTRAL_RECOVERY_LIVE=true mvn -o -f Insurance_Claims_Java/pom.xml \
+CLAIMS_MISTRAL_RECOVERY_LIVE=true mvn -o -f applications/java/pom.xml \
   -pl agentcore-runtime -am -Dtest=RecoveryLiveIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 ### Step 1.7 — Spring Boot HTTP contract verified locally
 
-[RuntimeApplication](../Insurance_Claims_Java/agentcore-runtime/src/main/java/io/github/ynvbalu/claims/runtime/RuntimeApplication.java)
+[RuntimeApplication](../applications/java/agentcore-runtime/src/main/java/io/github/ynvbalu/claims/runtime/RuntimeApplication.java)
 listens on `127.0.0.1:8080` by default. The
-[controller](../Insurance_Claims_Java/agentcore-runtime/src/main/java/io/github/ynvbalu/claims/runtime/RuntimeController.java)
+[controller](../applications/java/agentcore-runtime/src/main/java/io/github/ynvbalu/claims/runtime/RuntimeController.java)
 serves `GET /ping` and `POST /invocations`. The portal must first open an
 owner-bound session through `DurableTurns.open`. The HTTP interface trusts
 a local caller to supply the authenticated user ID. Keep it on loopback.
@@ -206,7 +206,7 @@ From the repository root, rerun the eight HTTP tests on a free port 8080
 after caching Maven dependencies. Omit the port option for ephemeral ports.
 
 ```sh
-mvn -o -f Insurance_Claims_Java/pom.xml -pl agentcore-runtime -am \
+mvn -o -f applications/java/pom.xml -pl agentcore-runtime -am \
   -Dclaims.test.port=8080 -Dtest=RuntimeApplicationTest,RuntimeHttpTest \
   -Dsurefire.failIfNoSpecifiedTests=false test
 ```
@@ -219,7 +219,7 @@ No live model or cloud account was needed.
 
 ### Step 1.8 — Local Linux ARM64 runtime verified
 
-The [Dockerfile](../Insurance_Claims_Java/agentcore-runtime/Dockerfile)
+The [Dockerfile](../applications/java/agentcore-runtime/Dockerfile)
 packages only the executable Spring Boot JAR on a digest-pinned Temurin
 21 JRE. The image runs as UID/GID 10001 and stores checkpoints in
 `/data`. Inside Docker it listens on port 8080 on all container interfaces.
@@ -233,7 +233,7 @@ or when refreshing OS security updates. The base stage downloads signed
 Alpine packages. Nothing is pushed to a registry.
 
 ```sh
-cd Insurance_Claims_Java
+cd applications/java
 mvn -B -ntp clean verify
 docker buildx build --platform linux/arm64 --target patched --no-cache \
   --load -t claims-java-base:security agentcore-runtime
@@ -241,7 +241,7 @@ trivy image --download-db-only
 trivy image --download-java-db-only
 ```
 
-Run offline from `Insurance_Claims_Java`. The smoke script uses the prepared
+Run offline from `applications/java`. The smoke script uses the prepared
 base and verifies Docker reports the service healthy via `/ping`. The image
 scan checks both installed Alpine packages and the libraries inside the JAR.
 
@@ -254,7 +254,7 @@ trivy image --image-src docker --scanners vuln,secret --image-config-scanners mi
   --offline-scan --skip-db-update --skip-java-db-update --exit-code 1 claims-java-runtime:step-1.8
 ```
 
-The [smoke test](../Insurance_Claims_Java/agentcore-runtime/smoke-arm64.sh)
+The [smoke test](../applications/java/agentcore-runtime/smoke-arm64.sh)
 keeps the local image and removes its two temporary containers, test volume
 and staging directory. The test client and three WebP files are copied into
 the disposable container filesystem after the build.
@@ -303,30 +303,30 @@ six project POMs, Dockerfile and rebuilt ARM64 image with the cached
 refreshing the databases or changing dependencies.
 
 The Java scan is separate from the existing Python and CloudFormation
-[demo review](../Insurance_Claims/deploy/aws/README.md#step-610-security-review).
+[demo review](../applications/python/deploy/aws/README.md#step-610-security-review).
 No Java exceptions were added to the scanner.
 
 ## Scope and reuse
 
 Deliver the same synthetic claims demonstration in Java 21 and Spring Boot.
 Keep Google ADK, Mistral, both browser interfaces and the
-[existing AWS architecture](../Insurance_Claims/docs/architecture.md).
-Use the [claims policy](../Insurance_Claims/docs/claims_handling_policy.md)
+[existing AWS architecture](../applications/python/docs/architecture.md).
+Use the [claims policy](../applications/python/docs/claims_handling_policy.md)
 and [Python walkthrough](DEMO_WALKTHROUGH.md) as the behavioral reference.
 Keep Python available for comparison and rollback throughout the migration.
 
 Build the proof of concept (PoC) directly in the planned Maven project
-`Insurance_Claims_Java/`. Keep working adapters, tests and Docker builds.
+`applications/java/`. Keep working adapters, tests and Docker builds.
 Replace temporary test doubles through interfaces as real services are added.
 
 | Module | Responsibility | Python reference |
 | --- | --- | --- |
-| `claims-core` | Domain records, money, business rules, storage interfaces and adapters. No ADK dependency. | [Shared domain package](../Insurance_Claims/packages/claims_core/) |
-| `claims-agents` | Four agents, prompts, tool wrappers, Mistral adapter and workflow | [Agent package](../Insurance_Claims/agent/insurance_claim_agent/) |
-| `portal-common` | Shared storage, CSRF, identity and Cognito authorization | [Portal security](../Insurance_Claims/local_apps/portal_auth/) |
-| `customer-portal` | Customer authentication, chat, uploads and signed runtime calls | [Customer portal](../Insurance_Claims/local_apps/client_portal/) |
-| `adjuster-portal` | Policy creation, review queue, decisions and history | [Adjuster portal](../Insurance_Claims/local_apps/adjuster_portal/) |
-| `agentcore-runtime` | HTTP entry point, durable turns, session restoration and readiness | [Runtime contract](../Insurance_Claims/local_apps/client_portal/agentcore_runtime.py) |
+| `claims-core` | Domain records, money, business rules, storage interfaces and adapters. No ADK dependency. | [Shared domain package](../applications/python/packages/claims_core/) |
+| `claims-agents` | Four agents, prompts, tool wrappers, Mistral adapter and workflow | [Agent package](../applications/python/agent/insurance_claim_agent/) |
+| `portal-common` | Shared storage, CSRF, identity and Cognito authorization | [Portal security](../applications/python/local_apps/portal_auth/) |
+| `customer-portal` | Customer authentication, chat, uploads and signed runtime calls | [Customer portal](../applications/python/local_apps/client_portal/) |
+| `adjuster-portal` | Policy creation, review queue, decisions and history | [Adjuster portal](../applications/python/local_apps/adjuster_portal/) |
+| `agentcore-runtime` | HTTP entry point, durable turns, session restoration and readiness | [Runtime contract](../applications/python/local_apps/client_portal/agentcore_runtime.py) |
 
 Keep decisions in core services. Tools invoke those services. Locally the
 customer portal calls a separate runtime over loopback HTTP. In AWS only that portal
@@ -345,9 +345,9 @@ No AWS account or deployment is needed for this phase.
 | --- | --- | --- |
 | 1.1 | Create the Java 21 Maven parent and module boundaries above. Pin compatible Spring Boot, compiler and test versions. Add JUnit 5 and Mockito. | A clean build runs a test in each populated module. Core compiles independently of ADK. |
 | 1.2 | Connect ADK Java to Mistral through the ADK LangChain4j bridge. Start with ADK and its bridge at 2.0.1 and LangChain4j Mistral at 1.23.0. Check dependency convergence before locking versions. | Record a stubbed request and, with approval, one live text response from `mistral-small-latest`. No Google key or alternate provider is used. |
-| 1.3 | Port [photo handling](../Insurance_Claims/agent/insurance_claim_agent/model.py). Load image bytes only for the outgoing model request, deduplicate repeated references and preserve their turn order. | Three synthetic photos reach the model once each. Replaying the conversation adds no duplicates. Session storage and logs contain no image bytes. |
+| 1.3 | Port [photo handling](../applications/python/agent/insurance_claim_agent/model.py). Load image bytes only for the outgoing model request, deduplicate repeated references and preserve their turn order. | Three synthetic photos reach the model once each. Replaying the conversation adds no duplicates. Session storage and logs contain no image bytes. |
 | 1.4 | Wrap policy lookup and coverage checks as typed tools. Validate arguments, preserve call IDs and execute state changes serially. | A model turn requests tools, consumes their results and replies. Test combined images and tools, malformed arguments, timeouts and HTTP 429 retries. |
-| 1.5 | Recreate the [workflow](../Insurance_Claims/agent/insurance_claim_agent/agent.py) using Java ADK graph nodes. Pass the preceding result and typed claim context at each edge. | Intake → Assessment → Escalation → Reply produces three ordered handoffs for one claim. Missing information keeps intake waiting. |
+| 1.5 | Recreate the [workflow](../applications/python/agent/insurance_claim_agent/agent.py) using Java ADK graph nodes. Pass the preceding result and typed claim context at each edge. | Intake → Assessment → Escalation → Reply produces three ordered handoffs for one claim. Missing information keeps intake waiting. |
 | 1.6 | Save a versioned checkpoint after each completed turn. Restore it in a new process. Check session ownership, turn IDs, request fingerprints and concurrent writes. | Restart during intake, supply the missing fact and complete the same claim. Identical retries replay one response. Conflicting reuse is rejected. |
 | 1.7 | Expose Spring Boot `GET /ping` and `POST /invocations` on port 8080. Match the Python request, response and error shapes. | Local HTTP contract tests cover health, valid turns, invalid uploads, wrong owners, duplicate requests and model unavailability. |
 | 1.8 | Package the runtime as an ARM64 Linux container and smoke-test it locally with Docker Buildx. | Confirm health, invocation, image decoding and restart recovery inside the container. Verify the image contains no credentials. |
@@ -394,7 +394,7 @@ languages. Retrying a turn or decision creates no duplicate record.
 The [version 1 fixture](../shared/contracts/claims-v1.json)
 contains 13 independent synthetic cases. Each has a unique `name`, the
 complete `input` and the Python `expected` result. The
-[capture script](../Insurance_Claims_Java/claims-core/capture_contract.py)
+[capture script](../applications/java/claims-core/capture_contract.py)
 uses the existing Python policy, claim and decision functions with temporary
 SQLite stores, fixed clocks and repeatable UUID prefixes. The examples
 reuse identifiers across isolated stores. Never load them into a shared
@@ -403,13 +403,13 @@ customer database. Photo references are synthetic and no model is called.
 Run both checks from the repository root with the existing Python environment
 and Maven cache. The Python check rebuilds the outputs in memory and fails
 on any difference. Only use `--write` after reviewing an intentional contract
-change. The [Java fixture tests](../Insurance_Claims_Java/claims-core/src/test/java/io/github/ynvbalu/claims/core/PythonContractTest.java)
+change. The [Java fixture tests](../applications/java/claims-core/src/test/java/io/github/ynvbalu/claims/core/PythonContractTest.java)
 read the same JSON with Jackson and check the shape and reference
 values. Step 2.2 also evaluates each case with the Java rules.
 
 ```sh
-Insurance_Claims/.venv/bin/python -IB Insurance_Claims_Java/claims-core/capture_contract.py
-mvn -o -f Insurance_Claims_Java/pom.xml clean verify
+applications/python/.venv/bin/python -IB applications/java/claims-core/capture_contract.py
+mvn -o -f applications/java/pom.xml clean verify
 ```
 
 #### Shared JSON conventions
@@ -456,22 +456,22 @@ insufficient photos and missing pricing.
 The deterministic rules take fixed inputs, timestamps and prior records from
 their caller. They require no running database, model or cloud service.
 
-- [ClaimRules](../Insurance_Claims_Java/claims-core/src/main/java/io/github/ynvbalu/claims/core/ClaimRules.java)
+- [ClaimRules](../applications/java/claims-core/src/main/java/io/github/ynvbalu/claims/core/ClaimRules.java)
   validates policy terms and evidence, checks local VIN lookup, applies
   coverage conditions and identifies risk signals.
-- [RepairRules](../Insurance_Claims_Java/claims-core/src/main/java/io/github/ynvbalu/claims/core/RepairRules.java)
+- [RepairRules](../applications/java/claims-core/src/main/java/io/github/ynvbalu/claims/core/RepairRules.java)
   checks each proposed part against its source. It uses BigDecimal and
   rounds each line and each aggregate independently to cents, ties to even.
-- [DecisionRules](../Insurance_Claims_Java/claims-core/src/main/java/io/github/ynvbalu/claims/core/DecisionRules.java)
+- [DecisionRules](../applications/java/claims-core/src/main/java/io/github/ynvbalu/claims/core/DecisionRules.java)
   calculates priority and recommendations, applies automatic outcomes and
   validates adjuster decisions. Supply the current outcome on a retry.
   A duplicate submission returns that outcome and a second decision is
   rejected. Database-level concurrency and rollback belong to Step 2.3.
 
-Run the two Step 2.1 commands above. The [comparison tests](../Insurance_Claims_Java/claims-core/src/test/java/io/github/ynvbalu/claims/core/ClaimParityTest.java)
+Run the two Step 2.1 commands above. The [comparison tests](../applications/java/claims-core/src/test/java/io/github/ynvbalu/claims/core/ClaimParityTest.java)
 evaluate all 13 saved Python inputs and compare the complete expected JSON
 trees, including reasons, money, status, history and decision logs.
-Numbers are compared by value. The [boundary tests](../Insurance_Claims_Java/claims-core/src/test/java/io/github/ynvbalu/claims/core/ClaimRulesTest.java)
+Numbers are compared by value. The [boundary tests](../applications/java/claims-core/src/test/java/io/github/ynvbalu/claims/core/ClaimRulesTest.java)
 also exercise the date and confidence cutoffs, driver exclusions, policy
 limits, vehicle reuse, unsupported parts and repeated submissions.
 The recorded cases agree. Exact decimal arithmetic can differ from Python
@@ -479,7 +479,7 @@ binary floating point on other inputs near half-cent boundaries.
 
 ### Step 2.3 — Storage adapters and offline checks
 
-The [storage package](../Insurance_Claims_Java/claims-core/src/main/java/io/github/ynvbalu/claims/core/storage/)
+The [storage package](../applications/java/claims-core/src/main/java/io/github/ynvbalu/claims/core/storage/)
 provides two independent interfaces. Use a private directory reserved for
 Java demo data. The tests use temporary directories and synthetic records.
 
@@ -501,12 +501,12 @@ credentials, an in-memory DynamoDB transport and a loopback S3 server.
 They require no AWS sign-in. The SQLite tests force a database error on the
 second write and verify that reopening the store shows no partial decision.
 They also exercise concurrent writers, nested updates and duplicate history
-entries. The [storage tests](../Insurance_Claims_Java/claims-core/src/test/java/io/github/ynvbalu/claims/core/storage/)
+entries. The [storage tests](../applications/java/claims-core/src/test/java/io/github/ynvbalu/claims/core/storage/)
 run with the normal offline build. Cache Maven dependencies first as in
 Step 1.1, then run from the repository root.
 
 ```sh
-mvn -o -B -ntp -f Insurance_Claims_Java/pom.xml clean verify
+mvn -o -B -ntp -f applications/java/pom.xml clean verify
 ```
 
 The Step 1.8 ARM64 smoke script also checks the packaged SQLite driver
@@ -518,7 +518,7 @@ check the revision and compare the recovered photo byte for byte.
 
 The Spring Boot runtime opens the Java SQLite database under
 `claims.directory`. It needs a synthetic policy, parts prices and uploaded
-photos. The offline [workflow tests](../Insurance_Claims_Java/agentcore-runtime/src/test/java/io/github/ynvbalu/claims/runtime/ServiceWorkflowTest.java)
+photos. The offline [workflow tests](../applications/java/agentcore-runtime/src/test/java/io/github/ynvbalu/claims/runtime/ServiceWorkflowTest.java)
 create these in a temporary directory and use scripted model responses.
 Run the Step 2.3 Maven command above. No key or cloud account is needed.
 
@@ -532,7 +532,7 @@ Run the Step 2.3 Maven command above. No key or cloud account is needed.
    visible parts, reported symptoms and hypotheses. The tool checks visible
    parts against photo descriptions and reported parts against customer text.
    Hypotheses stay in the assessment handoff and do not enter pricing.
-3. Escalation calls [ClaimService](../Insurance_Claims_Java/claims-core/src/main/java/io/github/ynvbalu/claims/core/ClaimService.java).
+3. Escalation calls [ClaimService](../applications/java/claims-core/src/main/java/io/github/ynvbalu/claims/core/ClaimService.java).
    One transaction rechecks the policy and writes the package, history and
    applicable automatic decision log. For `not_covered`, it skips risk
    evaluation, VIN searches and pricing. It still records the submission.
@@ -603,7 +603,7 @@ both portals. A customer cannot read internal notes or approve a claim.
    checks, secret scanning, image scans and template checks. Run the existing
    Python suite too. Review [known security findings](SECURITY.md) separately
    and investigate new findings before deployment.
-5. **4.5** Adapt the [AWS tooling](../Insurance_Claims/deploy/aws/) to select
+5. **4.5** Adapt the [AWS tooling](../applications/python/deploy/aws/) to select
    Java explicitly. Preserve Python defaults, image identity checks, run
    ownership, inventory checkpoints and teardown safeguards. Preview both
    deployment modes and failure recovery offline.
@@ -643,7 +643,7 @@ with this claim remain unconfirmed.
 All live steps require the appropriate authorization. Follow the
 [deployment guide](AWS_DEPLOYMENT.md) and [cleanup guide](AWS_CLEANUP.md).
 Python remains the default. Explicit Java selection is documented in the
-[operator guide](../Insurance_Claims/deploy/aws/README.md).
+[operator guide](../applications/python/deploy/aws/README.md).
 
 1. **5.1** Preview resources and costs offline. With approval, check the
    temporary AWS identity, region, Free Plan eligibility, credits, quotas,
