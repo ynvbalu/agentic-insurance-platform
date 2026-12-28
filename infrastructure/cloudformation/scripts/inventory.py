@@ -16,7 +16,7 @@ CONTROL = "claims-demo-cleanup"
 CHANGE = "claims-reviewed-create"
 PROJECT = "agentic-insurance-platform"
 # The scheduled package can be extracted into a shallow CodeBuild working directory.
-STATE = (Path(__file__).resolve().parent / "../../../.local/aws-runs").resolve()
+STATE = (Path(__file__).resolve().parent / "../../../applications/python/.local/aws-runs").resolve()
 
 
 class Blocked(RuntimeError):
@@ -301,6 +301,7 @@ def present(aws, run, current, kind):
 
 def write_local(data):
     """Private, atomic checkpoint. A closed laptop is never required for timed teardown."""
+    require(data.setdefault("infra", "cloudformation") == "cloudformation", "Wrong engine")
     STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = STATE / (data["run"] + ".json")
     with tempfile.NamedTemporaryFile("w", dir=STATE, delete=False) as f:
@@ -321,7 +322,9 @@ def local(aws, run):
     path = STATE / (run + ".json")
     if not path.exists():
         return None
+    require(not path.is_symlink(), "Unsafe run file")
     data = json.loads(path.read_text())
+    require(data.get("infra", "cloudformation") == "cloudformation", "Wrong engine")
     require(
         data["account"] == aws.account and data["run"] == run and data["region"] == REGION,
         "Local inventory mismatch",

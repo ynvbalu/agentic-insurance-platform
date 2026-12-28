@@ -9,22 +9,22 @@ if [[ ${1:-} == terraform ]]; then
         echo 'Usage: ./demo terraform rehearse (offline only)' >&2
         exit 2
     fi
-    exec bash "$root/applications/java/deploy/terraform/rehearse.sh"
+    exec bash "$root/infrastructure/terraform/scripts/rehearse.sh"
 fi
 if [[ ${1:-} == aws ]]; then
     cd "$app" || exit 1
     shift
     if [[ ${1:-} == status || ${1:-} == walkthrough || ${1:-} == test ]]; then
-        exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B deploy/aws/scripts/cloud_demo.py "$@"
+        exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B ../../infrastructure/cloudformation/scripts/cloud_demo.py "$@"
     fi
     if [[ ${1:-} == plan || ${1:-} == deploy ]]; then
-        exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B deploy/aws/scripts/deployment.py "$@"
+        exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B ../../infrastructure/cloudformation/scripts/deployment.py "$@"
     fi
     if [[ ${1:-} == preflight ]]; then
         shift
-        exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B deploy/aws/scripts/account_check.py "$@"
+        exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B ../../infrastructure/cloudformation/scripts/account_check.py "$@"
     fi
-    exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B deploy/aws/scripts/cleanup_operator.py "$@"
+    exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B ../../infrastructure/cloudformation/scripts/cleanup_operator.py "$@"
 fi
 if [[ ${1:-} == report ]]; then
     cd "$app" || exit 1

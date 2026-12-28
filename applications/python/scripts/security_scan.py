@@ -53,6 +53,11 @@ def risk(name, data):
         return None
     # Only the all-zero sentinel can appear in these specific mock/deny files.
     tf = "applications/java/deploy/terraform/"
+    if name.startswith("infrastructure/terraform/"):
+        relative = name.removeprefix("infrastructure/terraform/")
+        name = tf + relative.removeprefix("workload/")
+        if relative == "tests/test_pipeline.py":
+            name = tf + "test_pipeline.py"
     synthetic = name in {
         tf + "control/tests/timer.tftest.hcl",
         tf + "tests/stages.tftest.hcl",

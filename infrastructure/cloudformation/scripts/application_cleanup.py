@@ -343,7 +343,7 @@ def template_source(kind):
     name = ("portal" if kind in PORTALS else kind) + ".yaml"
     # The CodeBuild package contains the same three reviewed templates beside this module.
     packaged = folder / name
-    return (packaged if packaged.exists() else folder.parent / "infrastructure" / name).read_text()
+    return (packaged if packaged.exists() else folder.parent / "templates" / name).read_text()
 
 
 def inspect_stack(aws, data, kind, state):

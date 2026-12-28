@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
 # Requires a local provider mirror. No registry fallback or cloud profile.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 umask 077
 : "${TF_MIRROR:?Set TF_MIRROR to a local Terraform filesystem mirror}"
 [[ "$TF_MIRROR" = /* && -d "$TF_MIRROR/registry.terraform.io/hashicorp/aws" ]] || exit 2
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/infra/control" "$work/home"
-cp *.tf *.py .terraform.lock.hcl "$work/infra/"
-cp -R tests "$work/infra/"
+cp -R workload scripts tests "$work/infra/"
 cp -R control/*.tf control/.terraform.lock.hcl control/destroy.sh control/tests "$work/infra/control/"
 python3 -IB - "$TF_MIRROR" "$work/config.tfrc" <<'PY'
 import json, pathlib, sys
@@ -23,9 +22,9 @@ sandbox() {
 }
 bash -n control/destroy.sh
 sandbox terraform fmt -check -recursive
-for root in control .; do
+for root in control workload; do
     sandbox terraform -chdir="$root" init -backend=false -lockfile=readonly -no-color >/dev/null
     sandbox terraform -chdir="$root" validate -no-color
     sandbox terraform -chdir="$root" test -no-color
 done
-sandbox python3 -B -m unittest -v test_pipeline
+sandbox python3 -B -c 'import sys,unittest; sys.path[:0]=["scripts","tests"]; unittest.main(module=None,argv=["test","-v","test_pipeline"])'

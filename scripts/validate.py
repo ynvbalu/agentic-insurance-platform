@@ -118,7 +118,7 @@ def scan():
 
 def check_results(results, source):
     app = "applications/python/"
-    infra = app + "deploy/aws/infrastructure/"
+    infra = "infrastructure/cloudformation/templates/"
     expected = {"ADK Tutorial/uv.lock", app + "uv.lock", app + "Dockerfile"}
     expected.update(p.relative_to(source).as_posix() for p in (source / infra).glob("*.yaml"))
     if len(expected) < 9 or expected - {r["Target"] for r in results}:

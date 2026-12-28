@@ -11,7 +11,7 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "agent/tests", "local_apps/tests", "packages/claims_core/tests", "deploy/aws/tests"]
+testpaths = ["tests", "agent/tests", "local_apps/tests", "packages/claims_core/tests", "../../infrastructure/cloudformation/tests", "../../infrastructure/common/tests"]
 addopts = "--import-mode=importlib"
 
 [tool.ruff]

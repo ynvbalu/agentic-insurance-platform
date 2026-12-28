@@ -168,7 +168,7 @@ bash applications/java/scripts/validate.sh
 
 The two plans are offline previews. Python is the default. The Java plan
 builds a shared AMD64 portal image and an ARM64 AgentCore image from the
-approved revision. See [deployment selection](../applications/python/deploy/aws/README.md).
+approved revision. See [deployment selection](../infrastructure/cloudformation/README.md).
 Each live deployment requires separate approval. The Java AWS walkthrough
 verified sign-in, agent handoffs and the manual approval flow. See the
 [Phase 5 results and remaining checks](JAVA_MIGRATION.md#phase-5--aws-acceptance-cleanup-and-release).

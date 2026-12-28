@@ -25,7 +25,7 @@ variables {
   pricing    = { hood = { part_cost = 600, labor_hours = 3 } }
 }
 run "controls" {
-  module { source = "./control" }
+  module { source = "../control" }
   command = apply
   variables {
     started_at = "2026-12-31T22:30:00Z"

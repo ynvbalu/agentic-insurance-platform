@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 ROLES = {"customer", "adjuster"}
 
 
@@ -137,7 +137,8 @@ class Terraform:
             "control/versions.tf",
             "control/.terraform.lock.hcl",
         ):
-            src, dst = ROOT / relative, self.work / relative
+            src = ROOT / relative if relative.startswith("control/") else ROOT / "workload" / relative
+            dst = self.work / relative
             if dst.exists():
                 require(
                     dst.read_bytes() == src.read_bytes(), "Different Terraform revision"

@@ -15,7 +15,7 @@ for tool in git uv actionlint trivy gitleaks "$py"; do
     command -v "$tool" >/dev/null || { echo "Missing $tool. See docs/SECURITY.md."; exit 1; }
 done
 bash -n demo
-for file in applications/python/deploy/aws/*.sh; do bash -n "$file"; done
+for file in applications/python/deploy/aws/*.sh infrastructure/cloudformation/*.sh; do bash -n "$file"; done
 actionlint -shellcheck= -pyflakes= .github/workflows/validation.yml
 "$py" scripts/validate.py docs
 (cd 'ADK Tutorial' && uv lock --check)
@@ -23,7 +23,7 @@ actionlint -shellcheck= -pyflakes= .github/workflows/validation.yml
     cd applications/python
     uv lock --check
     uv pip check --python "$py"
-    .venv/bin/ruff check --no-cache ../../scripts scripts deploy/aws/scripts deploy/aws/tests
+    .venv/bin/ruff check --no-cache ../../scripts scripts ../../infrastructure/cloudformation/scripts ../../infrastructure/cloudformation/tests
     "$py" -m pytest -q -p no:cacheprovider --disable-warnings --tb=short
 )
 ./demo aws plan >/dev/null

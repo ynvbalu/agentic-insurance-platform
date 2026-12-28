@@ -52,7 +52,7 @@ publication, credentials or external inference is involved.
 
 ## Failure and teardown
 
-The [driver](pipeline.py) requests the independent cleanup project on
+The [driver](scripts/pipeline.py) requests the independent cleanup project on
 workload failure. An interruption while arming or a missing backend needs
 operator recovery. Never treat a missing state, expired timer, failed
 build or access denial as successful deletion. Preserve checkpoints.
@@ -78,7 +78,7 @@ automatic worker cannot retire its own recovery controls.
 Only the offline command is exposed. The bootstrap provider denies real
 accounts. Before enabling live use, bind the operator-reviewed account,
 credits, clean revision, quotas, temporary credentials, subnets, service
-operations and independent AWS inventory verifier to [operations.py](operations.py).
+operations and independent AWS inventory verifier to [operations.py](scripts/operations.py).
 The production adapter must account for service-managed revisions, identities
 and shared roles. Rehearse failure recovery and real scheduled cleanup in
 a separately authorized run. Mocked results do not prove cloud permissions.

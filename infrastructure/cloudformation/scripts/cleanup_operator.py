@@ -18,7 +18,7 @@ EXPIRED = {"ExpiredToken", "ExpiredTokenException", "RequestExpired", "InvalidCl
 
 
 def expected_role(aws, run):
-    template = Path(__file__).resolve().parents[1] / "infrastructure" / "executor.yaml"
+    template = Path(__file__).resolve().parents[1] / "templates" / "executor.yaml"
     body = template.read_text()
     for key, value in {
         "AWS::Partition": "aws",

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from inventory import require
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[3] / "applications/python"
 PORTALS = ("customer", "adjuster")
 BOOTSTRAP = "https://bootstrap.invalid"
 

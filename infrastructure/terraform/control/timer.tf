@@ -1,8 +1,9 @@
 locals {
   # Pin the destroy configuration to the reviewed checkout. No GitHub, local
   # credentials, environment files or mutable build source in the worker.
-  files   = ["versions.tf", "variables.tf", "foundation.tf", "iam.tf", "services.tf", ".terraform.lock.hcl"]
-  payload = [for f in local.files : "echo '${base64gzip(file("${path.module}/../${f}"))}' | base64 -d | gzip -d > ${f}"]
+  files           = ["versions.tf", "variables.tf", "foundation.tf", "iam.tf", "services.tf", ".terraform.lock.hcl"]
+  workload_source = fileexists("${path.module}/../workload/versions.tf") ? "${path.module}/../workload" : "${path.module}/.."
+  payload         = [for f in local.files : "echo '${base64gzip(file("${local.workload_source}/${f}"))}' | base64 -d | gzip -d > ${f}"]
   buildspec = jsonencode({
     version = "0.2"
     env     = { shell = "bash" }

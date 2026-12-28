@@ -67,7 +67,7 @@ def package(*, demo=False):
         files = [SCRIPTS / "cleanup.py", SCRIPTS / "inventory.py"]
         if demo:
             files.append(SCRIPTS / "application_cleanup.py")
-            files.extend(SCRIPTS.parent / "infrastructure" / (name + ".yaml") for name in TEMPLATES)
+            files.extend(SCRIPTS.parent / "templates" / (name + ".yaml") for name in TEMPLATES)
         for path in files:
             bundle.writestr(
                 zipfile.ZipInfo(path.name),
@@ -97,12 +97,12 @@ def buildspec(*, demo=False):
 
 
 def template(kind, *, demo=False):
-    body = (SCRIPTS.parent / "infrastructure" / (kind + ".yaml")).read_text()
+    body = (SCRIPTS.parent / "templates" / (kind + ".yaml")).read_text()
     if kind == "cleanup":
         spec = buildspec(demo=demo)
         require(len(json.dumps(spec).encode()) <= 25600, "CodeBuild buildspec exceeds 25600 bytes")
         if demo:
-            grants = (SCRIPTS.parent / "infrastructure/application-cleanup.inc").read_text()
+            grants = (SCRIPTS.parent / "templates/application-cleanup.inc").read_text()
             for marker, value in {
                 "  # APPLICATION_CLEANUP_GRANTS": grants.rstrip(),
                 "  # APPLICATION_CLEANUP_MODE": "  ApplicationCleanup: {Type: String, AllowedValues: ['enabled']}",

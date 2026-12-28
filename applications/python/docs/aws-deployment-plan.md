@@ -2,7 +2,7 @@
 
 **Status** — Prepared on `feature/aws-agentcore-deployment` from `main` at `b9aa930`.
 Steps 1–3 and the manual rehearsal through 4.5 are complete. The first
-scheduled cleanup required manual recovery. The [revised rehearsal](../deploy/aws/README.md)
+scheduled cleanup required manual recovery. The [revised rehearsal](../../../infrastructure/cloudformation/README.md)
 is being tested offline. Live repetition and Step 5 require separate approval.
 
 **Goal** — Open two authenticated HTTPS portals in Chrome, file Taylor Demo's claim,
@@ -121,7 +121,7 @@ verification after scheduled cleanup must still pass step 4.
 
 **Local verification** — 106 tests passed, including 18 AWS application checks.
 The local container tests exercised both portal modes on Linux AMD64 and the
-AgentCore image on Linux ARM64. See the [reproduction steps and settings](../deploy/aws/README.md#step-3-local-application-checks).
+AgentCore image on Linux ARM64. See the [reproduction steps and settings](../../../infrastructure/cloudformation/README.md#step-3-local-application-checks).
 
 The multi-turn test ran the four ADK agents and claims tools with scripted
 Mistral responses, simulated storage, synthetic identity tokens and an in-process
@@ -141,7 +141,7 @@ remain subject to the Step 4 and Step 5 checks below.
 
 ### Step 4 — Prove rollback in AWS before the full demo
 
-Use the [staged rehearsal commands](../deploy/aws/README.md).
+Use the [staged rehearsal commands](../../../infrastructure/cloudformation/README.md).
 Each rehearsal has one **30-minute** deadline measured from deployment start.
 Both DynamoDB tables use default encryption with AWS-owned keys.
 
@@ -179,7 +179,7 @@ Both DynamoDB tables use default encryption with AWS-owned keys.
 
 ## 4. Operating the demo and recovering from failure
 
-The [rehearsal guide](../deploy/aws/README.md) documents arguments and recovery.
+The [rehearsal guide](../../../infrastructure/cloudformation/README.md) documents arguments and recovery.
 Previews without an account are offline. The live deployment and cleanup commands
 are for the separately approved Step 4 rehearsal. Step 5 will add the actual
 portal and agent resources, health checks and URL output.

@@ -9,7 +9,7 @@ Review [security](SECURITY.md) and [cleanup](AWS_CLEANUP.md) first.
 
 **Preview only.** From the root, use `./demo aws plan`. It estimates the
 cost, renders templates and calculates a hypothetical four-hour deadline
-offline. See the [AWS operator guide](../applications/python/deploy/aws/README.md).
+offline. See the [AWS operator guide](../infrastructure/cloudformation/README.md).
 
 **Authorized read-only checks.** Use the user's temporary AWS session.
 Keep `ACCOUNT` as the privately verified expected account number and `RUN`
@@ -22,7 +22,7 @@ Both implementations require a successful authenticated Mistral catalog read.
 For Java, unavailable Small or Medium capabilities warn during infrastructure
 deployment. Verify live model responses before testing a claim. Python still
 requires the configured model capabilities.
-Use the [preflight guide](../applications/python/deploy/aws/README.md#read-only-account-validation)
+Use the [preflight guide](../infrastructure/cloudformation/README.md#read-only-account-validation)
 to investigate failures. Never proceed on a nonzero exit or replace the private
 baseline to bypass a discrepancy.
 
@@ -51,7 +51,7 @@ run. Report outstanding resources and the cleanup deadline.
 
 ## Cloud validation and demonstration
 
-See the [Step 6.9 guide](../applications/python/deploy/aws/README.md#step-69--check-and-demonstrate-a-deployed-run).
+See the [Step 6.9 guide](../infrastructure/cloudformation/README.md#step-69--check-and-demonstrate-a-deployed-run).
 Use only `--dry-run` for offline previews of `./demo aws status`,
 `./demo aws walkthrough` and `./demo aws test`. For approved live checks use
 `--account "$ACCOUNT" --run-id "$RUN"` and start with status. Check remaining
@@ -64,5 +64,5 @@ successful observation in that mode. Do not present earlier evidence as a
 new result. Verify the deadline and follow the approved cleanup scope.
 
 
-Use the [log and evidence guide](../applications/python/deploy/aws/README.md#reports-and-execution-logs)
+Use the [log and evidence guide](../infrastructure/cloudformation/README.md#reports-and-execution-logs)
 for ECS, AgentCore, CodeBuild and DynamoDB. Finish with [cleanup](AWS_CLEANUP.md).

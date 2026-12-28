@@ -303,7 +303,7 @@ six project POMs, Dockerfile and rebuilt ARM64 image with the cached
 refreshing the databases or changing dependencies.
 
 The Java scan is separate from the existing Python and CloudFormation
-[demo review](../applications/python/deploy/aws/README.md#step-610-security-review).
+[demo review](../infrastructure/cloudformation/README.md#step-610-security-review).
 No Java exceptions were added to the scanner.
 
 ## Scope and reuse
@@ -603,7 +603,7 @@ both portals. A customer cannot read internal notes or approve a claim.
    checks, secret scanning, image scans and template checks. Run the existing
    Python suite too. Review [known security findings](SECURITY.md) separately
    and investigate new findings before deployment.
-5. **4.5** Adapt the [AWS tooling](../applications/python/deploy/aws/) to select
+5. **4.5** Adapt the [AWS tooling](../infrastructure/cloudformation/) to select
    Java explicitly. Preserve Python defaults, image identity checks, run
    ownership, inventory checkpoints and teardown safeguards. Preview both
    deployment modes and failure recovery offline.
@@ -643,7 +643,7 @@ with this claim remain unconfirmed.
 All live steps require the appropriate authorization. Follow the
 [deployment guide](AWS_DEPLOYMENT.md) and [cleanup guide](AWS_CLEANUP.md).
 Python remains the default. Explicit Java selection is documented in the
-[operator guide](../applications/python/deploy/aws/README.md).
+[operator guide](../infrastructure/cloudformation/README.md).
 
 1. **5.1** Preview resources and costs offline. With approval, check the
    temporary AWS identity, region, Free Plan eligibility, credits, quotas,

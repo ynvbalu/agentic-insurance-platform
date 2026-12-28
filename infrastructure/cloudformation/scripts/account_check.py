@@ -20,7 +20,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from dotenv import dotenv_values
 from inventory import Blocked, require
 
-APP = Path(__file__).resolve().parents[3]
+APP = Path(__file__).resolve().parents[3] / "applications/python"
 STORE = APP / ".local" / "aws-preflight"
 HOURS = 4
 MINIMUM = 2
