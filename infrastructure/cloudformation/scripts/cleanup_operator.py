@@ -5,6 +5,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+import _paths  # noqa: F401
 import application_cleanup
 import aws_demo
 import cleanup

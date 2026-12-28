@@ -4,8 +4,11 @@ import re
 import time
 from pathlib import Path
 
+import inventory
 from botocore.exceptions import ClientError
 from inventory import (
+    IDENTITY_ROLE,
+    LINKED_SERVICES,
     REGION,
     Blocked,
     check_stack,
@@ -25,100 +28,13 @@ TEMPLATES = ("application", "runtime", "portal")
 
 
 def application_snapshot(aws, core):
-    """Extra inventory, separate from the rehearsal snapshot. Store identifiers only."""
-    result = {}
-
-    def collect(key, service, operation, field, attr=None, **kwargs):
-        items = rows(aws(service), operation, field, **kwargs)
-        result[key] = sorted(x[attr] if attr else x for x in items)
-
-    # ACM otherwise defaults to a subset of certificate algorithms.
-    collect(
-        "certificates",
-        "acm",
-        "list_certificates",
-        "CertificateSummaryList",
-        "CertificateArn",
-        Includes={
-            "keyTypes": [
-                "RSA_1024",
-                "RSA_2048",
-                "RSA_3072",
-                "RSA_4096",
-                "EC_prime256v1",
-                "EC_secp384r1",
-                "EC_secp521r1",
-            ]
-        },
-    )
-    collect("cluster", "ecs", "list_clusters", "clusterArns")
-    for op, field in (("list_services", "serviceArns"), ("list_tasks", "taskArns")):
-        result[field] = sorted(
-            arn
-            for cluster in result["cluster"]
-            for arn in rows(aws("ecs"), op, field, cluster=cluster)
-        )
-    for state in ("ACTIVE", "INACTIVE", "DELETE_IN_PROGRESS"):
-        collect(state, "ecs", "list_task_definitions", "taskDefinitionArns", status=state)
-    collect("pool", "cognito-idp", "list_user_pools", "UserPools", "Id", MaxResults=60)
-    collect(
-        "secret", "secretsmanager", "list_secrets", "SecretList", "ARN", IncludePlannedDeletion=True
-    )
-    collect(
-        "runtime",
-        "bedrock-agentcore-control",
-        "list_agent_runtimes",
-        "agentRuntimes",
-        "agentRuntimeArn",
-    )
-    collect(
-        "identity",
-        "bedrock-agentcore-control",
-        "list_workload_identities",
-        "workloadIdentities",
-        "workloadIdentityArn",
-    )
-    collect("all-logs", "logs", "describe_log_groups", "logGroups", "logGroupName")
-    collect("alarms", "cloudwatch", "describe_alarms", "MetricAlarms", "AlarmArn")
-    collect(
-        "scaling",
-        "application-autoscaling",
-        "describe_scalable_targets",
-        "ScalableTargets",
-        "ScalableTargetARN",
-        ServiceNamespace="ecs",
-    )
-    collect(
-        "policies",
-        "application-autoscaling",
-        "describe_scaling_policies",
-        "ScalingPolicies",
-        "PolicyARN",
-        ServiceNamespace="ecs",
-    )
-    result["rules"] = sorted(
-        rule["RuleArn"]
-        for listener in core["listener"]
-        for rule in rows(aws("elbv2"), "describe_rules", "Rules", ListenerArn=listener)
-    )
-    return result
+    return inventory.application_snapshot(aws, core, rows)
 
 
 def baseline(aws):
     """Capture both halves before arming a future full demo."""
     core = snapshot(aws)
     return {"baseline": core, "application_baseline": application_snapshot(aws, core)}
-
-
-# These account-wide roles belong to AWS services and can outlive the demo.
-# Never grant deletion rights or infer ownership from a name prefix.
-IDENTITY_ROLE = "AWSServiceRoleForBedrockAgentCoreRuntimeIdentity"
-LINKED_SERVICES = {
-    IDENTITY_ROLE: "runtime-identity.bedrock-agentcore.amazonaws.com",
-    "AWSServiceRoleForECS": "ecs.amazonaws.com",
-    "AWSServiceRoleForElasticLoadBalancing": "elasticloadbalancing.amazonaws.com",
-    "AWSServiceRoleForApplicationAutoScaling_ECSService": "ecs.application-autoscaling.amazonaws.com",
-}
 
 
 def shared_roles(aws, data, added):

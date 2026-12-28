@@ -9,6 +9,7 @@ import sys
 from datetime import datetime
 from time import monotonic, sleep
 
+import _paths  # noqa: F401
 import account_check
 import application
 import application_cleanup

@@ -12,7 +12,6 @@ import tempfile
 from datetime import timedelta
 from pathlib import Path
 
-import application_cleanup
 import httpx
 import inventory as inv
 import preflight
@@ -20,7 +19,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from dotenv import dotenv_values
 from inventory import Blocked, require
 
-APP = Path(__file__).resolve().parents[3] / "applications/python"
+APP = Path(__file__).resolve().parents[2] / "applications/python"
 STORE = APP / ".local" / "aws-preflight"
 HOURS = 4
 MINIMUM = 2
@@ -67,7 +66,7 @@ def mistral(tpm, rps, implementation="python"):
         for k in ("completion_chat", "function_calling", "vision")
     )
     if implementation == "java":
-        require(model == "mistral-small-latest", "Runtime model mismatch")
+        require(model in ("mistral-small-latest","mistral-medium-latest"), "Runtime model mismatch")
         vision = next((item for item in models if item["id"] == "mistral-medium-latest"), None)
         if vision and all(
             vision["capabilities"].get(k) is True
@@ -175,6 +174,8 @@ def iam(aws):
 
 
 def validate(args):
+    import application_cleanup
+
     failures = []
 
     def check(name, fn):

@@ -23,7 +23,7 @@ actionlint -shellcheck= -pyflakes= .github/workflows/validation.yml
     cd applications/python
     uv lock --check
     uv pip check --python "$py"
-    .venv/bin/ruff check --no-cache ../../scripts scripts ../../infrastructure/cloudformation/scripts ../../infrastructure/cloudformation/tests
+    .venv/bin/ruff check --no-cache ../../scripts scripts ../../infrastructure/common ../../infrastructure/cloudformation/scripts ../../infrastructure/cloudformation/tests
     "$py" -m pytest -q -p no:cacheprovider --disable-warnings --tb=short
 )
 ./demo aws plan >/dev/null

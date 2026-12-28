@@ -22,7 +22,7 @@ if [[ ${1:-} == aws ]]; then
     fi
     if [[ ${1:-} == preflight ]]; then
         shift
-        exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B ../../infrastructure/cloudformation/scripts/account_check.py "$@"
+        exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B ../../infrastructure/cloudformation/scripts/check_account.py "$@"
     fi
     exec "${CLAIMS_AWS_PYTHON:-.venv/bin/python}" -B ../../infrastructure/cloudformation/scripts/cleanup_operator.py "$@"
 fi

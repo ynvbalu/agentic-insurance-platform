@@ -97,12 +97,12 @@ def network(aws):
     return len(public_subnets(aws))
 
 
-def permissions(aws, *, extra=()):
+def permissions(aws, *, extra=(), terraform=False):
     match = re.fullmatch(r"arn:aws:sts::[0-9]{12}:assumed-role/([^/]+)/[^/]+", aws.identity["Arn"])
     require(match, "Expected an assumed project role")
     iam = aws("iam")
     role = iam.get_role(RoleName=match[1])["Role"]["Arn"]
-    actions = [f"{svc}:{item}" for svc, names in ACTIONS.items() for item in names.split()]
+    actions = [f"{svc}:{item}" for svc, names in ACTIONS.items() if not (terraform and svc == "cloudformation") for item in names.split()]
     actions.extend(extra)
     for start in range(0, len(actions), 80):
         wanted = actions[start : start + 80]

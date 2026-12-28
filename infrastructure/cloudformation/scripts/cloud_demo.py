@@ -11,6 +11,7 @@ import sys
 import uuid
 from datetime import date, datetime, timedelta
 
+import _paths  # noqa: F401
 import application
 import aws_demo
 import demo_services

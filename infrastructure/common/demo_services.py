@@ -15,9 +15,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
-from application import ROOT, image_builds, pricing
 from botocore.config import Config
 from botocore.exceptions import ClientError
+from image_inputs import ROOT, image_builds, pricing
 from inventory import REGION, Blocked, require
 
 USERS = {"customer": "taylor-demo", "adjuster": "adjuster-demo"}

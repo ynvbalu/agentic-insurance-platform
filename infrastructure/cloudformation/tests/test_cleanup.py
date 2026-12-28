@@ -17,6 +17,7 @@ from botocore.exceptions import ClientError
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import _paths  # noqa: E402, F401
 import account_check  # noqa: E402
 import application  # noqa: E402
 import application_cleanup as app_cleanup  # noqa: E402
@@ -663,7 +664,8 @@ def test_offline_defaults_and_bundle():
     with zipfile.ZipFile(io.BytesIO(base64.b64decode(pkg))) as z:
         assert set(z.namelist()) == {"inventory.py", "cleanup.py"}
         for path in z.namelist():
-            assert z.read(path) == (ROOT / "scripts" / path).read_bytes()
+            source_dir = ROOT.parent / "common" if path == "inventory.py" else ROOT / "scripts"
+            assert z.read(path) == (source_dir / path).read_bytes()
     for kind in TARGETS:
         body = deploy.template(kind)
         assert all(x in body for x in TARGETS[kind])

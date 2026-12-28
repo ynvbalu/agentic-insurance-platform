@@ -32,3 +32,16 @@ def test_legacy_and_conflicting(tmp_path, base):
     save(tf, run_id=RUN, revision="b" * 40, infra="cloudformation")
     with pytest.raises(ValueError):
         resolve(RUN, tmp_path)
+
+
+def test_public_summary_allowlist():
+    from reporting import summary
+
+    assert summary("terraform", "python", "preview") == {
+        "infra": "terraform",
+        "implementation": "python",
+        "status": "preview",
+        "pending_keys": 0,
+    }
+    with pytest.raises(ValueError):
+        summary("terraform", "java", "unreviewed raw output")

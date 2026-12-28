@@ -12,6 +12,7 @@ import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import _paths  # noqa: F401
 from application import preview
 from application_cleanup import TEMPLATES, application_snapshot
 from cleanup import (
@@ -64,7 +65,7 @@ def package(*, demo=False):
     # Explicit allowlist only. Never zip the workspace, .env or local inventory.
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as bundle:
-        files = [SCRIPTS / "cleanup.py", SCRIPTS / "inventory.py"]
+        files = [SCRIPTS / "cleanup.py", _paths.COMMON / "inventory.py"]
         if demo:
             files.append(SCRIPTS / "application_cleanup.py")
             files.extend(SCRIPTS.parent / "templates" / (name + ".yaml") for name in TEMPLATES)
