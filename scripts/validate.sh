@@ -18,7 +18,6 @@ bash -n demo
 for file in Insurance_Claims/deploy/aws/*.sh; do bash -n "$file"; done
 actionlint -shellcheck= -pyflakes= .github/workflows/validation.yml
 "$py" scripts/validate.py docs
-(cd 'ADK Tutorial' && uv lock --check)
 (
     cd Insurance_Claims
     uv lock --check

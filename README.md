@@ -94,10 +94,11 @@ and the [implementation](Insurance_Claims/README.md#how-the-agents-communicate).
 
 | Project | Where to start |
 | --- | --- |
-| [ADK Tutorial](ADK%20Tutorial/) | Run [ADK fundamentals](ADK%20Tutorial/01_ADK_Fundamentals.ipynb) followed by [the claims workflow](ADK%20Tutorial/02_Insurance_Claims_Agent.ipynb). |
 | [Insurance_Claims](Insurance_Claims/) | Follow the [local setup](docs/LOCAL_SETUP.md) to seed the example database and launch the app. |
 
-
-The tutorial and the application have separate lockfiles and environments.
 Use the root commands above for the claims demo. See the [implementation
 plan](Insurance_Claims/docs/phase-6-implementation-plan.md) for milestones.
+
+For background on agents, tools and workflows, see the
+[original ADK tutorial](https://github.com/The-Gen-Academy/Shipping-Agents/tree/main/ADK%20Tutorial).
+The notebooks are optional for local setup and AWS deployment.

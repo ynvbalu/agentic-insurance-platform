@@ -41,13 +41,6 @@ def risk(name, data):
         data += b"\n" + "\n".join(page.extract_text() for page in reader.pages).encode()
     if SECRET.search(data):
         return "credential"
-    # The reviewed tutorial PNG contains a run of ASCII digits in compressed pixels.
-    if (
-        name == "ADK Tutorial/Images/08_intake_structured_claim_state.png"
-        and hashlib.sha256(data).hexdigest()
-        == "fec25c702dd3d32b0d2a6c0c0e7e07b1f584f846f988a3754b76913a9401b473"
-    ):
-        return None
     for match in ACCOUNT.finditer(name.encode() + b"\n" + data):
         if match.group() != b"0" * 12 or not name.endswith(
             ("/tests/test_aws.py", "/tests/smoke_images.py")
@@ -122,6 +115,14 @@ def scan(history=False):
                     continue
                 seen.add((raw, oid))
                 data = git("cat-file", "blob", oid.decode())
+                # Only the historical tutorial image had digits in its compressed pixels.
+                if (
+                    raw == b"ADK Tutorial/Images/08_intake_structured_claim_state.png"
+                    and hashlib.sha256(data).hexdigest()
+                    == "fec25c702dd3d32b0d2a6c0c0e7e07b1f584f846f988a3754b76913a9401b473"
+                    and risk(raw.decode(), data) == "account identifier"
+                ):
+                    continue
                 # Two reviewed historical fixtures used sequential mock account IDs.
                 # Never exempt a new working file, staged change or other blob.
                 if (

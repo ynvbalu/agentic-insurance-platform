@@ -248,20 +248,8 @@ id_ed25519*
 *.json
 # The reviewed example uses bundled images and omits model signatures.
 !/Insurance_Claims/agent/insurance_claim_agent/eval_set_1.evalset.json
-# Only the workshop fixtures below are public. Keep new uploads local.
-/ADK Tutorial/local_data/*
+# Only the bundled demo fixtures below are public. Keep new uploads local.
 /Insurance_Claims/data/seed/*
-!/ADK Tutorial/local_data/policies.json
-!/ADK Tutorial/local_data/parts_pricing.json
-!/ADK Tutorial/local_data/vin_claims.json
-!/ADK Tutorial/local_data/claim_history.json
-!/ADK Tutorial/local_data/escalations.json
-!/ADK Tutorial/local_data/claims_log.json
-!/ADK Tutorial/local_data/photos/
-/ADK Tutorial/local_data/photos/*
-!/ADK Tutorial/local_data/photos/CLM-93776584/
-/ADK Tutorial/local_data/photos/CLM-93776584/*
-!/ADK Tutorial/local_data/photos/CLM-93776584/[012].webp
 !/Insurance_Claims/data/seed/policies.json
 !/Insurance_Claims/data/seed/parts_pricing.json
 !/Insurance_Claims/data/seed/vin_claims.json

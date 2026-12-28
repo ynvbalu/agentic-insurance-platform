@@ -107,5 +107,6 @@ See [architecture](docs/architecture.md), the [claims handling policy](docs/clai
 and the [ten-step process](docs/insurance_steps.md). These are demonstration
 rules, not a validated insurance decision system.
 
-The original [notebook](../ADK%20Tutorial/02_Insurance_Claims_Agent.ipynb) and `docs/reference/`
-are historical snapshots; use the guides above for the current application.
+Use the guides above for the current application. For background, see the
+[original claims notebook](https://github.com/The-Gen-Academy/Shipping-Agents/blob/main/ADK%20Tutorial/02_Insurance_Claims_Agent.ipynb)
+and the historical material in `docs/reference/`.
