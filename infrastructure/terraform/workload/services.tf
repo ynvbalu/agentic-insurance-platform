@@ -45,7 +45,7 @@ resource "aws_ecs_express_gateway_service" "portal" {
   health_check_path       = "/healthz"
   wait_for_steady_state   = true
   network_configuration   = [{ subnets = var.subnets, security_groups = null }]
-  scaling_target          = [{ min_task_count = 1, max_task_count = 1, auto_scaling_metric = null, auto_scaling_target_value = null }]
+  scaling_target          = [{ min_task_count = 1, max_task_count = 1, auto_scaling_metric = "AVERAGE_CPU", auto_scaling_target_value = 60 }]
   primary_container {
     image                  = "${aws_ecr_repository.image["portal"].repository_url}@${try(var.images.portal, "")}"
     container_port         = 8080

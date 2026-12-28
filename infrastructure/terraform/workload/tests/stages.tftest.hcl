@@ -61,7 +61,7 @@ run "bootstrap" {
     subnets = ["subnet-aaaaaaaa", "subnet-bbbbbbbb"]
   }
   assert {
-    condition     = length(aws_ecs_express_gateway_service.portal) == 2 && alltrue([for service in aws_ecs_express_gateway_service.portal : service.scaling_target[0].max_task_count == 1 && service.health_check_path == "/healthz"]) && alltrue([for c in aws_cognito_user_pool_client.portal : !c.allowed_oauth_flows_user_pool_client])
+    condition     = length(aws_ecs_express_gateway_service.portal) == 2 && alltrue([for service in aws_ecs_express_gateway_service.portal : service.scaling_target[0].max_task_count == 1 && service.scaling_target[0].min_task_count == 1 && service.scaling_target[0].auto_scaling_metric == "AVERAGE_CPU" && service.scaling_target[0].auto_scaling_target_value == 60 && service.health_check_path == "/healthz"]) && alltrue([for c in aws_cognito_user_pool_client.portal : !c.allowed_oauth_flows_user_pool_client])
     error_message = "Start one task per role with OAuth off."
   }
 }
