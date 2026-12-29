@@ -1,8 +1,8 @@
 # Phase 8 — Java observability and AI evaluations
 
-**Step 8.1 only.** This roadmap covers Phases 8–12. All subsequent steps are planned.
-The next step is 8.2, subject to a separate request. No new commands, modules,
-services or datasets are available from this documentation change.
+**Steps 8.1 and 8.2 complete locally.** The [Java connection check](JAVA_LOCAL.md#optional-langfuse-connection-check)
+was verified with one synthetic trace in the local environment on Langfuse
+Cloud Hobby. Application instrumentation begins in Step 8.3 and is still pending.
 
 ## Roadmap
 
@@ -44,11 +44,14 @@ Preserve [scripted local execution](JAVA_LOCAL.md), existing structured logs and
 
 ## 8.2 — Configure Langfuse
 
-Verify Hobby access, region and remaining allowance. Create a dedicated project when
-authorized. Separate local, CI and AWS environments. Default `LANGFUSE_ENABLED` to false.
-Keep `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` in private
-local configuration. Verify a minimal synthetic trace reaches the intended project.
-No subscription upgrade or coupon redemption. Prove disabled mode works without keys.
+Confirmed the US Hobby region and available monthly allowance before testing.
+Created a dedicated project and verified a single `insurance-local-connectivity`
+trace in its `local` environment. The offline checks passed without credentials.
+Keep `LANGFUSE_ENABLED=false` by default. Use a private `LANGFUSE_BASE_URL`,
+`LANGFUSE_PROJECT_ID` and `LANGFUSE_SECRET_KEY` for the local probe. Langfuse
+issued a project-scoped secret with a project ID in place of the originally
+planned public key. CI and AWS remain unconfigured and must use separate
+credentials and labels. No subscription upgrade or coupon is required.
 
 ## 8.3 — Integrate OpenTelemetry
 

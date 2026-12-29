@@ -146,6 +146,69 @@ a new event ID in `turn_id`. Runtime calls share the customer's turn ID.
 Adjuster requests have independent IDs. Codes come from a fixed list and
 exclude exception messages, customer data, credentials and raw evidence.
 
+## Optional Langfuse connection check
+
+Step 8.2 tests connectivity from the Mac with one synthetic Java request.
+The portals and ADK agents have no exporter at this stage. The check
+uses the JDK HTTP client and one fixed OTLP JSON sample. It sends no
+claim, photo, model request or application logs. Normal Maven tests run
+the offline configuration tests only.
+
+### Offline first
+
+With the Maven dependencies cached, run this from `applications/java`.
+No key, file or external account is required. Expect four passing checks
+and `Langfuse disabled. No request sent.`
+
+~~~sh
+LANGFUSE_ENABLED=false mvn -o -B -ntp -pl agentcore-runtime -am \
+  -Dtest=LangfuseConfigurationTest,LangfuseConnectionIT \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+~~~
+
+### Private local setup
+
+1. In Langfuse Cloud verify the organization is on Hobby and check the
+   remaining units under Billing. Use a dedicated project such as
+   `agentic-insurance-platform`. Keep test traffic within the free allowance.
+2. In **Project Settings → API Keys** create an Application key for local use.
+   Prefer a short expiration. Record the project ID and the one-time secret
+   privately. The [current Langfuse authentication scheme](https://langfuse.com/integrations/native/opentelemetry)
+   uses a Bearer secret and the project ID. Do not use an organization key.
+3. From `applications/java` prepare the ignored file once. Preserve any existing file.
+
+~~~sh
+(umask 077 && mkdir -p .local && cp -n .env.example .local/langfuse.env)
+~~~
+
+4. Edit `.local/langfuse.env` privately using plain `NAME=value` lines without
+   shell quotes. Use mode 600. Set `LANGFUSE_BASE_URL` to the exact regional
+   origin (US, EU or Japan) from the project, and fill `LANGFUSE_PROJECT_ID`
+   and `LANGFUSE_SECRET_KEY`. Keep `LANGFUSE_TRACING_ENVIRONMENT=local` and
+   `LANGFUSE_ENABLED=false`. Never paste keys in chat, command arguments or
+   the tracked template. Replace an expired key privately.
+5. Keep local credentials out of CI and AWS. This check rejects other environment
+   labels and redirects. Future CI and AWS runs need separate keys and labels.
+   Labels group traces within a project and do not provide access isolation.
+
+### Send one synthetic trace
+
+Only after authorization, enable the probe for this command alone.
+Maven's `-o` disables dependency downloads. The selected Java test still
+contacts Langfuse over HTTPS and uses billable units.
+
+~~~sh
+LANGFUSE_ENABLED=true mvn -o -B -ntp -pl agentcore-runtime -am \
+  -Dtest=LangfuseConnectionIT -Dsurefire.failIfNoSpecifiedTests=false test
+~~~
+
+Check that the integration test ran and reported acceptance. In **Tracing**
+filter the intended project by `local` and find `insurance-local-connectivity`
+at the current time. Its one-millisecond duration is synthetic. If the request
+times out, check Tracing before repeating it. For HTTP 401 or 403 verify the
+region, project ID, role and expiry privately. For HTTP 429 check remaining
+allowance and throttling before retrying. Do not enable HTTP header logging.
+
 ## Optional live model
 
 Obtain permission before sending synthetic data to Mistral. Supply
