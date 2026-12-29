@@ -24,6 +24,7 @@
         <module>customer-portal</module>
         <module>adjuster-portal</module>
         <module>agentcore-runtime</module>
+        <module>claims-evals</module>
     </modules>
 
     <!-- The pinned Boot parent manages compiler, Surefire, JUnit and Mockito versions. -->

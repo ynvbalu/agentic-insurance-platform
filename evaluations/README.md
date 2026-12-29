@@ -4,7 +4,8 @@
 
 These files define the inputs and expected behavior for the Java demo first.
 Python can reuse the same data later. Step 8.5 validates the files themselves.
-No claim has been executed by these checks. The Java demo's built-in
+The [Java scorer](../applications/java/claims-evals/README.md) tests deterministic
+checks against hand-written observations in Step 8.6. Neither step executes these claims. The Java demo's built-in
 [offline model](../applications/java/agentcore-runtime/src/main/java/io/github/ynvbalu/claims/runtime/OfflineModel.java)
 handles a single scripted walkthrough. Running all 20 will need a separate
 runner that supplies each case's scripted responses.

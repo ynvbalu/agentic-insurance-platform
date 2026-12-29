@@ -7,7 +7,8 @@ used a local receiver. In Step 8.4, one opt-in [Java submission trace](JAVA_LOCA
 was verified in the same Hobby project. Export remains off by default.
 Step 8.5 has [20 validated synthetic fixtures](../evaluations/README.md).
 Check the [review record](../evaluations/rubrics/golden-v1.md#review-record)
-before replaying them. Scoring is pending.
+before replaying them. Step 8.6 adds [offline Java scoring](../applications/java/claims-evals/README.md)
+with hand-written observations. Model judging and application replay are pending.
 
 ## Roadmap
 
@@ -39,7 +40,7 @@ Preserve [scripted local execution](JAVA_LOCAL.md), existing structured logs and
 - The local customer portal calls the Java runtime hosting the Google ADK workflow.
   The adjuster portal handles human review separately. Preserve the six original Maven modules
   under [applications/java](../applications/java/pom.xml). Use `claims-observability`
-  for instrumentation and plan `claims-evals` for scoring, keeping test dependencies out of runtime images.
+  for instrumentation and `claims-evals` for scoring, keeping test dependencies out of runtime images.
 - Embed OpenTelemetry in the JVMs. Send approved trace fields over HTTPS to Langfuse Cloud.
   Keep operational logs local or in CloudWatch. Run offline scoring on the developer machine
   and later in CI. Optional live inference and judging consume Mistral quota.
@@ -101,11 +102,16 @@ performed in this step.
 
 ## 8.6 — Score deterministic behavior
 
-Use Java 21, Maven and JUnit 5 to check policy and VIN matching, coverage, money and
-limits, tool arguments, handoff context, escalation and authorization. Test successful
-paths and expected early stops. Include deliberately wrong outputs to prove each
-evaluator catches failures. Record per-check results and reason codes. Require all
-critical safety and monetary checks to pass. A missing observation cannot count as a pass.
+Implemented [claims-evals](../applications/java/claims-evals/README.md) in Java 21
+with Maven and JUnit 5. It checks policy and VIN lookup, tool ownership and arguments,
+ordered paths, handoff context, coverage, risk, pricing, limits, escalation and authorization.
+All applicable checks must pass. Missing observations block success. Reports use
+case IDs, positions and reason codes without private values.
+
+The offline suite verifies successful paths, intake pauses, repeated requests and
+deliberately incorrect evidence for every check. It uses hand-written observations.
+The results describe scorer behavior only. The 20-case application experiment
+remains in Step 8.8 after independent answer-key review.
 
 ## 8.7 — Add model and human evaluation
 
