@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.ynvbalu.claims.core.storage.ClaimStorage;
 import io.github.ynvbalu.claims.evals.ClaimEvaluator;
 import io.github.ynvbalu.claims.evals.Evaluation;
+import io.github.ynvbalu.claims.evals.StalledWorker;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -43,18 +44,26 @@ class OfflineExperimentTest {
         return digest(sources.toString().getBytes(StandardCharsets.UTF_8));
     }
 
-    private static Evidence run(JsonNode pack, JsonNode example, Map<String, byte[]> photos,
-                                Path directory, boolean regression) throws Exception {
+    private static GoldenReplay prepare(JsonNode pack, JsonNode example, Map<String, byte[]> photos,
+                                        Path directory, ClaimStorage storage, boolean regression) throws Exception {
         var script = example.required("script");
         var model = new ScriptedModel(pack.required("intake").get(script.required("intake").asText()),
                 pack.required("vision").get(script.required("vision").asText()));
         var clock = Clock.fixed(Instant.parse(example.required("clock").textValue()), ZoneOffset.UTC);
-        List<JsonNode> messages = example.required("turns").valueStream().map(t ->
+        seed(storage.documents(), example.required("policy"), example.requiredAt("/vehicle/vin").textValue(), regression);
+        return new GoldenReplay(directory, storage, clock, model, photos);
+    }
+
+    private static List<JsonNode> messages(JsonNode example) {
+        return example.required("turns").valueStream().map(t ->
                 (JsonNode) ((ObjectNode) t).deepCopy().retain("key", "text", "photos")).toList();
+    }
+
+    private static Evidence run(JsonNode pack, JsonNode example, Map<String, byte[]> photos,
+                                Path directory, boolean regression) throws Exception {
         try (var storage = ClaimStorage.open(directory)) {
-            seed(storage.documents(), example.required("policy"), example.requiredAt("/vehicle/vin").textValue(), regression);
-            return new GoldenReplay(directory, storage, clock, model, photos)
-                    .replay(example.required("id").textValue(), messages);
+            return prepare(pack, example, photos, directory, storage, regression)
+                    .replay(example.required("id").textValue(), messages(example));
         }
     }
 
@@ -108,8 +117,9 @@ class OfflineExperimentTest {
                         + " line " + frame.getLineNumber() + " (" + failure.getClass().getSimpleName() + ")"));
     }
 
-    @Test void compareAllTwentyAndDetectAnIsolatedPricingRegression(@TempDir Path temp) throws Exception {
-        Files.deleteIfExists(REPORT);
+    private record Fixtures(JsonNode pack, ClaimEvaluator evaluator, Map<String, byte[]> photos) {}
+
+    private static Fixtures fixtures() throws IOException {
         assertTrue(System.getenv("CLAIMS_AWS_TABLE") == null && System.getenv("CLAIMS_EVIDENCE_BUCKET") == null,
                 "Local storage required");
         var data = ROOT.resolve("evaluations/datasets/golden-20.json");
@@ -125,6 +135,40 @@ class OfflineExperimentTest {
         var photos = new HashMap<String, byte[]>();
         for (var entry : assets.required("photos").properties()) photos.put(entry.getKey(), asset(entry.getValue()));
 
+        return new Fixtures(pack, evaluator, photos);
+    }
+
+    @Test void customerGetsTheSameOutcomeDuringAndAfterJudgeTimeout(@TempDir Path temp) throws Throwable {
+        var fixtures = fixtures();
+        var example = fixtures.pack().required("cases").required(0);
+        var turns = messages(example);
+        try (var storage = ClaimStorage.open(temp)) {
+            var portal = prepare(fixtures.pack(), example, fixtures.photos(), temp, storage, false);
+            var original = new java.util.concurrent.atomic.AtomicReference<JsonNode>();
+            org.junit.jupiter.api.function.Executable retry = () -> {
+                var response = portal.replay("G01", List.of(turns.getLast())).observation();
+                assertEquals(200, response.requiredAt("/turns/0/http").asInt());
+                assertEquals("replayed", response.requiredAt("/turns/0/end").asText());
+                assertEquals(0, response.requiredAt("/turns/0/tools").size());
+                assertEquals(original.get(), response.required("outcome"));
+            };
+            StalledWorker.verify(temp, () -> {
+                var first = portal.replay("G01", turns);
+                assertTrue(score(fixtures.evaluator(), "G01", first).passed());
+                original.set(first.observation().required("outcome"));
+            }, retry);
+            retry.execute();
+            assertEquals(1, storage.documents().list("escalations").size());
+            assertTrue(storage.documents().list("claims_log").isEmpty());
+        }
+    }
+
+    @Test void compareAllTwentyAndDetectAnIsolatedPricingRegression(@TempDir Path temp) throws Exception {
+        Files.deleteIfExists(REPORT);
+        var fixtures = fixtures();
+        var pack = fixtures.pack();
+        var evaluator = fixtures.evaluator();
+        var photos = fixtures.photos();
         String revision = System.getProperty("experiment.revision", "unavailable");
         assertTrue(revision.matches("[0-9a-f]{40}(-dirty)?|unavailable"));
         var report = JSON.createObjectNode().put("mode", "offline").put("implementation", "java")

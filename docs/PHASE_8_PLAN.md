@@ -10,7 +10,8 @@ Check the [review record](../evaluations/rubrics/golden-v1.md#review-record)
 before replaying them. Step 8.6 adds [offline Java scoring](../applications/java/claims-evals/README.md)
 with hand-written observations. Step 8.7 adds an [opt-in judge and reviewer comparison](../applications/java/claims-evals/README.md#judging-a-reply).
 Step 8.8 completed the [20-case offline Java experiment](../applications/java/claims-experiments/README.md).
-Live model calibration remains pending.
+Step 8.9 adds an [optional online worker](../applications/java/claims-evals/README.md#online-evaluation-worker)
+validated offline. Live scoring, upload verification and model calibration remain pending.
 
 ## Roadmap
 
@@ -146,11 +147,20 @@ Live Mistral inference, judge calibration and Langfuse exports require separate 
 
 ## 8.9 — Evaluate online
 
-Sample eligible completed runs asynchronously. Verify Langfuse-managed evaluator
-compatibility with Mistral and the allowed fields first. If insufficient, score locally
-in a bounded Java worker and export scores only. Limit requests, tokens, concurrency
-and retries. Deduplicate scores, record skipped cases and judge errors, and test
-that a disconnected evaluator cannot block or alter customer responses.
+[Langfuse supports Mistral through an OpenAI-compatible adapter](https://langfuse.com/docs/administration/llm-connection).
+Its [managed judge](https://langfuse.com/docs/evaluation/evaluation-methods/llm-as-a-judge)
+needs access to the reply and supporting evidence. The Java exporter deliberately
+omits both. The [separate worker](../applications/java/claims-evals/README.md#online-evaluation-worker)
+reads new local submissions, supplies only approved status and reply templates
+to Mistral and sends numeric scores linked to the submission trace to Langfuse.
+
+One worker samples 10% by default for up to ten minutes, with at most five
+judge attempts, 4,096 request bytes and 800 output tokens per attempt.
+It reserves each trace before sending, records skips and failures and never retries.
+Offline tests simulated both providers and exercised the local portal while the
+judge stalled. Duplicate requests returned the same outcome during and after
+the timeout with a single saved claim. No live judge, score upload or AWS access
+was used in this validation.
 
 ## 8.10 — Inspect dashboards
 

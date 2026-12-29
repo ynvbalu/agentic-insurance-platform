@@ -311,6 +311,15 @@ attempt. [Langfuse cost inference](https://langfuse.com/docs/observability/featu
 requires matching model prices. Treat absent data as unknown. Never infer
 an approval from a completed reply or count a handoff as a tool call.
 
+## Optional online evaluation (Step 8.9)
+
+Use the [separate Java worker](../applications/java/claims-evals/README.md#online-evaluation-worker)
+to score new synthetic status replies against the recorded submission outcome.
+Start it after the tracing-enabled local demo and before submitting a new claim.
+The worker is off by default. It requires separate approval for Mistral inference
+and Langfuse export. The [offline experiment](../applications/java/claims-experiments/README.md)
+tests a judge outage with mock connections and temporary storage.
+
 ## Optional live model
 
 Obtain permission before sending synthetic data to Mistral. Supply

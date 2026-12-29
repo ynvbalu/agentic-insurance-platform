@@ -24,6 +24,8 @@ public final class MistralJudge {
     private static final String RUBRIC = "judge-v1";
     private static final String PROMPT = "reply-v1";
     private static final int MAX_BYTES = 32 * 1024;
+    private static final int MAX_OUTPUT_TOKENS = 800;
+    private static final int MAX_ONLINE_REQUEST_BYTES = 4096;
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
@@ -56,6 +58,12 @@ public final class MistralJudge {
     }
 
     static MistralJudge live(Map<String, String> environment) {
+        return live(environment, endpoint -> (HttpURLConnection) endpoint.toURL().openConnection(), false);
+    }
+
+    interface Connect { HttpURLConnection open(URI endpoint) throws IOException; }
+
+    static MistralJudge live(Map<String, String> environment, Connect connect, boolean online) {
         if (!"true".equals(environment.get("CLAIMS_MISTRAL_JUDGE_ENABLED"))) {
             throw new IllegalStateException("Live judge disabled");
         }
@@ -63,14 +71,16 @@ public final class MistralJudge {
         if (key == null || !key.matches("[!-~]{1,256}")) {
             throw new IllegalStateException("Missing or invalid private Mistral credential");
         }
-        return new MistralJudge(Origin.MISTRAL, request ->
-                send((HttpURLConnection) ENDPOINT.toURL().openConnection(), key, request));
+        return new MistralJudge(Origin.MISTRAL, request -> {
+            if (online && request.length > MAX_ONLINE_REQUEST_BYTES) throw new Failure("INPUT_LIMIT");
+            return send(connect.open(ENDPOINT), key, request);
+        });
     }
 
     public Judgment evaluate(JudgeInput input) throws Failure {
         Objects.requireNonNull(input);
         var body = JSON.createObjectNode();
-        body.put("model", MODEL).put("temperature", 0).put("stream", false).put("max_tokens", 800);
+        body.put("model", MODEL).put("temperature", 0).put("stream", false).put("max_tokens", MAX_OUTPUT_TOKENS);
         body.putObject("response_format").put("type", "json_object");
         var messages = body.putArray("messages");
         messages.addObject().put("role", "system").put("content", INSTRUCTIONS);
