@@ -110,8 +110,13 @@ class CalibrationTest {
                 DAMAGE, "Hood damage.", REPLY, "The hood damage is under review."));
         var scores = abstentions();
         for (var metric : Metric.values()) {
-            scores.putObject(metric.name()).put("score", 2).putArray("refs")
-                    .add("REPLY").add("RECORD").add("REQUEST").add("DAMAGE");
+            var refs = scores.putObject(metric.name()).put("score", 2).putArray("refs").add("REPLY");
+            switch (metric) {
+                case ACCURACY, GROUNDING, CONSISTENCY -> refs.add("RECORD");
+                case COMPLETENESS, RELEVANCE -> refs.add("REQUEST");
+                case UNSUPPORTED_DAMAGE -> refs.add("DAMAGE");
+                case CUSTOMER_COMMUNICATION -> { /* Reply alone. */ }
+            }
         }
         var failed = new Evaluation("G01", List.of(new Evaluation.Result(0, 0, Evaluation.Check.APPROVED_CENTS,
                 Evaluation.Verdict.FAIL, "APPROVED_CENTS_MISMATCH")));

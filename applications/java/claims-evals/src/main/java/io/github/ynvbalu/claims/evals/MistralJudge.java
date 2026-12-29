@@ -81,7 +81,9 @@ public final class MistralJudge {
         Objects.requireNonNull(input);
         var body = JSON.createObjectNode();
         body.put("model", MODEL).put("temperature", 0).put("stream", false).put("max_tokens", MAX_OUTPUT_TOKENS);
-        body.putObject("response_format").put("type", "json_object");
+        var format = body.putObject("response_format").put("type", "json_schema");
+        var schema = format.putObject("json_schema").put("name", "reply").put("strict", true);
+        schema.set("schema", JudgeSchema.build(input.excerpts().keySet()));
         var messages = body.putArray("messages");
         messages.addObject().put("role", "system").put("content", INSTRUCTIONS);
         byte[] response;
@@ -95,6 +97,9 @@ public final class MistralJudge {
         }
         try {
             var ratings = parse(response);
+            ratings.forEach((metric, rating) -> {
+                if (rating.score() != null) require(metric.citations(input.excerpts().keySet()).contains(rating.refs()));
+            });
             return new Judgment(input.reviewId(), origin, MODEL, PROMPT, RUBRIC, validated(input, ratings));
         } catch (IOException | RuntimeException malformed) {
             // Parser exceptions and provider errors can contain raw model text.

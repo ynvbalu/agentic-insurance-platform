@@ -92,6 +92,10 @@ class OnlineEvaluationsTest {
                 assertNull(getRequestProperty("langfuse-project-id"));
                 assertTrue(request.size() <= 4096);
                 var body = JSON.readTree(request.toByteArray());
+                assertEquals("json_schema", body.at("/response_format/type").asText());
+                assertTrue(body.at("/response_format/json_schema/strict").asBoolean());
+                assertEquals(JudgeSchema.build(Set.of(JudgeInput.Source.REPLY, JudgeInput.Source.RECORD)),
+                        body.at("/response_format/json_schema/schema"));
                 assertEquals(800, body.get("max_tokens").asInt());
                 var data = JSON.readTree(body.at("/messages/1/content").asText());
                 assertEquals(2, data.size());

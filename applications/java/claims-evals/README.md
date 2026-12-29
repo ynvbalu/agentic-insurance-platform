@@ -161,7 +161,18 @@ and their source names accompany the rubric.
 Only after approval, privately provide `MISTRAL_API_KEY` and set
 `CLAIMS_MISTRAL_JUDGE_ENABLED=true` for the calling process. An explicit
 `MistralJudge.live().evaluate(input)` makes one request to Mistral Medium
-using [JSON mode](https://docs.mistral.ai/inference/conversations/structured-output/json-mode).
+using [structured output](https://docs.mistral.ai/inference/conversations/structured-output/custom).
+Step 8.9.1 uses a strict JSON schema for all seven rubric entries. Java derives
+allowed citations from the available source names and each metric’s support rules.
+Shared definitions keep the online request within the existing 4,096-byte limit.
+Java independently checks each score and citation before accepting the response.
+
+For a reply and status alone, accuracy, grounding and consistency can cite
+`["REPLY","RECORD"]`. Customer communication uses `["REPLY"]`. Completeness,
+relevance and unsupported damage must return `{"score":null,"refs":[]}` because
+the request and inspection evidence are absent. Any eligible metric can also
+abstain. A zero is a valid low score. An abstention produces no Langfuse score.
+
 The adapter disables redirects and sends no tools. A failed request or malformed
 response throws `MistralJudge.Failure` with a fixed code. Record failures separately
 and leave their scores absent. There is no automatic retry, fallback or upload.

@@ -1,5 +1,6 @@
 package io.github.ynvbalu.claims.evals;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,20 @@ public record Judgment(UUID reviewId, Origin origin, String model, String prompt
         private final Set<JudgeInput.Source> support;
 
         Metric(JudgeInput.Source... support) { this.support = Set.of(support); }
+
+        /** Canonical model citations, derived from the same support rules as validation. */
+        List<List<JudgeInput.Source>> citations(Set<JudgeInput.Source> available) {
+            if (support.contains(REPLY)) return List.of(List.of(REPLY));
+            var options = new ArrayList<List<JudgeInput.Source>>();
+            var sources = support.stream().filter(available::contains).sorted().toList();
+            for (var source : sources) options.add(List.of(REPLY, source));
+            if (sources.size() > 1) {
+                var all = new ArrayList<>(sources);
+                all.addFirst(REPLY);
+                options.add(List.copyOf(all));
+            }
+            return List.copyOf(options);
+        }
 
         void validate(Rating rating) {
             if (rating.score() != null && rating.refs().stream().noneMatch(support::contains)) {

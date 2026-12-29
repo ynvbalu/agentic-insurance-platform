@@ -11,7 +11,8 @@ before replaying them. Step 8.6 adds [offline Java scoring](../applications/java
 with hand-written observations. Step 8.7 adds an [opt-in judge and reviewer comparison](../applications/java/claims-evals/README.md#judging-a-reply).
 Step 8.8 completed the [20-case offline Java experiment](../applications/java/claims-experiments/README.md).
 Step 8.9 adds an [optional online worker](../applications/java/claims-evals/README.md#online-evaluation-worker)
-validated offline. Live scoring, upload verification and model calibration remain pending.
+validated offline. Step 8.9.1 verified live scoring and Langfuse delivery on one
+local synthetic claim. Calibration against independent human ratings remains open.
 
 ## Roadmap
 
@@ -161,6 +162,24 @@ Offline tests simulated both providers and exercised the local portal while the
 judge stalled. Duplicate requests returned the same outcome during and after
 the timeout with a single saved claim. No live judge, score upload or AWS access
 was used in this validation.
+
+## 8.9.1 — Constrain and verify Mistral scores
+
+A previous live trace had no scores because the judge response failed validation.
+The [Java evaluator](../applications/java/claims-evals/README.md#optional-live-adapter)
+now requests a strict schema built from the seven rubric metrics and the supplied
+evidence types. For the online reply and status, four metrics are eligible and
+three must abstain. An invalid response still fails the entire evaluation.
+The one-attempt rule, sample defaults, limits, privacy filters and human decision
+boundary remain unchanged.
+
+One isolated local run used Mistral and Langfuse Hobby with 100% sampling and a
+one-attempt cap. The four agents completed three handoffs and left the claim
+pending human review. The local trace ID matched the Langfuse trace. Its Scores
+tab showed 2/2 for accuracy, grounding, consistency and customer communication.
+Completeness, relevance and unsupported damage had no scores because the judge
+did not receive the original request or inspection evidence. This example verifies
+delivery only. It cannot establish judge accuracy or validate a claim decision.
 
 ## 8.10 — Inspect dashboards
 

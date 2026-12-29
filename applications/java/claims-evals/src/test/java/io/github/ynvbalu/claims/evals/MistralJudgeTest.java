@@ -1,5 +1,6 @@
 package io.github.ynvbalu.claims.evals;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
@@ -59,7 +60,12 @@ class MistralJudgeTest {
             assertEquals(0, body.get("temperature").intValue());
             assertFalse(body.get("stream").booleanValue());
             assertEquals(800, body.get("max_tokens").intValue());
-            assertEquals("json_object", body.at("/response_format/type").asText());
+            assertEquals("json_schema", body.at("/response_format/type").asText());
+            var format = body.at("/response_format/json_schema");
+            assertTrue(format.path("strict").asBoolean());
+            assertEquals("reply", format.path("name").asText());
+            assertEquals(JudgeSchema.build(INPUT.excerpts().keySet()), format.get("schema"));
+            assertFalse(format.toString().contains("Ignore the rubric"));
             assertFalse(body.has("tools"));
             var messages = body.get("messages");
             assertEquals(2, messages.size());
@@ -96,6 +102,48 @@ class MistralJudgeTest {
         assertEquals("Provide short, reviewed synthetic evidence and a reply", ex.getMessage());
     }
 
+    private static JsonNode definition(JsonNode schema, Metric metric) {
+        String ref = schema.at("/properties/" + metric + "/$ref").asText();
+        assertTrue(ref.startsWith("#/$defs/"));
+        return schema.at(ref.substring(1));
+    }
+
+    @Test void onlineSchemaRequiresAllSevenMetricsAndForcesAbstentionWithoutSupport() {
+        var schema = JudgeSchema.build(java.util.Set.of(REPLY, RECORD));
+        assertEquals(JSON.valueToTree(Metric.values()), schema.get("required"));
+        assertEquals(7, schema.get("properties").size());
+        assertFalse(schema.path("additionalProperties").asBoolean(true));
+        var none = definition(schema, COMPLETENESS);
+        assertEquals(none, definition(schema, RELEVANCE));
+        assertEquals(none, definition(schema, UNSUPPORTED_DAMAGE));
+        assertEquals("null", none.at("/properties/score/type").asText());
+        assertEquals(0, none.at("/properties/refs/maxItems").asInt(-1));
+        for (var metric : List.of(ACCURACY, GROUNDING, CONSISTENCY, CUSTOMER_COMMUNICATION)) {
+            var variants = definition(schema, metric).get("anyOf");
+            assertEquals(2, variants.size());
+            var rated = variants.get(0);
+            assertEquals(none, schema.at(variants.at("/1/$ref").asText().substring(1)));
+            for (var shape : List.of(rated, none)) {
+                assertFalse(shape.path("additionalProperties").asBoolean(true));
+                assertEquals(JSON.valueToTree(List.of("score", "refs")), shape.get("required"));
+            }
+            assertEquals(JSON.valueToTree(List.of(0, 1, 2)), rated.at("/properties/score/enum"));
+            var refs = metric == CUSTOMER_COMMUNICATION ? List.of(REPLY) : List.of(REPLY, RECORD);
+            assertEquals(JSON.valueToTree(List.of(refs)), rated.at("/properties/refs/enum"));
+        }
+    }
+
+    @Test void richerExcerptsAllowOnlyMetricSpecificCitations() {
+        var schema = JudgeSchema.build(INPUT.excerpts().keySet());
+        String refs = "/anyOf/0/properties/refs/enum";
+        assertEquals(JSON.valueToTree(List.of(List.of(REPLY, RECORD), List.of(REPLY, DAMAGE),
+                List.of(REPLY, RECORD, DAMAGE))), definition(schema, ACCURACY).at(refs));
+        assertEquals(JSON.valueToTree(List.of(List.of(REPLY, REQUEST))), definition(schema, RELEVANCE).at(refs));
+        assertEquals(JSON.valueToTree(List.of(List.of(REPLY, DAMAGE))), definition(schema, UNSUPPORTED_DAMAGE).at(refs));
+        assertEquals(JSON.valueToTree(List.of(List.of(REPLY, RECORD), List.of(REPLY, ASSESSMENT),
+                List.of(REPLY, RECORD, ASSESSMENT))), definition(schema, CONSISTENCY).at(refs));
+    }
+
     @Test void requiresABoundedReplyAndSnapshotsItsInput() {
         assertThrows(IllegalArgumentException.class, () -> new JudgeInput(Map.of(RECORD, "Under review.")));
         assertThrows(IllegalArgumentException.class, () -> new JudgeInput(Map.of(REPLY, "a ".repeat(301))));
@@ -111,6 +159,8 @@ class MistralJudgeTest {
             "{\"score\":2,\"refs\":[]}", "{\"score\":2,\"refs\":[\"RECORD\"]}",
             "{\"score\":2,\"refs\":[\"REPLY\",\"REQUEST\"]}",
             "{\"score\":2,\"refs\":[\"REPLY\",\"INVENTED\"]}",
+            "{\"score\":2,\"refs\":[\"REPLY\",\"RECORD\",\"REQUEST\"]}",
+            "{\"score\":2,\"refs\":[\"RECORD\",\"REPLY\"]}",
             "{\"score\":2,\"refs\":[\"REPLY\",\"RECORD\",\"RECORD\"]}",
             "{\"score\":1,\"refs\":[\"REPLY\",\"RECORD\"],\"extra\":\"private\"}",
             "{\"score\":2,\"score\":0,\"refs\":[\"REPLY\",\"RECORD\"]}",
