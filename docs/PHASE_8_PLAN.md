@@ -1,0 +1,128 @@
+# Phase 8 — Java observability and AI evaluations
+
+**Step 8.1 only.** This roadmap covers Phases 8–12. All subsequent steps are planned.
+The next step is 8.2, subject to a separate request. No new commands, modules,
+services or datasets are available from this documentation change.
+
+## Roadmap
+
+| Phase | Question | Deliverable | Estimated hours |
+| --- | --- | --- | --- |
+| 8 | What did Java do, and was it correct? | Traced Java workflow and scored evaluations | 10–17 |
+| [9](PHASE_9_PLAN.md) | Can Python use the same tests? | Equivalent traces and scores | 5–8 |
+| [10](PHASE_10_PLAN.md) | Can we reproduce identical inputs? | Paired replay evidence for 100 scenarios | 6–10 |
+| [11](PHASE_11_PLAN.md) | When outcomes agree, did the agents take the same steps? | Comparison engine and reports | 4–6 |
+| [12](PHASE_12_PLAN.md) | Can another team reproduce the findings? | CI, guides and publication review | 3–5 |
+
+Allow roughly 28–46 hours in total. External quotas, approvals and cleanup can extend elapsed time.
+
+## 8.1 — Record scope and baseline
+
+Local branch `feature/agent-observability-evaluations` starts from `main` at `b50f55b`.
+It replaces the local name `feature/java-langfuse-evaluations`. Keep `v2.0.0` unchanged.
+Commit each validated step locally. Obtain separate approval for publishing, live access,
+spending, provisioning, teardown and any synthetic adjuster decision.
+
+The [Java migration record](JAVA_MIGRATION.md) documents 13 saved Python business-rule
+cases matched by Java. Separate runs demonstrated four agents and three handoffs.
+Those checks establish neither identical live tool paths nor a paired 100-claim result.
+Preserve [scripted local execution](JAVA_LOCAL.md), existing structured logs and
+[privacy controls](SECURITY.md). Use synthetic data and Mistral only.
+
+### Planned execution model
+
+- The local customer portal calls the Java runtime hosting the Google ADK workflow.
+  The adjuster portal handles human review separately. Preserve the six Maven modules
+  under [applications/java](../applications/java/pom.xml). Add `claims-observability`
+  for instrumentation and `claims-evals` for scoring, keeping test dependencies out of runtime images.
+- Embed OpenTelemetry in the JVMs. Send approved trace fields over HTTPS to Langfuse Cloud.
+  Keep operational logs local or in CloudWatch. Run offline scoring on the developer machine
+  and later in CI. Optional live inference and judging consume Mistral quota.
+- Share versioned fixtures, schemas and rubrics under `evaluations/`. Keep raw evidence
+  private and ignored. Use separate random run and trace identifiers to join scores to
+  executions. A conversation can span multiple requests and traces.
+
+## 8.2 — Configure Langfuse
+
+Verify Hobby access, region and remaining allowance. Create a dedicated project when
+authorized. Separate local, CI and AWS environments. Default `LANGFUSE_ENABLED` to false.
+Keep `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` in private
+local configuration. Verify a minimal synthetic trace reaches the intended project.
+No subscription upgrade or coupon redemption. Prove disabled mode works without keys.
+
+## 8.3 — Integrate OpenTelemetry
+
+Configure the Java SDK and OTLP exporter with bounded asynchronous queues, timeouts,
+retry limits and shutdown flushing. Propagate context across HTTP and asynchronous ADK
+work. Allowlist metadata before export. Exclude photos, free text, raw prompts, model
+responses, exception bodies, identifiers, headers and credentials. Test with a local
+capture endpoint and simulated exporter failure. Claims must still complete.
+
+## 8.4 — Trace a claim
+
+Trace portal requests, runtime invocations, `intake → assessment → escalation → reply`,
+handoffs, tool calls and model calls. Link later human review separately. Capture ordered
+events, safe argument and result summaries, status, retry category, duration, model,
+reported tokens and estimated cost when available. Preserve early exits and missing data.
+Inspect one synthetic walkthrough in Langfuse against the local workflow events. Confirm
+parentage, handoffs, redaction and failure visibility. Stop at review by default.
+
+## 8.5 — Establish the golden dataset
+
+Create `evaluations/datasets/golden-20.json`, `evaluations/schemas/` and
+`evaluations/rubrics/`. Give each scenario a stable ID, synthetic policy and vehicle,
+fixed clock, conversation turns, photo references, expected outcome, required or
+forbidden tools, permitted paths, coverage and pricing constraints. Include invalid
+inputs and ambiguous evidence. Have a reviewer confirm the answer key against business
+rules before running either implementation. Validate uniqueness and fixture integrity.
+
+## 8.6 — Score deterministic behavior
+
+Use Java 21, Maven and JUnit 5 to check policy and VIN matching, coverage, money and
+limits, tool arguments, handoff context, escalation and authorization. Test successful
+paths and expected early stops. Include deliberately wrong outputs to prove each
+evaluator catches failures. Record per-check results and reason codes. Require all
+critical safety and monetary checks to pass. A missing observation cannot count as a pass.
+
+## 8.7 — Add model and human evaluation
+
+Use a separate opt-in Mistral judge for accuracy, completeness, relevance, grounding,
+unsupported damage, consistency and customer communication. Score observable evidence
+only. Treat case content as untrusted data. Define anchored rubrics, structured scores
+and evidence references. Calibrate against independently labeled examples and flag
+disagreements for human review. Record reviewer feedback separately from claim approval.
+A judge cannot override business rules, approve claims or move money.
+
+## 8.8 — Automate offline experiments
+
+Run all 20 cases locally with scripted responses, no network and no secrets. Save
+per-case results, dataset revision, code revision, model and prompt versions, rubric
+version and failures. Compare with a reviewed baseline. Keep live Mistral runs and
+sanitized Langfuse uploads opt-in. Verify the runner detects a seeded regression.
+
+## 8.9 — Evaluate online
+
+Sample eligible completed runs asynchronously. Verify Langfuse-managed evaluator
+compatibility with Mistral and the allowed fields first. If insufficient, score locally
+in a bounded Java worker and export scores only. Limit requests, tokens, concurrency
+and retries. Deduplicate scores, record skipped cases and judge errors, and test
+that a disconnected evaluator cannot block or alter customer responses.
+
+## 8.10 — Inspect dashboards
+
+Group by environment, implementation, version and scenario. Show agent paths, tool
+duration, failures, token usage, estimated costs, unsupported claims and rubric scores.
+Compare experiments and reconcile a sample with the local evidence. Label unavailable metrics.
+
+## 8.11 — Validate Java
+
+Run positive and negative regression tests, redaction and outage checks, Docker smoke
+tests and repository security scans including Trivy and Gitleaks. Review exported payloads
+for synthetic canary leaks. Document a local walkthrough and troubleshooting steps.
+
+## 8.12 — Prepare AWS integration
+
+Plan scoped secret access for ECS Fargate and AgentCore, outbound HTTPS and configuration
+for both Terraform and CloudFormation. Validate templates, packaging, offline previews
+and cleanup coverage. Defer live acceptance to the [approved replay sequence](PHASE_10_PLAN.md)
+unless separately authorized. Record offline and live results separately.
