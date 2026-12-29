@@ -7,8 +7,10 @@ Python can reuse the same data later. Step 8.5 validates the files themselves.
 The [Java scorer](../applications/java/claims-evals/README.md) tests deterministic
 checks against hand-written observations in Step 8.6. Neither step executes these claims. The Java demo's built-in
 [offline model](../applications/java/agentcore-runtime/src/main/java/io/github/ynvbalu/claims/runtime/OfflineModel.java)
-handles a single scripted walkthrough. Running all 20 will need a separate
-runner that supplies each case's scripted responses.
+handles a single scripted walkthrough. Step 8.8 uses a separate
+[Java experiment](../applications/java/claims-experiments/README.md) for all 20 cases.
+Run `bash applications/java/claims-experiments/run.sh` from the repository root
+after preparing the local dependencies.
 
 Step 8.7 adds a [reply rubric](rubrics/judge-v1.md) and a [Java evaluation guide](../applications/java/claims-evals/README.md#judging-a-reply).
 The three short calibration examples are separate from the 20 golden claims.

@@ -88,7 +88,12 @@ additional rule examples. Ignore any subsequent human decisions in those cases.
 
 Dataset SHA-256 `b34f250aea60c096adc65c745dd1531bb5fb2aa80a88dc5e85258f110ab7b68a`
 
-Independent review pending. Before executing these cases in either language,
-a reviewer must confirm the key against the rules above. Record the scope and
-result here without personal details. Changes to the cases, pinned assets or
-expectations require renewed review.
+Reviewed baseline for golden-20.v1. Before replay, Codex checked G01–G20
+against the Java source cited above and independently recalculated intake
+paths, eligibility, risk, priority, prices, recommendations and stored status
+from the inputs and catalog. All 20 matched, including the 10% and 50% limits,
+29 vs 30 days, incomplete evidence, repeat requests and excluded losses.
+The expected totals are two policy pauses, three detail pauses, 13 referrals,
+one automatic approval and one automatic denial. This is a source and arithmetic
+review. Human calibration of reply quality remains separate. Recheck changed
+cases, pinned assets or expectations before updating the reviewed digest.

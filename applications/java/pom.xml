@@ -27,6 +27,17 @@
         <module>claims-evals</module>
     </modules>
 
+    <!-- Test-only consumers of the portal and runtime classes. Normal application builds stay unchanged. -->
+    <profiles>
+        <profile>
+            <id>offline-experiments</id>
+            <modules><module>claims-experiments</module></modules>
+            <properties>
+                <spring-boot.repackage.skip>true</spring-boot.repackage.skip>
+            </properties>
+        </profile>
+    </profiles>
+
     <!-- The pinned Boot parent manages compiler, Surefire, JUnit and Mockito versions. -->
     <properties>
         <java.version>21</java.version>

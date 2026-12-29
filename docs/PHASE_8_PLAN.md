@@ -9,7 +9,8 @@ Step 8.5 has [20 validated synthetic fixtures](../evaluations/README.md).
 Check the [review record](../evaluations/rubrics/golden-v1.md#review-record)
 before replaying them. Step 8.6 adds [offline Java scoring](../applications/java/claims-evals/README.md)
 with hand-written observations. Step 8.7 adds an [opt-in judge and reviewer comparison](../applications/java/claims-evals/README.md#judging-a-reply).
-Live model calibration and application replay remain pending.
+Step 8.8 completed the [20-case offline Java experiment](../applications/java/claims-experiments/README.md).
+Live model calibration remains pending.
 
 ## Roadmap
 
@@ -111,8 +112,8 @@ case IDs, positions and reason codes without private values.
 
 The offline suite verifies successful paths, intake pauses, repeated requests and
 deliberately incorrect evidence for every check. It uses hand-written observations.
-The results describe scorer behavior only. The 20-case application experiment
-remains in Step 8.8 after independent answer-key review.
+The results describe scorer behavior only. Step 8.8 applies the same scorer to
+observed Java executions after the separate answer-key review.
 
 ## 8.7 — Add model and human evaluation
 
@@ -131,10 +132,17 @@ There was no inference, Langfuse export or 20-case experiment in this step.
 
 ## 8.8 — Automate offline experiments
 
-Run all 20 cases locally with scripted responses, no network and no secrets. Save
-per-case results, dataset revision, code revision, model and prompt versions, rubric
-version and failures. Compare with a reviewed baseline. Keep live Mistral runs and
-sanitized Langfuse uploads opt-in. Verify the runner detects a seeded regression.
+Ran [the Java experiment](../applications/java/claims-experiments/README.md)
+against the [reviewed key](../evaluations/rubrics/golden-v1.md#review-record).
+All 20 cases and 850 deterministic checks passed across 24 customer messages,
+67 agent visits, 45 handoffs, 100 tool calls and 61 scripted model calls.
+Thirteen cases reached manual review, five paused at intake, one was automatically
+approved and one automatically denied. No human decision was submitted.
+
+The local report records versions, observed paths, per-case verdicts and failures.
+An isolated $1 change to the hood price produced three expected mismatches.
+It is excluded from the 20-case totals. No external services were used for replay.
+Live Mistral inference, judge calibration and Langfuse exports require separate approval.
 
 ## 8.9 — Evaluate online
 

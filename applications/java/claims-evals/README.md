@@ -19,7 +19,8 @@ mvn -o -B -ntp -f applications/java/pom.xml -pl claims-evals clean verify
 constructs independent, hand-written observations. [ClaimEvaluatorTest](src/test/java/io/github/ynvbalu/claims/evals/ClaimEvaluatorTest.java)
 checks valid examples, then changes individual facts and verifies specific failures.
 The tests read the dataset as a key only. They do not run these cases through Java or
-Python. Before an application replay, check the [independent review record](../../../evaluations/rubrics/golden-v1.md#review-record).
+Python. Step 8.8 runs the [offline Java experiment](../claims-experiments/README.md) separately.
+Before an application replay, check the [independent review record](../../../evaluations/rubrics/golden-v1.md#review-record).
 
 The ignored file `target/deterministic-checks.json` records scorer test examples.
 Failed examples are deliberate. The file contains case IDs, check names, verdicts,

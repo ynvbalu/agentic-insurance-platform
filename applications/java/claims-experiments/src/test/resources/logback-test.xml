@@ -1,0 +1,4 @@
+<configuration>
+    <!-- Keep request bodies and generated identities out of test reports. -->
+    <root level="OFF"/>
+</configuration>
