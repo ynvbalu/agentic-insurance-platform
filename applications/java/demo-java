@@ -93,6 +93,9 @@ def start(names):
                 cmd.append(f"--claims.runtime-port={APPS['runtime'][1]}")
             environment = {k: os.environ[k] for k in ("PATH", "HOME", "JAVA_HOME", "LANG", "TMPDIR")
                            if k in os.environ}
+            # Opt in explicitly. Each JVM reads the private file itself, never via command arguments.
+            if os.getenv("LANGFUSE_ENABLED") == "true":
+                environment["LANGFUSE_ENABLED"] = "true"
             if name == "runtime":
                 if args.live:
                     environment["MISTRAL_API_KEY"] = os.environ["MISTRAL_API_KEY"]

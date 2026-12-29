@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import io.github.ynvbalu.claims.core.storage.DocumentStore;
 import io.github.ynvbalu.claims.core.storage.DocumentStore.Key;
+import io.github.ynvbalu.claims.observability.ClaimsTelemetry;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.sdk.trace.export.SpanExporter;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -28,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CustomerHttpTest {
     private static final ObjectMapper JSON = new ObjectMapper();
+    private final AtomicReference<String> parent = new AtomicReference<>();
     private final AtomicReference<String> payload = new AtomicReference<>();
     private final AtomicReference<Boolean> signed = new AtomicReference<>();
     private HttpServer backend;
@@ -38,11 +42,27 @@ class CustomerHttpTest {
     private String session;
     private int port;
 
+    @Test
+    void loopbackClientForwardsOnlyAnEnabledParent() throws Exception {
+        try (var sdk = ClaimsTelemetry.create(ClaimsTelemetry.Service.CUSTOMER, SpanExporter.noop());
+             var active = RuntimeClient.local(port, sdk);
+             var disabled = RuntimeClient.local(port, ClaimsTelemetry.disabled());
+             var scope = sdk.check()) {
+            var current = Span.current().getSpanContext();
+            active.send(UUID.randomUUID(), new byte[0]);
+            assertEquals("00-" + current.getTraceId() + "-" + current.getSpanId() + "-"
+                    + current.getTraceFlags().asHex(), parent.get());
+            disabled.send(UUID.randomUUID(), new byte[0]);
+            assertNull(parent.get());
+        }
+    }
+
     @BeforeEach
     void start(@TempDir Path directory) throws Exception {
         backend = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         backend.createContext("/", request -> {
             try (request) {
+                parent.set(request.getRequestHeaders().getFirst("traceparent"));
                 String auth = request.getRequestHeaders().getFirst("Authorization");
                 signed.set(auth != null && auth.startsWith("AWS4-HMAC-SHA256 "));
                 payload.set(new String(request.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));

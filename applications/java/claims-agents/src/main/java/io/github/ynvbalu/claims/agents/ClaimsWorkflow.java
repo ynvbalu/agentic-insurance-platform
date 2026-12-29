@@ -11,6 +11,8 @@ import com.google.adk.runner.Runner;
 import com.google.adk.sessions.InMemorySessionService;
 import com.google.adk.sessions.Session;
 import com.google.adk.workflow.FunctionNodes;
+import com.google.adk.workflow.NodeBody;
+import io.opentelemetry.context.Context;
 import com.google.adk.workflow.RequestInput;
 import com.google.genai.types.FunctionResponse;
 import com.google.adk.workflow.Workflow;
@@ -96,9 +98,19 @@ public final class ClaimsWorkflow {
         this.lookup = lookup;
     }
 
+    // An ADK callback may run on a different thread. Capture per turn, never globally.
+    static <I, O> NodeBody<I, O> contextual(NodeBody<I, O> body) {
+        var captured = Context.current();
+        return (ctx, input) -> {
+            try (var scope = captured.makeCurrent()) {
+                return body.apply(ctx, input);
+            }
+        };
+    }
+
     private App application(Waiting pending, ClaimTools real, ClaimTrace trace) {
         var intake = FunctionNodes.builder(Claim.class, Handoff.class).name("intake")
-                .rerunOnResume(true).waitForOutput(true).body((ctx, original) -> {
+                .rerunOnResume(true).waitForOutput(true).body(contextual((ctx, original) -> {
             Claim claim = original;
             // ADK retains earlier answers too. Only consume the outstanding interrupt.
             if (pending != null) {
@@ -143,21 +155,21 @@ public final class ClaimsWorkflow {
                     (BigDecimal) coverage.get("limit_dollars"));
             return new Handoff("intake", facts, ask(text,
                     "Intake: summarize the reported incident for assessment.", facts, List.of()));
-        }).build();
-        var assessment = FunctionNodes.of("assessment", Handoff.class, Handoff.class, (ctx, in) ->
+        })).build();
+        var assessment = FunctionNodes.of("assessment", Handoff.class, Handoff.class, contextual((ctx, in) ->
                 real != null ? new Handoff("assessment", in.context(), assess(real, in.context().claim(), trace)) :
                 new Handoff("assessment", in.context(), ask(vision,
                         "Assessment: distinguish visible panel damage from reported symptoms. "
-                                + "Do not infer hidden damage.", in, in.context().claim().evidence())));
-        var escalation = FunctionNodes.of("escalation", Handoff.class, Handoff.class, (ctx, in) ->
+                                + "Do not infer hidden damage.", in, in.context().claim().evidence()))));
+        var escalation = FunctionNodes.of("escalation", Handoff.class, Handoff.class, contextual((ctx, in) ->
                 real != null ? new Handoff("escalation", in.context(), escalate(real, in, trace)) :
                 new Handoff("escalation", in.context(), ask(text,
                         "Escalation: summarize the assessment and explain why an adjuster must review it.",
-                        in, List.of())));
-        var reply = FunctionNodes.of("reply", Handoff.class, String.class, (ctx, in) ->
+                        in, List.of()))));
+        var reply = FunctionNodes.of("reply", Handoff.class, String.class, contextual((ctx, in) ->
                 real != null ? acknowledge(in, trace) :
                 ask(text, "Reply: acknowledge the customer's claim and state that adjuster review is pending. "
-                        + "Omit internal details.", in, List.of()));
+                        + "Omit internal details.", in, List.of())));
         var graph = Workflow.builder().name("claims_workflow")
                 .edges(g -> g.fromStart().chain(intake, assessment, escalation, reply)).build();
         return App.builder().name(APP).rootNode(graph).build();

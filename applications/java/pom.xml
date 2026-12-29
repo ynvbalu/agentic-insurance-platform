@@ -18,6 +18,7 @@
 
     <modules>
         <module>claims-core</module>
+        <module>claims-observability</module>
         <module>claims-agents</module>
         <module>portal-common</module>
         <module>customer-portal</module>

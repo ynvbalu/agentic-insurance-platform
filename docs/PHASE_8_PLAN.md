@@ -1,8 +1,10 @@
 # Phase 8 — Java observability and AI evaluations
 
-**Steps 8.1 and 8.2 complete locally.** The [Java connection check](JAVA_LOCAL.md#optional-langfuse-connection-check)
-was verified with one synthetic trace in the local environment on Langfuse
-Cloud Hobby. Application instrumentation begins in Step 8.3 and is still pending.
+**Steps 8.1–8.3 complete locally.** The [connection check](JAVA_LOCAL.md#optional-langfuse-connection-check)
+sent one synthetic trace to Langfuse Cloud Hobby in Step 8.2. The
+[Java SDK tests](JAVA_LOCAL.md#local-opentelemetry-sdk-step-83) in Step 8.3
+used a local receiver. Step 8.4 is pending. No claim, agent or tool spans
+are emitted automatically yet.
 
 ## Roadmap
 
@@ -32,9 +34,9 @@ Preserve [scripted local execution](JAVA_LOCAL.md), existing structured logs and
 ### Planned execution model
 
 - The local customer portal calls the Java runtime hosting the Google ADK workflow.
-  The adjuster portal handles human review separately. Preserve the six Maven modules
-  under [applications/java](../applications/java/pom.xml). Add `claims-observability`
-  for instrumentation and `claims-evals` for scoring, keeping test dependencies out of runtime images.
+  The adjuster portal handles human review separately. Preserve the six original Maven modules
+  under [applications/java](../applications/java/pom.xml). Use `claims-observability`
+  for instrumentation and plan `claims-evals` for scoring, keeping test dependencies out of runtime images.
 - Embed OpenTelemetry in the JVMs. Send approved trace fields over HTTPS to Langfuse Cloud.
   Keep operational logs local or in CloudWatch. Run offline scoring on the developer machine
   and later in CI. Optional live inference and judging consume Mistral quota.
@@ -55,11 +57,11 @@ credentials and labels. No subscription upgrade or coupon is required.
 
 ## 8.3 — Integrate OpenTelemetry
 
-Configure the Java SDK and OTLP exporter with bounded asynchronous queues, timeouts,
-retry limits and shutdown flushing. Propagate context across HTTP and asynchronous ADK
-work. Allowlist metadata before export. Exclude photos, free text, raw prompts, model
-responses, exception bodies, identifiers, headers and credentials. Test with a local
-capture endpoint and simulated exporter failure. Claims must still complete.
+Added a private SDK per application with bounded batch export, timeouts, retry
+limits and shutdown draining. Verified W3C parent propagation over local HTTP
+and context restoration across ADK callbacks. The loopback capture kept fixed
+labels and excluded synthetic private values. A scripted claim reached pending
+review with a failing exporter. No application logs or credentials were exported.
 
 ## 8.4 — Trace a claim
 

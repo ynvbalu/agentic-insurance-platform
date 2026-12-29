@@ -9,6 +9,11 @@ import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import io.github.ynvbalu.claims.observability.ClaimsTelemetry;
+import io.github.ynvbalu.claims.observability.TraceHeaders;
+import jakarta.servlet.Filter;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 
 import javax.imageio.ImageIO;
@@ -19,6 +24,25 @@ import java.nio.file.Path;
 
 @SpringBootApplication
 public class RuntimeApplication {
+    @Bean(destroyMethod = "close")
+    ClaimsTelemetry telemetry() {
+        return ClaimsTelemetry.local(ClaimsTelemetry.Service.RUNTIME);
+    }
+
+    @Bean
+    FilterRegistrationBean<Filter> invocationContext(ClaimsTelemetry telemetry) {
+        FilterRegistrationBean<Filter> registration = new FilterRegistrationBean<>();
+        registration.setEnabled(telemetry.enabled());
+        registration.addUrlPatterns("/invocations");
+        registration.setFilter((request, response, chain) -> {
+            var http = (HttpServletRequest) request;
+            try (var scope = TraceHeaders.receive(http.getHeader(TraceHeaders.PARENT))) {
+                chain.doFilter(request, response);
+            }
+        });
+        return registration;
+    }
+
     public static void main(String[] args) {
         SpringApplication.run(RuntimeApplication.class, args);
     }

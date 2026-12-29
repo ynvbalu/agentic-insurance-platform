@@ -9,6 +9,10 @@ import com.google.genai.types.Content;
 import com.google.genai.types.Part;
 import io.reactivex.rxjava3.core.Flowable;
 import org.junit.jupiter.api.Test;
+import com.google.adk.workflow.NodeBody;
+import io.opentelemetry.context.Context;
+import io.opentelemetry.context.ContextKey;
+import java.util.concurrent.Executors;
 
 import java.util.List;
 import java.util.Optional;
@@ -18,6 +22,24 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ClaimsWorkflowTest {
+    @Test
+    void restoresContextWhenAdkReusesAWorkerEvenAfterFailure() throws Exception {
+        var key = ContextKey.<String>named("synthetic-turn");
+        NodeBody<String, String> callback;
+        try (var scope = Context.current().with(key, "first").makeCurrent()) {
+            callback = ClaimsWorkflow.contextual((ctx, input) -> {
+                if (input.isEmpty()) throw new IllegalStateException();
+                return Context.current().get(key);
+            });
+        }
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            assertEquals("first", worker.submit(() -> callback.apply(null, "sample")).get());
+            worker.submit(() -> assertThrows(IllegalStateException.class,
+                    () -> callback.apply(null, ""))).get();
+            assertNull(worker.submit(() -> Context.current().get(key)).get());
+        }
+    }
+
     static final ClaimsWorkflow.Claim CLAIM = new ClaimsWorkflow.Claim("CLM-A1234567", "POL-A1234567",
             "collision", "Front impact with suspension noise.", SamplePhotos.REFS);
 

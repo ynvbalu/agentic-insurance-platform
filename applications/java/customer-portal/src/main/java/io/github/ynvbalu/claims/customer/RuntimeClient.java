@@ -1,5 +1,7 @@
 package io.github.ynvbalu.claims.customer;
 
+import io.github.ynvbalu.claims.observability.ClaimsTelemetry;
+import io.github.ynvbalu.claims.observability.TraceHeaders;
 import software.amazon.awssdk.core.SdkBytes;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
@@ -22,17 +24,19 @@ interface RuntimeClient extends AutoCloseable {
     @Override
     default void close() {}
 
-    static RuntimeClient local(int port) {
+    static RuntimeClient local(int port, ClaimsTelemetry telemetry) {
         if (port < 1 || port > 65535) throw new IllegalArgumentException("Invalid local port");
         var endpoint = URI.create("http://127.0.0.1:" + port + "/invocations");
         var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
         return new RuntimeClient() {
             @Override
             public Response send(UUID session, byte[] data) throws IOException, InterruptedException {
-                var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(300))
+                var builder = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(300))
                         .header("Content-Type", "application/json")
                         .header("X-Amzn-Bedrock-AgentCore-Runtime-Session-Id", session.toString())
-                        .POST(HttpRequest.BodyPublishers.ofByteArray(data)).build();
+                        .POST(HttpRequest.BodyPublishers.ofByteArray(data));
+                if (telemetry.enabled()) TraceHeaders.inject(builder);
+                var request = builder.build();
                 var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
                 return new Response(response.statusCode(), response.body());
             }

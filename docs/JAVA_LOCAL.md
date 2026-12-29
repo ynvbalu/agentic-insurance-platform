@@ -149,7 +149,7 @@ exclude exception messages, customer data, credentials and raw evidence.
 ## Optional Langfuse connection check
 
 Step 8.2 tests connectivity from the Mac with one synthetic Java request.
-The portals and ADK agents have no exporter at this stage. The check
+This standalone check
 uses the JDK HTTP client and one fixed OTLP JSON sample. It sends no
 claim, photo, model request or application logs. Normal Maven tests run
 the offline configuration tests only.
@@ -208,6 +208,52 @@ at the current time. Its one-millisecond duration is synthetic. If the request
 times out, check Tracing before repeating it. For HTTP 401 or 403 verify the
 region, project ID, role and expiry privately. For HTTP 429 check remaining
 allowance and throttling before retrying. Do not enable HTTP header logging.
+
+### Local OpenTelemetry SDK (Step 8.3)
+
+The explicit Step 8.2 probe above uses one fixed JSON request. The
+[shared SDK module](../applications/java/claims-observability/pom.xml)
+uses OTLP/HTTP protobuf. Its local test receiver binds only to loopback
+and uses no real credentials. From `applications/java`, run the following
+with cached Maven dependencies.
+
+~~~sh
+LANGFUSE_ENABLED=false mvn -o -B -ntp -pl claims-observability test
+LANGFUSE_ENABLED=false mvn -o -B -ntp clean verify
+~~~
+
+The first suite verifies redaction, shutdown delivery, disabled mode,
+context propagation, saturation and simulated outages. Expect a deliberate
+queue overflow and HTTP 503 warning. Full verification also exercises the
+portal client, runtime filter, ADK callbacks and a scripted claim reaching
+review during export failure. Neither command needs Langfuse Cloud.
+
+**Where to follow the code**
+
+1. [The local launcher](../applications/java/demo-java) passes only the tracing
+   opt-in flag to the three Java processes. Leave it unset for normal runs.
+   To opt in after configuring the private file, prefix the start command with
+   `LANGFUSE_ENABLED=true`. Repeat that prefix for a runtime restart. The flag
+   enables SDK configuration only. Automatic claim and agent spans are pending.
+2. Each Spring Boot service owns a private [ClaimsTelemetry](../applications/java/claims-observability/src/main/java/io/github/ynvbalu/claims/observability/ClaimsTelemetry.java)
+   bean. Local mode reads `.local/langfuse.env` only on opt-in. Invalid settings
+   disable tracing with a generic warning. AWS-backed storage disables this path.
+   The SDK is never registered globally with ADK.
+3. Given an active span, the [loopback client](../applications/java/customer-portal/src/main/java/io/github/ynvbalu/claims/customer/RuntimeClient.java)
+   sends only the W3C `traceparent` propagation field. The [runtime filter](../applications/java/agentcore-runtime/src/main/java/io/github/ynvbalu/claims/runtime/RuntimeApplication.java)
+   scopes the parent to `/invocations`. [ClaimsWorkflow](../applications/java/claims-agents/src/main/java/io/github/ynvbalu/claims/agents/ClaimsWorkflow.java)
+   captures the turn context and restores it around each asynchronous node callback.
+   Trace IDs link operations and never authorize requests.
+4. [SafeExporter](../applications/java/claims-observability/src/main/java/io/github/ynvbalu/claims/observability/SafeExporter.java)
+   permits fixed connectivity labels, service identity, timing, status codes
+   and trace relationships. Dynamic names, events, links, status descriptions,
+   custom attributes and trace state are discarded. Application logs stay separate.
+5. Each process queues up to 256 spans. The batch processor sends up to 32
+   at a time with a 500 ms schedule delay and a three-second export wait.
+   The HTTP client uses a 500 ms connection timeout, a two-second request timeout
+   and at most two attempts for retryable errors. Overflow drops telemetry.
+   Shutdown waits up to five seconds for the SDK to drain. Never retry a claim
+   because a trace is missing.
 
 ## Optional live model
 

@@ -12,6 +12,9 @@ import io.github.ynvbalu.claims.core.ClaimService;
 import io.github.ynvbalu.claims.core.storage.DocumentStore.Key;
 import io.github.ynvbalu.claims.core.storage.LocalPhotoStore;
 import io.github.ynvbalu.claims.core.storage.SqliteStore;
+import io.github.ynvbalu.claims.observability.ClaimsTelemetry;
+import io.opentelemetry.sdk.trace.export.SpanExporter;
+import io.opentelemetry.sdk.common.CompletableResultCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -23,6 +26,7 @@ import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class ServiceWorkflowTest {
     private static final Key PACKAGE = new Key("escalations", "CLM-X");
@@ -108,6 +112,27 @@ class ServiceWorkflowTest {
                 workflow.turn("alice", "sample", confirmed, null, null).result());
         assertTrue(store.read(PACKAGE).isPresent());
         for (var call : calls) assertFalse(call.toString().toUpperCase().contains("DEMO-1"));
+    }
+
+    @Test
+    void exporterFailureCannotRepeatOrBlockClaim() throws Exception {
+        var failed = new java.util.concurrent.CountDownLatch(1);
+        var exporter = mock(SpanExporter.class);
+        when(exporter.shutdown()).thenReturn(CompletableResultCode.ofSuccess());
+        when(exporter.export(anyCollection())).thenAnswer(invocation -> {
+            failed.countDown();
+            return CompletableResultCode.ofFailure();
+        });
+        try (var sdk = ClaimsTelemetry.create(ClaimsTelemetry.Service.RUNTIME, exporter)) {
+            sdk.check().close();
+            assertTrue(failed.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            try (var scope = sdk.check()) {
+                assertInstanceOf(ClaimsWorkflow.Completed.class, run("collision"));
+            }
+        }
+        assertEquals(4, calls.size());
+        assertTrue(store.read(PACKAGE).isPresent());
+        assertEquals(Map.of("status", "pending_review"), workflow.customerOutcome("alice", "CLM-X"));
     }
 
     @Test

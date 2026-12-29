@@ -6,6 +6,7 @@ import io.github.ynvbalu.claims.portal.PortalStorage;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import io.github.ynvbalu.claims.observability.ClaimsTelemetry;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
@@ -15,6 +16,11 @@ import java.util.UUID;
 @SpringBootApplication
 @Import({PortalStorage.class, PortalSecurity.class})
 public class AdjusterApplication {
+    @Bean(destroyMethod = "close")
+    ClaimsTelemetry telemetry() {
+        return ClaimsTelemetry.local(ClaimsTelemetry.Service.ADJUSTER);
+    }
+
     public static void main(String[] args) {
         SpringApplication.run(AdjusterApplication.class, args);
     }

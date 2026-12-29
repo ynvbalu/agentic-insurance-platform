@@ -9,6 +9,9 @@ import com.google.genai.types.Part;
 import io.github.ynvbalu.claims.agents.ClaimsWorkflow;
 import io.github.ynvbalu.claims.agents.PolicyTools;
 import io.reactivex.rxjava3.core.Flowable;
+import io.github.ynvbalu.claims.observability.ClaimsTelemetry;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.sdk.trace.export.SpanExporter;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -38,6 +41,7 @@ class RuntimeHttpTest {
     private DurableTurns turns;
 
     static class Stub extends BaseLlm {
+        final List<String> traceIds = new java.util.concurrent.CopyOnWriteArrayList<>();
         final AtomicInteger calls = new AtomicInteger();
         volatile RuntimeException failure;
         volatile String mime;
@@ -46,6 +50,7 @@ class RuntimeHttpTest {
 
         @Override
         public Flowable<LlmResponse> generateContent(LlmRequest request, boolean stream) {
+            traceIds.add(Span.current().getSpanContext().getTraceId());
             calls.incrementAndGet();
             if (failure != null) return Flowable.error(failure);
             for (var part : request.contents().getFirst().parts().orElseThrow()) {
@@ -60,6 +65,11 @@ class RuntimeHttpTest {
     }
 
     static class Fixture {
+        @Bean @Primary
+        ClaimsTelemetry testTelemetry() {
+            return ClaimsTelemetry.create(ClaimsTelemetry.Service.RUNTIME, SpanExporter.noop());
+        }
+
         @Bean Stub model() { return new Stub(); }
 
         @Bean @Primary
@@ -91,6 +101,7 @@ class RuntimeHttpTest {
         session = turns.open(OWNER, CLAIM);
         model.failure = null;
         model.calls.set(0);
+        model.traceIds.clear();
         model.mime = null;
     }
 
@@ -113,6 +124,19 @@ class RuntimeHttpTest {
         assertEquals(status, response.statusCode(), response.body());
         assertFalse(response.body().contains("private"));
         return JSON.readTree(response.body());
+    }
+
+    @Test
+    void traceparentReachesAllFourAdkCallbacks() throws Exception {
+        String trace = UUID.randomUUID().toString().replace("-", "");
+        var request = HttpRequest.newBuilder(URI.create(base + "/invocations"))
+                .header("Content-Type", "application/json")
+                .header("traceparent", "00-" + trace + "-1234567890abcdef-01")
+                .POST(HttpRequest.BodyPublishers.ofString(body().toString())).build();
+        var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, response.statusCode());
+        assertEquals("pending_review", JSON.readTree(response.body()).at("/outcome/status").asText());
+        assertEquals(Collections.nCopies(4, trace), model.traceIds);
     }
 
     @Test
