@@ -5,7 +5,9 @@ sent one synthetic trace to Langfuse Cloud Hobby in Step 8.2. The
 [Java SDK tests](JAVA_LOCAL.md#local-opentelemetry-sdk-step-83) in Step 8.3
 used a local receiver. In Step 8.4, one opt-in [Java submission trace](JAVA_LOCAL.md#tracing-a-java-claim-step-84)
 was verified in the same Hobby project. Export remains off by default.
-The golden dataset and scoring are pending.
+Step 8.5 has [20 validated synthetic fixtures](../evaluations/README.md).
+Check the [review record](../evaluations/rubrics/golden-v1.md#review-record)
+before replaying them. Scoring is pending.
 
 ## Roadmap
 
@@ -83,12 +85,19 @@ sent to Langfuse.
 
 ## 8.5 — Establish the golden dataset
 
-Create `evaluations/datasets/golden-20.json`, `evaluations/schemas/` and
-`evaluations/rubrics/`. Give each scenario a stable ID, synthetic policy and vehicle,
-fixed clock, conversation turns, photo references, expected outcome, required or
-forbidden tools, permitted paths, coverage and pricing constraints. Include invalid
-inputs and ambiguous evidence. Have a reviewer confirm the answer key against business
-rules before running either implementation. Validate uniqueness and fixture integrity.
+Created [20 golden cases](../evaluations/datasets/golden-20.json) with stable IDs,
+a fixed clock, policies and vehicles, ordered customer turns, photo references,
+scripted observations and expected outcomes. Seven paths define agent order,
+required and forbidden tools, model calls and early stops. Cases include
+invalid input, ambiguous evidence, policy and pricing boundaries, duplicate
+requests and an attempt to bypass review.
+
+The [offline checks](../evaluations/README.md#validate-locally) validate the
+[schema](../evaluations/schemas/golden-20.schema.json), uniqueness, references,
+catalog arithmetic and asset integrity. Check the [answer key and review status](../evaluations/rubrics/golden-v1.md)
+before any execution. A reviewer must confirm it against the business rules
+before either implementation runs the cases. No claim replay or scoring was
+performed in this step.
 
 ## 8.6 — Score deterministic behavior
 

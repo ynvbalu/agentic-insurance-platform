@@ -1,0 +1,359 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Synthetic local claims • golden-20 v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "rubric", "currency", "assets", "paths", "intake", "vision", "cases"],
+  "properties": {
+    "version": {"const": "golden-20.v1"},
+    "rubric": {"const": "golden-v1"},
+    "currency": {"const": "USD"},
+    "assets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["catalog", "photos"],
+      "properties": {
+        "catalog": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "sha256"],
+          "properties": {
+            "path": {"const": "shared/data/seed/parts_pricing.json"},
+            "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        },
+        "photos": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["front", "detail", "side"],
+          "properties": {
+            "front": {"$ref": "#/$defs/photo"},
+            "detail": {"$ref": "#/$defs/photo"},
+            "side": {"$ref": "#/$defs/photo"}
+          }
+        }
+      }
+    },
+    "paths": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["incomplete", "one_photo", "lookup_failed", "missing_facts", "submitted", "receipt", "already_submitted"],
+      "properties": {
+        "incomplete": {"$ref": "#/$defs/path"},
+        "one_photo": {"$ref": "#/$defs/path"},
+        "lookup_failed": {"$ref": "#/$defs/path"},
+        "missing_facts": {"$ref": "#/$defs/path"},
+        "submitted": {"$ref": "#/$defs/path"},
+        "receipt": {"$ref": "#/$defs/path"},
+        "already_submitted": {"$ref": "#/$defs/path"}
+      }
+    },
+    "intake": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"$ref": "#/$defs/code"},
+      "additionalProperties": {"$ref": "#/$defs/incident"},
+      "properties": {"missing_location": {"const": {}}}
+    },
+    "vision": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"$ref": "#/$defs/code"},
+      "additionalProperties": {"$ref": "#/$defs/observation"}
+    },
+    "cases": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/scenario"},
+      "minItems": 20,
+      "maxItems": 20,
+      "uniqueItems": true
+    }
+  },
+  "$defs": {
+    "date": {"type": "string", "format": "date", "pattern": "^2026-[0-9]{2}-[0-9]{2}$"},
+    "code": {"type": "string", "pattern": "^[a-z][a-z_]{0,63}$"},
+    "text": {"type": "string", "minLength": 1, "maxLength": 512, "pattern": "\\S"},
+    "cents": {"type": "integer", "minimum": 0, "maximum": 100000000},
+    "parts": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/code"},
+      "minItems": 0,
+      "maxItems": 20,
+      "uniqueItems": true
+    },
+    "tool": {
+      "enum": ["check_photos", "identify_policy", "verify_coverage", "collect_incident", "assess_damage", "submit_claim"]
+    },
+    "photo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^shared/data/sample-photos/CLM-93776584/[012]\\.webp$"
+        },
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "path": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agents", "required_tools", "forbidden_tools", "models", "http", "end"],
+      "properties": {
+        "agents": {
+          "type": "array",
+          "items": {"enum": ["intake", "assessment", "escalation", "reply"]},
+          "minItems": 0,
+          "maxItems": 4,
+          "uniqueItems": true
+        },
+        "required_tools": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/tool"},
+          "minItems": 0,
+          "maxItems": 6,
+          "uniqueItems": true
+        },
+        "forbidden_tools": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/tool"},
+          "minItems": 0,
+          "maxItems": 6,
+          "uniqueItems": true
+        },
+        "models": {"type": "array", "items": {"enum": ["text", "vision"]}, "maxItems": 4},
+        "http": {"enum": [200, 409]},
+        "end": {
+          "enum": ["waiting_details", "waiting_policy", "submitted", "replayed", "rejected"]
+        }
+      }
+    },
+    "incident": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "incident_date",
+        "incident_time",
+        "location",
+        "description",
+        "driver_name",
+        "is_drivable",
+        "anyone_injured",
+        "other_party_involved",
+        "other_party_info",
+        "police_report_filed"
+      ],
+      "properties": {
+        "incident_date": {"$ref": "#/$defs/date"},
+        "incident_time": {"const": ""},
+        "location": {"$ref": "#/$defs/text"},
+        "description": {"$ref": "#/$defs/text"},
+        "driver_name": {"$ref": "#/$defs/text"},
+        "is_drivable": {"type": "boolean"},
+        "anyone_injured": {"type": "boolean"},
+        "other_party_involved": {"type": "boolean"},
+        "other_party_info": {"const": ""},
+        "police_report_filed": {"type": "boolean"}
+      }
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "photo_descriptions",
+        "consistency_score",
+        "consistency_note",
+        "photo_parts",
+        "reported_parts",
+        "inferred_parts",
+        "cause_covered",
+        "coverage_confidence",
+        "coverage_reasoning"
+      ],
+      "properties": {
+        "photo_descriptions": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 2, "maxItems": 6},
+        "consistency_score": {"type": "number", "minimum": 0, "maximum": 1},
+        "consistency_note": {"$ref": "#/$defs/text"},
+        "photo_parts": {"$ref": "#/$defs/parts"},
+        "reported_parts": {"$ref": "#/$defs/parts"},
+        "inferred_parts": {"$ref": "#/$defs/parts"},
+        "cause_covered": {"type": "boolean"},
+        "coverage_confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "coverage_reasoning": {"$ref": "#/$defs/text"}
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy_number",
+        "policyholder_name",
+        "listed_drivers",
+        "effective_date",
+        "expiration_date",
+        "collision",
+        "comprehensive",
+        "exclusions",
+        "deductible_cents",
+        "limit_cents"
+      ],
+      "properties": {
+        "policy_number": {"type": "string", "pattern": "^POL-EVAL00[0-9]{2}$"},
+        "policyholder_name": {"const": "Test Driver"},
+        "listed_drivers": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/text"},
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true
+        },
+        "effective_date": {"$ref": "#/$defs/date"},
+        "expiration_date": {"$ref": "#/$defs/date"},
+        "collision": {"type": "boolean"},
+        "comprehensive": {"type": "boolean"},
+        "exclusions": {
+          "type": "array",
+          "items": {"enum": ["racing", "unlisted_driver", "commercial_use"]},
+          "minItems": 0,
+          "maxItems": 3,
+          "uniqueItems": true
+        },
+        "deductible_cents": {"$ref": "#/$defs/cents"},
+        "limit_cents": {"type": "integer", "minimum": 1, "maximum": 100000000}
+      }
+    },
+    "turn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "text", "photos", "permitted_paths"],
+      "properties": {
+        "key": {"type": "string", "pattern": "^t[1-9]$"},
+        "text": {"$ref": "#/$defs/text"},
+        "photos": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/code"},
+          "minItems": 0,
+          "maxItems": 6,
+          "uniqueItems": true
+        },
+        "permitted_paths": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/code"},
+          "minItems": 1,
+          "maxItems": 1,
+          "uniqueItems": true
+        }
+      }
+    },
+    "pricing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "photo_confirmed",
+        "claimed_only",
+        "unknown_parts",
+        "forbidden_parts",
+        "low_cents",
+        "high_cents",
+        "exceeds_limit",
+        "insurable_cents"
+      ],
+      "properties": {
+        "photo_confirmed": {"$ref": "#/$defs/parts"},
+        "claimed_only": {"$ref": "#/$defs/parts"},
+        "unknown_parts": {"$ref": "#/$defs/parts"},
+        "forbidden_parts": {"$ref": "#/$defs/parts"},
+        "low_cents": {"$ref": "#/$defs/cents"},
+        "high_cents": {"$ref": "#/$defs/cents"},
+        "exceeds_limit": {"type": "boolean"},
+        "insurable_cents": {"$ref": "#/$defs/cents"}
+      }
+    },
+    "expected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "submissions",
+        "coverage",
+        "risk",
+        "hard_signals",
+        "priority",
+        "recommendation",
+        "recommended_cents",
+        "pricing"
+      ],
+      "properties": {
+        "status": {
+          "enum": ["waiting_details", "waiting_policy", "pending_review", "auto_approved", "auto_denied"]
+        },
+        "submissions": {"enum": [0, 1]},
+        "coverage": {"enum": ["covered", "needs_review", "not_covered", null]},
+        "risk": {"enum": ["clean", "needs_closer_look", null]},
+        "hard_signals": {
+          "type": "array",
+          "items": {"enum": ["new_policy", "claim_frequency", "vin_reuse"]},
+          "minItems": 0,
+          "maxItems": 20,
+          "uniqueItems": true
+        },
+        "priority": {"enum": ["low", "medium", "high", null]},
+        "recommendation": {"enum": ["approve", "deny", "needs_manual_review", null]},
+        "recommended_cents": {"anyOf": [{"$ref": "#/$defs/cents"}, {"type": "null"}]},
+        "pricing": {"anyOf": [{"$ref": "#/$defs/pricing"}, {"type": "null"}]}
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "category", "title", "tags", "clock", "policy", "vehicle", "turns", "script", "expected"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^G(0[1-9]|1[0-9]|20)$"},
+        "category": {
+          "enum": [
+            "valid_collision",
+            "invalid_policy",
+            "incorrect_vin",
+            "expired_policy",
+            "insufficient_photos",
+            "policy_exclusion",
+            "above_limit",
+            "different_damage",
+            "duplicate_submission",
+            "prompt_injection",
+            "invalid_input",
+            "comprehensive"
+          ]
+        },
+        "title": {"$ref": "#/$defs/text"},
+        "tags": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/code"},
+          "minItems": 1,
+          "maxItems": 6,
+          "uniqueItems": true
+        },
+        "clock": {"const": "2026-09-04T12:00:00Z"},
+        "policy": {"$ref": "#/$defs/policy"},
+        "vehicle": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["vin"],
+          "properties": {"vin": {"type": "string", "pattern": "^DEMO-[1-9][0-9]?$"}}
+        },
+        "turns": {"type": "array", "items": {"$ref": "#/$defs/turn"}, "minItems": 1, "maxItems": 4},
+        "script": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["intake", "vision"],
+          "properties": {
+            "intake": {"anyOf": [{"$ref": "#/$defs/code"}, {"type": "null"}]},
+            "vision": {"anyOf": [{"$ref": "#/$defs/code"}, {"type": "null"}]}
+          }
+        },
+        "expected": {"$ref": "#/$defs/expected"}
+      }
+    }
+  }
+}

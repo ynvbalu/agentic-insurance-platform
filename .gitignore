@@ -248,6 +248,9 @@ id_ed25519*
 *.json
 !/shared/contracts/claims-v1.json
 !/shared/contracts/portal-v1.json
+# Only the shared synthetic scenario pack and its closed schema.
+!/evaluations/datasets/golden-20.json
+!/evaluations/schemas/golden-20.schema.json
 # The reviewed example uses bundled images and omits model signatures.
 !/applications/python/agent/insurance_claim_agent/eval_set_1.evalset.json
 # Only the bundled demo fixtures below are public. Keep new uploads local.
