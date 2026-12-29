@@ -8,7 +8,8 @@ was verified in the same Hobby project. Export remains off by default.
 Step 8.5 has [20 validated synthetic fixtures](../evaluations/README.md).
 Check the [review record](../evaluations/rubrics/golden-v1.md#review-record)
 before replaying them. Step 8.6 adds [offline Java scoring](../applications/java/claims-evals/README.md)
-with hand-written observations. Model judging and application replay are pending.
+with hand-written observations. Step 8.7 adds an [opt-in judge and reviewer comparison](../applications/java/claims-evals/README.md#judging-a-reply).
+Live model calibration and application replay remain pending.
 
 ## Roadmap
 
@@ -115,12 +116,18 @@ remains in Step 8.8 after independent answer-key review.
 
 ## 8.7 — Add model and human evaluation
 
-Use a separate opt-in Mistral judge for accuracy, completeness, relevance, grounding,
-unsupported damage, consistency and customer communication. Score observable evidence
-only. Treat case content as untrusted data. Define anchored rubrics, structured scores
-and evidence references. Calibrate against independently labeled examples and flag
-disagreements for human review. Record reviewer feedback separately from claim approval.
-A judge cannot override business rules, approve claims or move money.
+Added a standalone Java Mistral judge for accuracy, completeness, relevance,
+grounding, unsupported damage, consistency and customer communication.
+The [rubric](../evaluations/rubrics/judge-v1.md) defines the 0–2 anchors.
+The judge receives only reviewed synthetic excerpts as untrusted data. Each
+score requires evidence references. Insufficient evidence yields an abstention.
+Reviewer labels are separate from score reports and claim approval. The judge
+has no access to claim tools, deterministic verdicts or payment operations.
+
+Offline tests compared scripted outputs to fixed reference labels for three
+short examples. A seeded disagreement and an abstention both triggered review.
+Independent human calibration with live Mistral remains pending separate approval.
+There was no inference, Langfuse export or 20-case experiment in this step.
 
 ## 8.8 — Automate offline experiments
 

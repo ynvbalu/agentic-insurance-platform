@@ -10,6 +10,10 @@ checks against hand-written observations in Step 8.6. Neither step executes thes
 handles a single scripted walkthrough. Running all 20 will need a separate
 runner that supplies each case's scripted responses.
 
+Step 8.7 adds a [reply rubric](rubrics/judge-v1.md) and a [Java evaluation guide](../applications/java/claims-evals/README.md#judging-a-reply).
+The three short calibration examples are separate from the 20 golden claims.
+Keep reference labels and any human feedback out of model requests.
+
 ## Validate locally
 
 From the repository root, use the [existing locked environment](../docs/LOCAL_SETUP.md#offline-validation)

@@ -1,9 +1,10 @@
-# Deterministic Java evaluations
+# Java evaluations
 
+Step 8.7 adds an [optional Mistral judge and review process](#judging-a-reply).
 Step 8.6 scores a supplied observation against the [shared v1 answer key](../../../evaluations/README.md).
 This library runs outside the portals and the agent runtime. Its only application dependency
 is Jackson. Unit tests use Java 21 and JUnit Jupiter 5.12.2. The version override is local
-to this module. No client credentials, network, live model or Langfuse project are needed.
+to this module. Offline checks need no credentials, network, live model or Langfuse project.
 
 ## Run the checks
 
@@ -91,3 +92,73 @@ Keep the raw observation in memory. Do not upload it.
 
 These checks assess recorded behavior. They cannot authorize a decision, verify
 unseen access controls or judge the quality of free-text explanations.
+
+## Judging a reply
+
+The [rubric](../../../evaluations/rubrics/judge-v1.md) is the packaged system
+prompt. The [Mistral judge](src/main/java/io/github/ynvbalu/claims/evals/MistralJudge.java)
+uses the same prompt in scripted tests and optional live requests. Bump the
+rubric version for scoring changes and prompt version for instruction changes.
+The requested model is a moving alias. Record a resolved model revision separately
+if available before comparing live runs across dates.
+
+### Offline walkthrough
+
+Run the Maven command above and inspect these ignored files in the module's
+`target/` directory. A random review ID joins the two records for each example.
+
+| File | What it contains |
+| --- | --- |
+| `judge-feedback.json` | Independent input to the comparison, with source, labeled metrics and references |
+| `judge-comparisons.json` | Scripted judge scores, versions, cited sources, comparisons, counts and review flags |
+
+[CalibrationTest](src/test/java/io/github/ynvbalu/claims/evals/CalibrationTest.java)
+keeps reference labels separate from scripted provider responses. The three
+miniatures cover each metric once. The status reply matches the waiting state.
+The deliberately incorrect judge rewards a statement about an uninspected
+radiator. The partial reply omits who will review the claim and its scripted
+judge abstains on communication. The last two comparisons require review.
+Fixture agreement counts demonstrate the comparator only. They cannot estimate
+Mistral quality. The offline references have source `REFERENCE`.
+
+### Independent review
+
+1. Create a [JudgeInput](src/main/java/io/github/ynvbalu/claims/evals/JudgeInput.java)
+   from a short synthetic reply and the observed sources available to support it.
+   Use the same input object throughout the comparison. Give the reviewer the
+   excerpts and rubric before revealing any model scores.
+2. Record the reviewer's chosen labels using [Calibration.label](src/main/java/io/github/ynvbalu/claims/evals/Calibration.java).
+   Use `HUMAN` only for that person's own labels. Omit unrated metrics. An explicit
+   abstention is `new Judgment.Rating(null, List.of())`. Save each feedback record
+   separately in private local storage. An additional reviewer gets a new record.
+3. Compare against a judgment for the same review ID. For example, given an
+   independently provided `rating` for the accuracy of a status reply, use
+
+~~~java
+var feedback = Calibration.label(input, Calibration.LabelSource.HUMAN,
+        Map.of(Judgment.Metric.ACCURACY, rating));
+var comparison = Calibration.compare(judgment, feedback);
+boolean flagForReview = comparison.needsReview();
+~~~
+
+4. Review every disagreement and labeled abstention. Examine the cited excerpts
+   before changing a reference or revising the rubric. Retain the original scores.
+   Divide agreements by comparable labels only when that count is positive.
+   Report abstentions separately. Step 8.6 business checks always stand on their own.
+   Feedback and scores have no connection to adjuster decisions.
+
+### Optional live adapter
+
+Live use requires separate permission to send synthetic text and consume quota.
+No launcher or test enables it. Review all excerpts manually for private data.
+The length and identifier filters are extra safeguards. Never supply raw traces,
+identifiers, photos, credentials or answer keys. Only the supplied excerpt values
+and their source names accompany the rubric.
+
+Only after approval, privately provide `MISTRAL_API_KEY` and set
+`CLAIMS_MISTRAL_JUDGE_ENABLED=true` for the calling process. An explicit
+`MistralJudge.live().evaluate(input)` makes one request to Mistral Medium
+using [JSON mode](https://docs.mistral.ai/inference/conversations/structured-output/json-mode).
+The adapter disables redirects and sends no tools. A failed request or malformed
+response throws `MistralJudge.Failure` with a fixed code. Record failures separately
+and leave their scores absent. There is no automatic retry, fallback or upload.

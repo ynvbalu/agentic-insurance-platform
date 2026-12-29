@@ -19,6 +19,12 @@
         </dependency>
     </dependencies>
     <build>
+        <resources>
+            <resource>
+                <directory>../../../evaluations/rubrics</directory>
+                <includes><include>judge-v1.md</include></includes>
+            </resource>
+        </resources>
         <testResources>
             <testResource><directory>src/test/resources</directory></testResource>
             <testResource>
