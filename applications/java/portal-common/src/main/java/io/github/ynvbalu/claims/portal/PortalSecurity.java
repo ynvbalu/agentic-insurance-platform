@@ -16,7 +16,7 @@ import org.springframework.security.web.csrf.CsrfFilter;
 /** One role per executable. A partial AWS configuration must never enable the mock sign-in. */
 @Configuration(proxyBeanMethods = false)
 @EnableWebSecurity
-@Import(PortalAssets.class)
+@Import({PortalAssets.class, PortalTracing.class})
 public class PortalSecurity {
     @Bean
     AuthenticationManager noPasswordLogin() {

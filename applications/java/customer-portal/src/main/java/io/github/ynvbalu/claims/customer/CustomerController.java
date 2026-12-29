@@ -2,6 +2,8 @@ package io.github.ynvbalu.claims.customer;
 
 import io.github.ynvbalu.claims.core.ClaimTrace.Reason;
 import io.github.ynvbalu.claims.portal.PortalRejection;
+import io.github.ynvbalu.claims.portal.ReviewLinks;
+import io.github.ynvbalu.claims.observability.ClaimSpan;
 import io.github.ynvbalu.claims.core.ClaimTrace;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -155,6 +157,8 @@ class CustomerController {
         if (turn.equals(id)) throw new Failure(409, Reason.REQUEST_CONFLICT, "Request ID already used");
         if (images == null) images = List.of();
         var retry = state.path("turns").has(turn.toString());
+        ClaimSpan.current().photos(images.size());
+        if (retry) ClaimSpan.current().retry(ClaimSpan.Retry.RECEIPT_REPLAY);
         if (!retry && !state.path("claim_id").isNull()) throw new Failure(409, Reason.CLAIM_ALREADY_SUBMITTED, "Claim already submitted");
         if (images.size() > 6 || (!retry && state.required("photo_count").intValue() + images.size() > 6)) {
             throw new Failure(400, Reason.TOO_MANY_PHOTOS, "At most six photos allowed");
@@ -170,7 +174,14 @@ class CustomerController {
             refs.add(List.of("s3://" + (bucket == null ? "local-demo" : bucket) + "/photos/" + id + "/" + file,
                     upload.mime()));
         }
-        return invoke(owner, id, turn, text, refs);
+        var result = invoke(owner, id, turn, text, refs);
+        if (Boolean.TRUE.equals(result.get("rate_limited"))) ClaimSpan.current().result(ClaimSpan.Result.BUSY);
+        else if (retry) ClaimSpan.current().result(ClaimSpan.Result.REPLAYED);
+        else if (result.get("claim_id") instanceof String claim) {
+            ReviewLinks.remember(documents, claim);
+            if (result.get("outcome") instanceof Map<?, ?> outcome) ClaimSpan.current().outcome(outcome.get("status"));
+        }
+        return result;
     }
 
     private Map<String, Object> invoke(String owner, UUID id, UUID turn, String text, List<List<String>> images) {

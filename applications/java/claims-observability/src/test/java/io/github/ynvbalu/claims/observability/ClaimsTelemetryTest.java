@@ -71,6 +71,58 @@ class ClaimsTelemetryTest {
         assertFalse(Span.current().getSpanContext().isValid());
     }
 
+    @Test void rebuildsClaimFieldsAndDiscardsInjectedSpanDataOnTheWire() {
+        var wire = new StringBuffer();
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                wire.append(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.ISO_8859_1));
+                exchange.sendResponseHeaders(200, -1);
+            }
+        });
+        try (var sdk = capture(); var root = sdk.request(Operation.RUNTIME);
+             var agent = ClaimSpan.child(Operation.ASSESSMENT)) {
+            Span.current().updateName("CANARY-url").setAttribute("claims.result", "CANARY-text")
+                    .setAttribute("langfuse.observation.input", "CANARY-image")
+                    .setAttribute("langfuse.observation.output", "CANARY-claim")
+                    .setAttribute("langfuse.trace.public", true)
+                    .setAttribute("langfuse.session.id", "CANARY-session")
+                    .setAttribute("claims.submission", "CANARY-id")
+                    .addEvent("CANARY-event").setStatus(StatusCode.ERROR, "CANARY-message");
+            try (var model = agent.generation(3, "CANARY-model", 1)) {
+                model.usage(11, null, -1);
+            }
+        }
+        var bytes = wire.toString();
+        assertFalse(bytes.contains("CANARY"));
+        assertFalse(bytes.contains("langfuse.trace.public"));
+        assertFalse(bytes.contains("langfuse.session.id"));
+        assertTrue(bytes.contains("model.vision"));
+        assertTrue(bytes.contains("{\"input\":11}"));
+        assertTrue(bytes.contains("assessment"));
+        assertTrue(bytes.contains("ERROR"));
+        assertFalse(ClaimSpan.current().active());
+    }
+
+    @Test void newPortalRequestsNeverReuseAmbientParents() {
+        try (var sdk = capture(); var scope = TraceHeaders.receive(
+                "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01")) {
+            server.createContext("/", exchange -> {
+                try (exchange) {
+                    exchange.getRequestBody().readAllBytes();
+                    exchange.sendResponseHeaders(200, -1);
+                }
+            });
+            var parent = Span.current().getSpanContext().getTraceId();
+            try (var first = sdk.request(Operation.MESSAGE)) {
+                assertNotEquals(parent, first.traceId());
+                assertThrows(IllegalStateException.class, () -> ClaimSpan.observe(Operation.IDENTIFY,
+                        () -> { throw new IllegalStateException("private"); }));
+                assertSame(first, ClaimSpan.current());
+            }
+            assertEquals(parent, Span.current().getSpanContext().getTraceId());
+        }
+    }
+
     @Test void retriesOneTransientFailureOffThreadAndBoundsQueue() throws Exception {
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
@@ -139,6 +191,11 @@ class ClaimsTelemetryTest {
     @Test void disabledCreatesNoSpan() {
         try (var telemetry = ClaimsTelemetry.disabled(); var scope = telemetry.check()) {
             assertFalse(telemetry.enabled());
+            try (var request = telemetry.request(Operation.MESSAGE); var child = ClaimSpan.child(Operation.INTAKE)) {
+                assertFalse(request.active());
+                assertFalse(child.active());
+                assertEquals(42, ClaimSpan.observe(Operation.IDENTIFY, () -> 42));
+            }
             assertFalse(Span.current().getSpanContext().isValid());
         }
     }

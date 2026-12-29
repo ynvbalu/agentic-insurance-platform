@@ -2,6 +2,7 @@ package io.github.ynvbalu.claims.runtime;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.ynvbalu.claims.agents.ClaimsWorkflow;
+import io.github.ynvbalu.claims.observability.ClaimSpan;
 import io.github.ynvbalu.claims.agents.ClaimsWorkflow.*;
 
 import java.io.IOException;
@@ -138,6 +139,7 @@ public final class DurableTurns {
                 if (!prior.fingerprint().equals(fingerprint)) {
                     throw new Conflict("Turn ID already used");
                 }
+                ClaimSpan.current().retry(ClaimSpan.Retry.RECEIPT_REPLAY);
                 return current;
             }
             if (checkRevision && turn.expectedRevision() != current.receipts().size()) {

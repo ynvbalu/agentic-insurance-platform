@@ -11,6 +11,9 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import io.github.ynvbalu.claims.observability.ClaimsTelemetry;
 import io.github.ynvbalu.claims.observability.TraceHeaders;
+import io.github.ynvbalu.claims.observability.ClaimSpan;
+import io.github.ynvbalu.claims.observability.Operation;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -36,8 +39,15 @@ public class RuntimeApplication {
         registration.addUrlPatterns("/invocations");
         registration.setFilter((request, response, chain) -> {
             var http = (HttpServletRequest) request;
-            try (var scope = TraceHeaders.receive(http.getHeader(TraceHeaders.PARENT))) {
-                chain.doFilter(request, response);
+            try (var scope = TraceHeaders.receive(http.getHeader(TraceHeaders.PARENT));
+                 var invocation = telemetry.request(Operation.RUNTIME)) {
+                try {
+                    chain.doFilter(request, response);
+                    invocation.http(((HttpServletResponse) response).getStatus());
+                } catch (Exception failure) {
+                    invocation.result(ClaimSpan.Result.FAILED);
+                    throw failure;
+                }
             }
         });
         return registration;

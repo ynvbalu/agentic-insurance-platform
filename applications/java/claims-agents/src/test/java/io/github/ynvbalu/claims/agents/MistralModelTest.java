@@ -2,6 +2,13 @@ package io.github.ynvbalu.claims.agents;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.adk.models.BaseLlm;
+import io.github.ynvbalu.claims.observability.ClaimsTelemetry;
+import io.github.ynvbalu.claims.observability.Operation;
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.sdk.trace.data.SpanData;
+import io.opentelemetry.sdk.trace.export.SpanExporter;
+import io.opentelemetry.sdk.common.CompletableResultCode;
+import static org.mockito.Mockito.*;
 import com.google.adk.models.LlmRequest;
 import com.google.genai.types.Content;
 import com.google.genai.types.Part;
@@ -109,8 +116,42 @@ class MistralModelTest {
         try {
             var model = MistralModel.runtimeText("stub-only", MistralAiChatModel.builder()
                     .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1"));
-            if (status == 200 || status == 502 || status == 504) assertEquals("READY", ask(model));
-            else assertThrows(RuntimeException.class, () -> ask(model));
+            var captured = new CopyOnWriteArrayList<SpanData>();
+            var exporter = mock(SpanExporter.class);
+            when(exporter.shutdown()).thenReturn(CompletableResultCode.ofSuccess());
+            when(exporter.export(anyCollection())).thenAnswer(invocation -> {
+                captured.addAll(invocation.getArgument(0));
+                return CompletableResultCode.ofSuccess();
+            });
+            String parent;
+            try (var sdk = ClaimsTelemetry.create(ClaimsTelemetry.Service.RUNTIME, exporter);
+                 var scope = sdk.request(Operation.INTAKE)) {
+                parent = io.opentelemetry.api.trace.Span.current().getSpanContext().getSpanId();
+                if (status == 200 || status == 502 || status == 504) assertEquals("READY", ask(model));
+                else assertThrows(RuntimeException.class, () -> ask(model));
+            }
+            var calls = captured.stream().filter(s -> s.getName().equals("model.text")).toList();
+            assertEquals(requests.size(), calls.size());
+            var label = "langfuse.observation.";
+            var usage = AttributeKey.stringKey(label + "usage_details");
+            for (int i = 0; i < calls.size(); i++) {
+                var call = calls.get(i);
+                assertEquals(parent, call.getParentSpanId());
+                var attrs = call.getAttributes();
+                assertEquals(i == 0 ? MistralModel.NAME : MistralModel.VISION_NAME,
+                        attrs.get(AttributeKey.stringKey(label + "model.name")));
+                assertEquals(String.valueOf(i + 1), attrs.get(AttributeKey.stringKey(label + "metadata.attempt")));
+                if (i == 0 && status >= 500) {
+                    assertEquals("server_error", attrs.get(AttributeKey.stringKey(label + "metadata.retry")));
+                }
+                if (status == 429) assertEquals("rate_limit", attrs.get(AttributeKey.stringKey(label + "metadata.retry")));
+                if (status == 200 || i == 1 && status != 503) {
+                    assertEquals("{\"input\":6,\"output\":1,\"total\":7}", attrs.get(usage));
+                } else {
+                    assertNull(attrs.get(usage));
+                    assertEquals("ERROR", attrs.get(AttributeKey.stringKey(label + "level")));
+                }
+            }
             assertEquals(status >= 500 ? 2 : 1, requests.size());
             assertEquals(MistralModel.NAME, requests.getFirst().remove("model").asText());
             if (status >= 500) {

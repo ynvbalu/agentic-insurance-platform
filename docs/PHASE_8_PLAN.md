@@ -1,10 +1,11 @@
 # Phase 8 — Java observability and AI evaluations
 
-**Steps 8.1–8.3 complete locally.** The [connection check](JAVA_LOCAL.md#optional-langfuse-connection-check)
+**Steps 8.1–8.4 complete locally.** The [connection check](JAVA_LOCAL.md#optional-langfuse-connection-check)
 sent one synthetic trace to Langfuse Cloud Hobby in Step 8.2. The
 [Java SDK tests](JAVA_LOCAL.md#local-opentelemetry-sdk-step-83) in Step 8.3
-used a local receiver. Step 8.4 is pending. No claim, agent or tool spans
-are emitted automatically yet.
+used a local receiver. In Step 8.4, one opt-in [Java submission trace](JAVA_LOCAL.md#tracing-a-java-claim-step-84)
+was verified in the same Hobby project. Export remains off by default.
+The golden dataset and scoring are pending.
 
 ## Roadmap
 
@@ -65,12 +66,20 @@ review with a failing exporter. No application logs or credentials were exported
 
 ## 8.4 — Trace a claim
 
-Trace portal requests, runtime invocations, `intake → assessment → escalation → reply`,
-handoffs, tool calls and model calls. Link later human review separately. Capture ordered
-events, safe argument and result summaries, status, retry category, duration, model,
-reported tokens and estimated cost when available. Preserve early exits and missing data.
-Inspect one synthetic walkthrough in Langfuse against the local workflow events. Confirm
-parentage, handoffs, redaction and failure visibility. Stop at review by default.
+Verified one scripted three-photo submission against the Java workflow log and
+saved receipt. Langfuse showed 19 observations under a single trace in the
+`local` environment. The customer request and runtime invocation accounted for
+two. The remaining 17 were four agents (`intake → assessment → escalation → reply`),
+three handoffs recorded on receipt, six tool calls and four scripted model calls.
+The submission reached `pending_review`. No adjuster decision was made.
+The fixture supplied no token counts or cost. No live model was called.
+
+The [local walkthrough](JAVA_LOCAL.md#tracing-a-java-claim-step-84) also checked
+parentage, order, redaction, a pause at intake, recovery after restart, receipt
+replay and an HTTP 409 rejection. Opening the adjuster view created a separate
+linked trace locally. Offline tests covered exporter failure, model retry
+categories and usage when reported. Only the final scripted submission was
+sent to Langfuse.
 
 ## 8.5 — Establish the golden dataset
 

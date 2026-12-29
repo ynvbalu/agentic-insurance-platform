@@ -234,7 +234,8 @@ review during export failure. Neither command needs Langfuse Cloud.
    opt-in flag to the three Java processes. Leave it unset for normal runs.
    To opt in after configuring the private file, prefix the start command with
    `LANGFUSE_ENABLED=true`. Repeat that prefix for a runtime restart. The flag
-   enables SDK configuration only. Automatic claim and agent spans are pending.
+   enables export for the local APIs and workflow. See the single-turn
+   [claim trace walkthrough](#tracing-a-java-claim-step-84) for a smaller test.
 2. Each Spring Boot service owns a private [ClaimsTelemetry](../applications/java/claims-observability/src/main/java/io/github/ynvbalu/claims/observability/ClaimsTelemetry.java)
    bean. Local mode reads `.local/langfuse.env` only on opt-in. Invalid settings
    disable tracing with a generic warning. AWS-backed storage disables this path.
@@ -245,15 +246,70 @@ review during export failure. Neither command needs Langfuse Cloud.
    captures the turn context and restores it around each asynchronous node callback.
    Trace IDs link operations and never authorize requests.
 4. [SafeExporter](../applications/java/claims-observability/src/main/java/io/github/ynvbalu/claims/observability/SafeExporter.java)
-   permits fixed connectivity labels, service identity, timing, status codes
-   and trace relationships. Dynamic names, events, links, status descriptions,
-   custom attributes and trace state are discarded. Application logs stay separate.
+   rebuilds labels from approved [operations](../applications/java/claims-observability/src/main/java/io/github/ynvbalu/claims/observability/Operation.java),
+   bounded counts, status codes and known model names. Dynamic span names,
+   raw events, arbitrary links, exception messages, unrecognized attributes
+   and trace state are discarded. Application logs stay separate.
 5. Each process queues up to 256 spans. The batch processor sends up to 32
    at a time with a 500 ms schedule delay and a three-second export wait.
    The HTTP client uses a 500 ms connection timeout, a two-second request timeout
    and at most two attempts for retryable errors. Overflow drops telemetry.
    Shutdown waits up to five seconds for the SDK to drain. Never retry a claim
    because a trace is missing.
+
+### Tracing a Java claim (Step 8.4)
+
+Start in `applications/java`. Build the JARs with the offline Maven command
+above and use the repository's [locked test environment](LOCAL_SETUP.md#offline-validation).
+The test driver uses the existing Python HTTP and protobuf libraries. Both
+portals, the ADK workflow, the offline model and the exporter run in Java.
+
+~~~sh
+../python/.venv/bin/python -IB scripts/trace_walkthrough.py
+~~~
+
+The [walkthrough](../applications/java/scripts/trace_walkthrough.py) creates
+isolated loopback services and a private SQLite directory. A test receiver
+reads actual OTLP batches without any Langfuse credentials. The script
+checks a pause at intake, a restart, a three-photo submission, an identical
+retry, a rejected second submission and the adjuster opening the claim.
+The claim stays pending. No decision is posted. The script stops its own
+services and keeps the private evidence under the printed directory in `.local/`.
+
+For a single authorized Cloud check, verify the selected Hobby project's
+available units in Billing, use the private setup above, and run only once.
+
+~~~sh
+LANGFUSE_ENABLED=true ../python/.venv/bin/python -IB scripts/trace_walkthrough.py --langfuse-once
+~~~
+
+Setup runs with export disabled. Only the final scripted message runs with
+cloud export enabled. This consumes Langfuse units. The local checkpoint
+confirms workflow completion. Verify delivery separately in **Tracing**,
+environment **local**, trace **insurance-claim**, root **customer.message**.
+A trace export can fail independently of the claim. Check the three private
+service logs and the trace list before considering a new run.
+
+| Observation | What to check |
+| --- | --- |
+| Customer and runtime | One request root and one runtime child share a trace ID via `traceparent`. |
+| Agent callbacks | Intake, assessment, escalation and reply run under the runtime. The three handoffs appear on receipt of each previous result. |
+| Tools | Check photos, identify the policy, verify coverage, collect the incident, assess damage and submit the claim. The last tool reports `pending_review`. |
+| Model calls | Three text generations and one vision generation use the three-photo fixture. It reports no tokens or costs. |
+| Adjuster | The offline check opens the review in a separate trace. A local `trace_submissions` row links review and decision requests through the original random trace ID. |
+
+In the trace tree, expand `runtime.invoke` and each agent to inspect its tools
+and generations. Select an observation and open **Metadata** to see `order`.
+Use this number for events with matching timestamps. A handoff appears at the
+runtime level when the next agent receives its input.
+
+Shorter paths are valid. Missing
+photos stop intake. A replay reuses a receipt without running the agents again.
+An HTTP rejection or failed model attempt is marked as an error. If a
+provider reports usage, the exporter includes the available counts per
+attempt. [Langfuse cost inference](https://langfuse.com/docs/observability/features/token-and-cost-tracking)
+requires matching model prices. Treat absent data as unknown. Never infer
+an approval from a completed reply or count a handoff as a tool call.
 
 ## Optional live model
 

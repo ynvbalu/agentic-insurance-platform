@@ -126,7 +126,7 @@ class ServiceWorkflowTest {
         try (var sdk = ClaimsTelemetry.create(ClaimsTelemetry.Service.RUNTIME, exporter)) {
             sdk.check().close();
             assertTrue(failed.await(5, java.util.concurrent.TimeUnit.SECONDS));
-            try (var scope = sdk.check()) {
+            try (var scope = sdk.request(io.github.ynvbalu.claims.observability.Operation.RUNTIME)) {
                 assertInstanceOf(ClaimsWorkflow.Completed.class, run("collision"));
             }
         }

@@ -94,7 +94,9 @@ def start(names):
             environment = {k: os.environ[k] for k in ("PATH", "HOME", "JAVA_HOME", "LANG", "TMPDIR")
                            if k in os.environ}
             # Opt in explicitly. Each JVM reads the private file itself, never via command arguments.
-            if os.getenv("LANGFUSE_ENABLED") == "true":
+            if run.startswith("browser-") and "CLAIMS_TRACE_LOOPBACK_PORT" in os.environ:
+                environment["CLAIMS_TRACE_LOOPBACK_PORT"] = os.environ["CLAIMS_TRACE_LOOPBACK_PORT"]
+            elif os.getenv("LANGFUSE_ENABLED") == "true":
                 environment["LANGFUSE_ENABLED"] = "true"
             if name == "runtime":
                 if args.live:

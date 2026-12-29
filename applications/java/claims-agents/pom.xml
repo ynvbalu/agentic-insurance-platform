@@ -19,8 +19,9 @@
 
     <dependencies>
         <dependency>
-            <groupId>io.opentelemetry</groupId>
-            <artifactId>opentelemetry-context</artifactId>
+            <groupId>io.github.ynvbalu.claims</groupId>
+            <artifactId>claims-observability</artifactId>
+            <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>io.github.ynvbalu.claims</groupId>

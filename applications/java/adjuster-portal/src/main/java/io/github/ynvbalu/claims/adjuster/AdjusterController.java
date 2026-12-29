@@ -2,6 +2,7 @@ package io.github.ynvbalu.claims.adjuster;
 
 import io.github.ynvbalu.claims.core.ClaimTrace.Reason;
 import io.github.ynvbalu.claims.portal.PortalRejection;
+import io.github.ynvbalu.claims.portal.ReviewLinks;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -43,6 +44,7 @@ final class AdjusterController {
 
     @PostMapping(value = "/claims/{id}/decision", consumes = MediaType.APPLICATION_JSON_VALUE)
     String decide(@PathVariable String id, @RequestBody DecisionRules.Decision decision) {
+        ReviewLinks.attach(documents, id);
         return PortalRejection.step("adjuster.decision", () -> commands.decide(id, decision).toString());
     }
 
@@ -102,6 +104,7 @@ final class AdjusterController {
     @GetMapping("/claims/{id}")
     String detail(@PathVariable String id) {
         var row = claim(id);
+        ReviewLinks.attach(documents, id);
         row.remove("owner");
         // Never put session IDs, storage paths or the policy VIN in a queue or a saved handoff.
         if (row.get("evidence") instanceof ObjectNode evidence) {

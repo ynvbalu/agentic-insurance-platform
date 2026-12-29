@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** One private provider per Spring application. Never register an SDK globally with ADK. */
 public final class ClaimsTelemetry implements AutoCloseable {
@@ -32,10 +33,16 @@ public final class ClaimsTelemetry implements AutoCloseable {
     public static ClaimsTelemetry disabled() { return new ClaimsTelemetry(null); }
 
     public static ClaimsTelemetry local(Service service) {
-        if (System.getenv("CLAIMS_AWS_TABLE") != null || !"true".equals(System.getenv("LANGFUSE_ENABLED"))) {
-            return disabled();
-        }
+        if (System.getenv("CLAIMS_AWS_TABLE") != null) return disabled();
         try {
+            // Isolated scripted HTTP tests. Never load credentials or forward to the cloud in capture mode.
+            String capture = System.getenv("CLAIMS_TRACE_LOOPBACK_PORT");
+            if (capture != null) {
+                int port = Integer.parseInt(capture);
+                if (port < 1024 || port > 65535) return disabled();
+                return create(service, httpExporter().setEndpoint("http://127.0.0.1:" + port + "/v1/traces").build());
+            }
+            if (!"true".equals(System.getenv("LANGFUSE_ENABLED"))) return disabled();
             var settings = LangfuseSettings.read(Path.of(".local/langfuse.env"), "true").orElseThrow();
             var exporter = httpExporter().setEndpoint(settings.endpoint().toString())
                     .setHeaders(settings::headers).build();
@@ -71,7 +78,14 @@ public final class ClaimsTelemetry implements AutoCloseable {
 
     public boolean enabled() { return provider != null; }
 
-    /** Explicit connectivity scope only. No automatic request, agent or tool spans. */
+    /** Portals always start fresh. Only the local runtime accepts a propagated portal parent. */
+    public ClaimSpan request(Operation operation) {
+        if (!enabled()) return ClaimSpan.disabled();
+        boolean remote = operation == Operation.RUNTIME && Span.current().getSpanContext().isRemote();
+        return new ClaimSpan(provider.get("claims"), operation, new AtomicInteger(remote ? 1 : 0));
+    }
+
+    /** Explicit connectivity probe, separate from application traffic. */
     public Scope check() {
         if (!enabled()) return Scope.noop();
         Span span = provider.get("claims").spanBuilder(CHECK).startSpan();

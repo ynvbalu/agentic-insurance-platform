@@ -4,6 +4,7 @@ import io.github.ynvbalu.claims.core.ClaimTrace.Reason;
 import io.github.ynvbalu.claims.core.ClaimTrace;
 import tools.jackson.databind.JsonNode;
 import io.github.ynvbalu.claims.agents.ClaimsWorkflow;
+import io.github.ynvbalu.claims.observability.ClaimSpan;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -95,11 +96,13 @@ public class RuntimeController {
                 POLICY.matcher(text).replaceAll("").strip(), refs);
         var trace = new ClaimTrace(turn);
         trace.photos("runtime", refs.size());
+        ClaimSpan.current().photos(refs.size());
         long start = System.nanoTime();
         try {
             var result = turns.submitMessage(user, session, input, text, photoRoot);
             if (result instanceof ClaimsWorkflow.Waiting waiting) {
                 boolean policyNeeded = "policy_details".equals(waiting.requestId());
+                ClaimSpan.current().result(policyNeeded ? ClaimSpan.Result.WAITING_POLICY : ClaimSpan.Result.WAITING_DETAILS);
                 trace.finish("runtime", policyNeeded ? "policy_details_required" : "claim_details_required",
                         start, null, policyNeeded ? Reason.POLICY_DETAILS_REQUIRED : Reason.CLAIM_DETAILS_REQUIRED, 200);
                 return ResponseEntity.ok(new Message(reply(waiting.requestId(), null), null, null, null, false));
@@ -107,6 +110,7 @@ public class RuntimeController {
             var completed = (ClaimsWorkflow.Completed) result;
             String claim = completed.handoffs().getFirst().context().claim().claimId();
             var outcome = turns.customerOutcome(user, claim);
+            ClaimSpan.current().outcome(outcome.get("status"));
             trace.finish("runtime", "completed", start, null);
             return ResponseEntity.ok(new Message(reply(null, outcome), claim, null, outcome, false));
         } catch (SecurityException e) {
@@ -121,6 +125,7 @@ public class RuntimeController {
         } catch (IOException | RuntimeException e) {
             for (Throwable cause = e; cause != null; cause = cause.getCause()) {
                 if (cause instanceof ClaimsWorkflow.ModelBusy || cause instanceof java.util.concurrent.TimeoutException) {
+                    ClaimSpan.current().result(ClaimSpan.Result.BUSY);
                     trace.finish("runtime", "busy", start, e, Reason.MODEL_BUSY, 200);
                     return ResponseEntity.ok(new Message("", null, null, null, true));
                 }
