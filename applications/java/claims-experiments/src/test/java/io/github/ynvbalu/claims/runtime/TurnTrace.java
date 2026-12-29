@@ -123,7 +123,8 @@ final class TurnTrace implements SpanExporter {
                 case "generation" -> models.add(name.substring("model.".length()));
                 case "tool" -> {
                     var item = tools.addObject().put("name", name)
-                            .put("agent", parents.get(span.getParentSpanId()));
+                            .put("agent", parents.get(span.getParentSpanId()))
+                            .put("duration_ns", span.getEndEpochNanos() - span.getStartEpochNanos());
                     tool(item, span, service, model, state, edges, photos);
                 }
                 case "event" -> {

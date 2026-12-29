@@ -2,6 +2,13 @@
 # Run from any directory. No environment file, listener, remote exporter or live model.
 set -euo pipefail
 umask 077
+compare=false
+if [[ $# == 1 && $1 == --compare ]]; then
+    compare=true
+elif [[ $# != 0 ]]; then
+    echo "Usage: run.sh [--compare]" >&2
+    exit 2
+fi
 cd "$(dirname "$0")/../../.."
 unset AWS_PROFILE AWS_DEFAULT_PROFILE AWS_REGION AWS_DEFAULT_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 unset AWS_SESSION_TOKEN AWS_CONTAINER_CREDENTIALS_RELATIVE_URI AWS_CONTAINER_CREDENTIALS_FULL_URI
@@ -18,7 +25,9 @@ if [[ -n "$changes" ]]; then revision="$revision-dirty"; fi
 applications/python/.venv/bin/python -IB evaluations/validate_golden.py
 cd applications/java
 mvn -o -B -ntp -Poffline-experiments -pl claims-experiments -am \
-    -Dtest=OfflineExperimentTest -Dsurefire.failIfNoSpecifiedTests=false \
+    -Dtest=OfflineExperimentTest,ExperimentDashboardTest -Dexperiment.compare="$compare" -Dsurefire.failIfNoSpecifiedTests=false \
     -Dexperiment.revision="$revision" test
 test -s claims-experiments/target/golden-results.json
+test -s claims-experiments/target/golden-dashboard.html
+echo "Local dashboard in applications/java/claims-experiments/target/golden-dashboard.html"
 echo "Local results in applications/java/claims-experiments/target/golden-results.json"

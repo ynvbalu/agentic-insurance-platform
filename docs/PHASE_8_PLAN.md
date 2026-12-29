@@ -12,7 +12,9 @@ with hand-written observations. Step 8.7 adds an [opt-in judge and reviewer comp
 Step 8.8 completed the [20-case offline Java experiment](../applications/java/claims-experiments/README.md).
 Step 8.9 adds an [optional online worker](../applications/java/claims-evals/README.md#online-evaluation-worker)
 validated offline. Step 8.9.1 verified live scoring and Langfuse delivery on one
-local synthetic claim. Calibration against independent human ratings remains open.
+local synthetic claim. Step 8.10 checked the dashboards and compared two
+[offline Java runs](../applications/java/claims-experiments/README.md#compare-local-runs).
+Calibration against independent human ratings remains open.
 
 ## Roadmap
 
@@ -183,9 +185,40 @@ delivery only. It cannot establish judge accuracy or validate a claim decision.
 
 ## 8.10 — Inspect dashboards
 
-Group by environment, implementation, version and scenario. Show agent paths, tool
-duration, failures, token usage, estimated costs, unsupported claims and rubric scores.
-Compare experiments and reconcile a sample with the local evidence. Label unavailable metrics.
+Use **local** and a time range that includes the run. In Langfuse, select
+**Dashboards** and open the maintained views below. The inspection used the
+existing project without changing it, running inference or uploading new cases.
+
+| View | What to check | Observed sample |
+| --- | --- | --- |
+| Langfuse Home | Traffic and trace names | 4 traces and 58 observations. Exclude the connectivity probe to get 3 claim traces of 19 observations each. |
+| Agent Dashboard | Observations by Type and Tool reliability | 12 agent visits, 9 handoff events and 18 tool spans. The separate Total Tool Calls card was blank. Use the TOOL observations. |
+| Agent Dashboard | P95 tool duration and failures | Submit claim 25.9 ms, identify policy 8.8 ms, assess damage 7.8 ms, collect incident 2 ms, check photos 1 ms. Verify coverage rounded to 0 ms. No error rows appeared. |
+| Latency Dashboard | Compare time buckets and inspect individual calls | The claim p95 was 680 ms in the scripted bucket and 10.45 s in the two-live-claim bucket. Too few samples for a performance baseline. |
+| Cost Dashboard | Total tokens and model split | 6,244 tracked tokens across the two live claims. Medium accounted for 3,838 and Small for 2,406. Monetary cost is unavailable. The displayed zero does not verify Mistral charges. Separate judge usage is outside the traced model spans. |
+| Scores | Chart counts ratings. Table shows values. Follow a trace link. | Two replies had four ratings each, all 2/2. The earlier claim needed a separate evaluation after a malformed response. Step 8.9.1 completed in one worker attempt. |
+
+**Sample reconciliation.** Match the private local submission trace ID to the
+score row and inspect `customer.message` → `runtime.invoke`. The latest trace
+showed intake → assessment → escalation → reply with six tools, three handoffs
+and 3,030 tokens across four agent model calls. The 8.87 s root span and the
+8.89 s local HTTP measurement cover slightly different boundaries. The
+`submit_claim` output matched the stored `pending_review` record. No adjuster
+decision was recorded. Worker failures are separate from tool errors.
+
+Accuracy, grounding, consistency and communication evaluate the reply against
+available evidence. Completeness, relevance and unsupported damage remain
+unrated without the request or inspection evidence. An unsupported assertion
+rate cannot be inferred from missing scores.
+
+**Experiment comparison.** Trace metadata identifies local Java. The score
+prefix identifies reply rubric v1. Code revision and golden scenario labels
+are unavailable on those live traces. The Langfuse Experiments view had no runs.
+Use the [local comparison](../applications/java/claims-experiments/README.md#compare-local-runs)
+to group by revision, dataset, rubric, scenario category and case. A fresh
+scripted Java replay matched the previous run across 20 cases, 24 turns,
+100 tools, 45 handoffs and 850 checks. This verifies repeatability of the
+scripted observations only. No live cross-language comparison was performed.
 
 ## 8.11 — Validate Java
 

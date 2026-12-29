@@ -164,7 +164,6 @@ class OfflineExperimentTest {
     }
 
     @Test void compareAllTwentyAndDetectAnIsolatedPricingRegression(@TempDir Path temp) throws Exception {
-        Files.deleteIfExists(REPORT);
         var fixtures = fixtures();
         var pack = fixtures.pack();
         var evaluator = fixtures.evaluator();
@@ -175,6 +174,11 @@ class OfflineExperimentTest {
                 .put("dataset", pack.required("version").textValue()).put("baseline_sha256", REVIEWED)
                 .put("code_revision", revision).put("model", ScriptedModel.VERSION).put("prompt_source_sha256", prompts())
                 .put("rubric", pack.required("rubric").textValue()).put("judge", "disabled").put("export", false);
+        var dashboard = new ExperimentDashboard(report, pack.required("cases"));
+        if (Boolean.getBoolean("experiment.compare")) dashboard.compareWith(REPORT);
+        Files.deleteIfExists(REPORT);
+        var page = REPORT.resolveSibling("golden-dashboard.html");
+        Files.deleteIfExists(page);
         var results = report.putObject("cases");
         var failures = new ArrayList<String>();
         for (var example : pack.required("cases")) {
@@ -183,6 +187,7 @@ class OfflineExperimentTest {
             try {
                 var evidence = run(pack, example, photos, temp.resolve(id), false);
                 record(result, score(evaluator, id, evidence), evidence);
+                if (result.required("passed").booleanValue()) dashboard.timeTools(id, evidence.observation());
             } catch (Exception failure) {
                 failed(result, failure);
             }
@@ -210,6 +215,7 @@ class OfflineExperimentTest {
         }
         control.put("detected", detected);
         Files.writeString(REPORT, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(report) + "\n");
+        Files.writeString(page, dashboard.render());
         assertEquals(20, results.size());
         assertTrue(failures.isEmpty(), "Review failed cases in target/golden-results.json " + failures);
         assertTrue(detected, "Missed seeded price regression");

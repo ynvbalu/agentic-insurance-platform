@@ -64,3 +64,37 @@ A passing run establishes agreement with the reviewed scripted baseline. Live Mi
 judging, human calibration, Langfuse uploads and paired Python replay remain separate.
 No adjuster action is performed. The ordinary demo rules can produce synthetic automatic
 outcomes in the temporary store.
+
+## Compare local runs
+
+Step 8.10 generates a self-contained, offline [dashboard](src/test/java/io/github/ynvbalu/claims/runtime/ExperimentDashboard.java)
+alongside the JSON report. Start with a normal run. To compare your next run
+with the previous one, use the second command before cleaning the build.
+
+~~~sh
+bash applications/java/claims-experiments/run.sh
+bash applications/java/claims-experiments/run.sh --compare
+~~~
+
+Open `applications/java/claims-experiments/target/golden-dashboard.html` in
+Chrome. Both files stay in the ignored build directory. Each run replaces them.
+Keep an earlier baseline in private storage if you need it again. The comparison
+requires the previous `target/golden-results.json` with the same local Java mode,
+dataset digest, case set, evaluation settings and rubric. It never imports
+Langfuse data or uploads fixtures.
+
+- Check the code revision and whether the script or prompt source changed.
+  Expand a scenario to see each turn, HTTP result, agent path, handoff count
+  and ordered tool timings from the local OpenTelemetry spans. Scripted
+  timings describe this machine and exclude live inference.
+- A match requires two passing cases with identical outcomes, ordered turn
+  summaries (including tools and model kinds) and deterministic check results.
+  Timings vary between executions and stay outside that comparison. Different
+  outcomes, paths, checks, new failures and recoveries are highlighted separately.
+  Failed cases omit unverified labels and arguments. Totals include passing cases only.
+- Try G01 for resumed intake and G19 for a receipt replay followed by a rejected
+  second submission. Expected rejections can pass. The separate pricing control
+  must detect the seeded change.
+- The [Langfuse inspection notes](../../../docs/PHASE_8_PLAN.md#810--inspect-dashboards)
+  cover existing live traces. Local business checks and live reply scores answer
+  different questions. Neither compares Python with Java.

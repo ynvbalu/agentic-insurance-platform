@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Claims replay · Java · @revision@</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f7f4;color:#182f36;font:16px/1.5 system-ui,sans-serif}
+main,header div{max-width:1050px;margin:auto;padding:30px 32px}
+header{background:#12343e;color:white;border-top:5px solid #51d0ab}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(1.9rem,4vw,2.8rem);letter-spacing:-.04em;margin:4px 0}
+header b,h3{text-transform:uppercase;letter-spacing:.11em;font-size:.78rem}
+header b{color:#85efcc}header p{color:#d9e6e8}
+dl{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:0 0 12px}
+dl div,details,aside{background:white;border:1px solid #dce2df;border-radius:10px}
+dl div{padding:15px}dt{font-size:.88rem;color:#475f66}dd{margin:0;font-size:1.7rem;font-weight:650;font-variant-numeric:tabular-nums}
+aside{padding:16px 20px;background:#e5f4ef;border-color:#b6ded1}
+aside p{margin-top:6px;font-size:.92rem}
+h2{margin:28px 0 4px;letter-spacing:-.02em}h3{color:#216354;margin:20px 0 6px}
+details+details{margin-top:5px}details[open]{border-color:#76b6a5}
+summary{padding:12px 15px;cursor:pointer}summary b{margin-right:8px}summary span{float:right;color:#335666;font-size:.93rem}
+summary small{margin:3px 0 0 18px}summary:hover,summary:focus-visible{background:#eaf4f3;border-radius:10px}
+strong{color:#9b321c}
+section,details>p{padding:14px 20px;border-top:1px solid #e7ecec}
+section p{margin:6px 0}code{display:inline-block;margin:3px 0;padding:4px 8px;background:#eef2f5;color:#214863;border-radius:4px}
+small{display:block;margin:12px 0;color:#445c61;font-size:.9rem}
+@media(max-width:760px){dl{grid-template-columns:1fr 1fr}main,header div{padding:20px}summary span{float:none;display:block}}
+@media print{summary,section{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div>
+<b>Local &nbsp; / &nbsp; Java &nbsp; / &nbsp; Scripted replay</b>
+<h1>Insurance claim evaluations</h1>
+<p>Revision @revision@ &nbsp; · &nbsp; Dataset @dataset@ &nbsp; · &nbsp; Rubric @rubric@</p>
+</div></header>
+<main>
+<dl>
+<div><dt>Cases passed</dt><dd>@passed@ / @cases@</dd></div>
+<div><dt>Failed cases</dt><dd>@failed@</dd></div>
+<div><dt>Checks passed</dt><dd>@checks@</dd></div>
+<div><dt>Tool calls</dt><dd>@tools@</dd></div>
+<div><dt>Handoffs</dt><dd>@handoffs@</dd></div>
+</dl>
+<aside><b>@comparison@</b><p>Seeded pricing error · @control@. The control runs separately from the @cases@ cases.</p></aside>
+<small>Check, tool and handoff totals include passing cases only. Tokens, model cost and reply scores (including unsupported damage) are unavailable in scripted runs.</small>
+<h2>Scenarios</h2>
+<p>Expand a case to see the agent path, tool order and local timings. Expected rejections can pass. Durations are excluded from comparisons.</p>
+@rows@
+</main>
+</body>
+</html>
