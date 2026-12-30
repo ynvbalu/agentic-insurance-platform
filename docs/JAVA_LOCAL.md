@@ -320,6 +320,68 @@ The worker is off by default. It requires separate approval for Mistral inferenc
 and Langfuse export. The [offline experiment](../applications/java/claims-experiments/README.md)
 tests a judge outage with mock connections and temporary storage.
 
+## Offline evaluation walkthrough (Step 8.11)
+
+Use the [locked test environment](LOCAL_SETUP.md#offline-validation), JDK 21,
+cached Maven dependencies (including the [experiment profile](../applications/java/claims-experiments/README.md))
+and the [local Docker and scanner prerequisites](#offline-validation-and-packaging).
+Start at the repository root. Leave the live provider flags off. These checks
+use temporary SQLite stores, scripted models and local receivers. No cloud
+credentials, data uploads or adjuster approvals are needed.
+
+~~~sh
+bash applications/java/scripts/validate.sh
+bash applications/java/claims-experiments/run.sh
+bash applications/java/claims-experiments/run.sh --compare
+~~~
+
+1. **Follow the customer request.** In `trace-privacy`, intake pauses for missing
+   details. The test restarts the services, then sends the remaining fields and
+   three photos. Follow the 19 observations in order. Intake verifies the
+   policy, assessment checks damage, escalation saves the claim and reply
+   reports `pending_review`. The private checkpoint must show one submission,
+   three handoffs and no decision. A separate adjuster trace opens the review.
+2. **Distinguish a retry from a duplicate.** Repeating the same request returns
+   its receipt without running the agents again. A different submission in the
+   same session returns 409. The HTTP suite also exercises oversized uploads,
+   invalid inputs and attempts above the policy limit. The optional
+   [Chrome check](#negative-scenarios-and-log-checks) exercises upload recovery.
+3. **Inspect delivery.** The [receiver](../applications/java/scripts/trace_walkthrough.py)
+   checks the actual OTLP request headers and protobuf bodies in memory. It
+   looks for synthetic markers, private identifiers and photo data, rejects
+   unexpected span fields and verifies the three service names. With HTTP 200,
+   each batch arrives once. In `trace-outage`, every export gets HTTP 503 and
+   exactly one retry. Batch counts depend on scheduling. Both runs must reach
+   the same workflow checkpoint. An attempted export does not prove delivery.
+4. **Check evaluation isolation.** The [worker tests](../applications/java/claims-evals/README.md#try-it-offline-first)
+   examine requests to both mock providers. A delayed judge cannot hold up a
+   receipt replay. Timeout or malformed output yields no score. A valid zero
+   remains a score. A partial or failed score upload is never retried automatically.
+5. **Compare behavior.** Open `applications/java/claims-experiments/target/golden-dashboard.html`
+   in Chrome. Expand G01 and G19. Check the ordered paths, the 20 results and
+   the separate pricing control. The two commands compare consecutive runs.
+   To compare revisions, preserve the first JSON report and use `--compare`
+   directly for the second revision. [Comparison rules](../applications/java/claims-experiments/README.md#compare-local-runs)
+   explain how failed cases and timings are handled.
+
+For a focused rerun with built JARs, execute either receiver test from the root.
+
+~~~sh
+applications/python/.venv/bin/python -IB applications/java/scripts/trace_walkthrough.py
+applications/python/.venv/bin/python -IB applications/java/scripts/trace_walkthrough.py --collector-outage
+~~~
+
+### Troubleshooting offline evaluations
+
+| Symptom | What to do |
+| --- | --- |
+| No batches or no submission trace | Confirm all three JARs were rebuilt, the loopback ports are available and all services stopped cleanly. Review the private run logs in `applications/java/.local/browser-*/`. |
+| Private marker, unexpected field or header | Keep live export disabled. Check the [export filter](../applications/java/claims-observability/src/main/java/io/github/ynvbalu/claims/observability/SafeExporter.java) and the [score projection](../applications/java/claims-evals/src/main/java/io/github/ynvbalu/claims/evals/LangfuseScores.java). Reproduce with synthetic fixtures. Never copy raw payloads into a ticket or commit. |
+| Unexpected attempt count | Check that the healthy receiver returned 200 and the outage receiver returned 503. Inspect the SDK retry limit and shutdown flush. Count retries separately from submission attempts. |
+| No scores in Langfuse | These offline runs never publish. For a separately authorized live run, check the [worker status codes](../applications/java/claims-evals/README.md#online-evaluation-worker) and sampling settings before considering another submission. |
+| Missing comparison baseline | A clean build can remove ignored results. Run the experiment once without `--compare` or restore a compatible private report. |
+| Docker or scanner startup fails | Check the Docker engine, both target architectures, cached image tags and Trivy databases. Prepare missing dependencies before the offline run. Keep the [security checks](SECURITY.md#offline-checks) enabled. |
+
 ## Optional live model
 
 Obtain permission before sending synthetic data to Mistral. Supply

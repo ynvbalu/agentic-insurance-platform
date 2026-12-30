@@ -130,6 +130,15 @@ class OnlineEvaluationsTest {
         worker.poll();
         assertEquals(List.of("SCORES_ACCEPTED offered=2"), events);
         assertEquals(1, attempts.get());
+        assertSanitizedScores();
+        try (var files = Files.list(ledger)) {
+            var receipt = files.findFirst().orElseThrow();
+            assertFalse(receipt.getFileName().toString().contains(TRACE));
+            assertEquals("SCORES_ACCEPTED offered=2\n", Files.readString(receipt));
+        }
+    }
+
+    private void assertSanitizedScores() throws IOException {
         assertEquals(1, uploads.size());
         var scores = JSON.readTree(uploads.getFirst());
         assertEquals(2, scores.size());
@@ -147,11 +156,6 @@ class OnlineEvaluationsTest {
         }
         for (var text : List.of(REPLY, "private-owner", "CANARY", "private-case", "Bearer", "RECORD")) {
             assertFalse(scores.toString().contains(text));
-        }
-        try (var files = Files.list(ledger)) {
-            var receipt = files.findFirst().orElseThrow();
-            assertFalse(receipt.getFileName().toString().contains(TRACE));
-            assertEquals("SCORES_ACCEPTED offered=2\n", Files.readString(receipt));
         }
     }
 
@@ -213,11 +217,11 @@ class OnlineEvaluationsTest {
     @ParameterizedTest @ValueSource(ints = {207, 302, 401, 429, 500})
     void partialAndFailedUploadsNeverRetry(int status) throws Exception {
         var worker = worker(ALL, judge(), sink(status));
-        insert("one", TRACE, "completed", REPLY);
+        insert("private-case", TRACE, "completed", REPLY);
         worker.poll();
         worker.poll();
         assertEquals(List.of(status == 207 ? "SCORES_PARTIAL offered=2" : "SCORES_FAILED offered=2"), events);
-        assertEquals(1, uploads.size());
+        assertSanitizedScores();
     }
 
     @Test void errorsAndAbstentionsDoNotBecomeScores() throws Exception {

@@ -14,6 +14,7 @@ Step 8.9 adds an [optional online worker](../applications/java/claims-evals/READ
 validated offline. Step 8.9.1 verified live scoring and Langfuse delivery on one
 local synthetic claim. Step 8.10 checked the dashboards and compared two
 [offline Java runs](../applications/java/claims-experiments/README.md#compare-local-runs).
+Step 8.11 adds [repeatable local validation](JAVA_LOCAL.md#offline-evaluation-walkthrough-step-811).
 Calibration against independent human ratings remains open.
 
 ## Roadmap
@@ -222,9 +223,23 @@ scripted observations only. No live cross-language comparison was performed.
 
 ## 8.11 — Validate Java
 
-Run positive and negative regression tests, redaction and outage checks, Docker smoke
-tests and repository security scans including Trivy and Gitleaks. Review exported payloads
-for synthetic canary leaks. Document a local walkthrough and troubleshooting steps.
+The [offline walkthrough and troubleshooting guide](JAVA_LOCAL.md#offline-evaluation-walkthrough-step-811)
+covers the Java regression suite, isolated Chrome review, trace inspection and
+experiment comparison. The validation command checks real OTLP messages from
+the customer portal, runtime and adjuster portal against a loopback receiver.
+It also reruns the workflow with a persistent HTTP 503 response. Each batch
+gets one retry. The claim still reaches pending review once, without a decision.
+
+The privacy checks inspect synthetic identifiers, markers and allowed attributes
+before grouping retries. Mock adapters verify the judge input and score bodies,
+including partial and failed uploads. The tests do not send data to Langfuse or
+Mistral. Keep local traces, logs and reports out of Git.
+
+Local validation included the 20-case replay, rejected requests, retry and
+restart checks, the stalled evaluator, Docker health and ARM64 runtime replay,
+and repository scans with Gitleaks and Trivy. Review the existing
+[security findings](SECURITY.md#offline-checks) separately. Live service
+availability and agreement with independent human reviewers remain unverified.
 
 ## 8.12 — Prepare AWS integration
 

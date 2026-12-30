@@ -8,6 +8,8 @@ STAGES = {
     "contracts",
     "maven",
     "negative-http",
+    "trace-privacy",
+    "trace-outage",
     "source-scan",
     "amd64-build",
     "arm64-build",

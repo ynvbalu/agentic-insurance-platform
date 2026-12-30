@@ -8,7 +8,7 @@ import sqlite3
 import subprocess
 import threading
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import ExitStack, closing, contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -40,12 +40,38 @@ DETAILS = (
 AGENTS = ["intake", "assessment", "escalation", "reply"]
 
 
+# Only the fields expected for these scripted requests are allowed on loopback.
+TRACE_FIELDS = {
+    "langfuse.environment",
+    "langfuse.trace.name",
+    "langfuse.trace.metadata.implementation",
+    "langfuse.trace.metadata.submission_trace_id",
+    OBS + "type",
+    OBS + "input",
+    OBS + "output",
+    OBS + "level",
+    OBS + "model.name",
+    META + "order",
+    META + "attempt",
+    META + "retry",
+    META + "photos",
+    META + "http",
+}
+
+
 def fields(span):
-    return {item.key: item.value.string_value for item in span.attributes}
+    attrs = {item.key: item.value.string_value for item in span.attributes}
+    assert len(attrs) == len(span.attributes) and attrs.keys() <= TRACE_FIELDS, (
+        "Unexpected or duplicate trace attribute"
+    )
+    assert all(attrs.values()), "Missing string value in trace attributes"
+    return attrs
 
 
 @contextmanager
-def receiver(batches):
+def receiver(batches, outage=False):
+    invalid = threading.Event()
+
     class Receiver(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -55,13 +81,23 @@ def receiver(batches):
             if (
                 self.path != "/v1/traces"
                 or not 0 < length <= 262144
-                or "Authorization" in self.headers
-                or "langfuse-project-id" in self.headers
+                or self.headers.get_content_type() != "application/x-protobuf"
+                or any(
+                    name in self.headers
+                    for name in (
+                        "Authorization",
+                        "Cookie",
+                        "langfuse-project-id",
+                        "baggage",
+                    )
+                )
+                or "canary" in str(self.headers).lower()
             ):
+                invalid.set()
                 self.send_error(400)
                 return
             batches.append(self.rfile.read(length))
-            self.send_response(200)
+            self.send_response(503 if outage else 200)
             self.end_headers()
 
     with HTTPServer(("127.0.0.1", 0), Receiver) as server:
@@ -72,6 +108,7 @@ def receiver(batches):
         finally:
             server.shutdown()
             thread.join()
+        assert not invalid.is_set(), "Unexpected trace request or private header"
 
 
 @contextmanager
@@ -138,11 +175,13 @@ def verify_local(directory, key):
     return link["trace"]
 
 
-def verify_wire(batches, trace):
-    groups = defaultdict(list)
+def audited_batches(batches, outage, private_markers=()):
+    """Count identical retries only after scanning every transmission, including failures."""
+    assert batches, "No local trace export attempts"
     for batch in batches:
+        lower = batch.lower()
         assert not any(
-            needle in batch
+            needle.lower() in lower
             for needle in (
                 b"DEMO-1",
                 b"Test Driver",
@@ -163,10 +202,26 @@ def verify_wire(batches, trace):
                 b"claims_local",
                 b"Bearer ",
                 b"sk-lf-",
+                *private_markers,
             )
-        )
+        ), "Private marker in trace payload"
+    counts = Counter(batches)
+    expected = 2 if outage else 1
+    assert all(n == expected for n in counts.values()), "Unexpected trace attempt count"
+    return counts
+
+
+def verify_wire(batches, trace, outage, private_markers):
+    groups = defaultdict(list)
+    counts = audited_batches(batches, outage, private_markers)
+    services_seen = set()
+    for batch in counts:
         for resource in ExportTraceServiceRequest.FromString(batch).resource_spans:
+            (service,) = resource.resource.attributes
+            assert service.key == "service.name"
+            services_seen.add(service.value.string_value)
             for scope in resource.scope_spans:
+                assert scope.scope.name == "claims" and not scope.scope.attributes
                 for span in scope.spans:
                     assert (
                         not span.events and not span.links and not span.status.message
@@ -175,8 +230,11 @@ def verify_wire(batches, trace):
                         not span.trace_state
                         and span.end_time_unix_nano >= span.start_time_unix_nano
                     )
-                    assert fields(span)["langfuse.environment"] == "local"
+                    attrs = fields(span)
+                    assert attrs["langfuse.environment"] == "local"
+                    assert attrs["langfuse.trace.metadata.implementation"] == "java"
                     groups[span.trace_id.hex()].append(span)
+    assert services_seen == {"claims-customer", "claims-runtime", "claims-adjuster"}
     for spans in groups.values():
         spans.sort(key=lambda s: int(fields(s)[META + "order"]))
         assert [int(fields(s)[META + "order"]) for s in spans] == list(
@@ -246,6 +304,10 @@ def verify_wire(batches, trace):
         for g in messages
     )
     print(
+        f"Loopback HTTP {503 if outage else 200}: {len(batches)} transmissions, "
+        f"{len(counts)} distinct batches, {len(groups)} traces. No private markers."
+    )
+    print(
         "Passed: ordered parents, redaction, intake pause, replay, rejection and separate review."
     )
 
@@ -254,12 +316,19 @@ def main():
     if not __debug__:
         raise SystemExit("Enable assertions for trace verification.")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--collector-outage",
+        action="store_true",
+        help="Fail every loopback export with HTTP 503 and verify bounded retries",
+    )
+    mode.add_argument(
         "--langfuse-once",
         action="store_true",
         help="Export only the final scripted turn",
     )
-    cloud = parser.parse_args().langfuse_once
+    args = parser.parse_args()
+    cloud = args.langfuse_once
     if cloud and os.getenv("LANGFUSE_ENABLED") != "true":
         raise SystemExit(
             "Cloud verification requires explicit LANGFUSE_ENABLED=true and prior approval."
@@ -272,7 +341,11 @@ def main():
     print("Private run:", run, flush=True)
     batches = []
     with ExitStack() as stack:
-        port = None if cloud else stack.enter_context(receiver(batches))
+        port = (
+            None
+            if cloud
+            else stack.enter_context(receiver(batches, args.collector_outage))
+        )
         with ExitStack() as reserved:
             sockets = [reserved.enter_context(socket.socket()) for _ in range(3)]
             for s in sockets:
@@ -302,14 +375,17 @@ def main():
             Path("../../shared/data/sample-photos/CLM-93776584").glob("*.webp")
         )[:3]
         assert len(photos) == 3
+        filename = "sample.webp" if cloud else "CANARY-sample.webp"
         params = {
             "headers": {"Idempotency-Key": key},
             "data": {"text": DETAILS},
             "files": [
-                ("images", ("sample.webp", p.read_bytes(), "image/webp"))
-                for p in photos
+                ("images", (filename, p.read_bytes(), "image/webp")) for p in photos
             ],
         }
+        if not cloud:
+            # Fake private markers on the successful path as well as the rejected turn.
+            params["headers"]["baggage"] = "customer=CANARY-owner"
         with services(run, ports, port, cloud):
             result = customer.post(path, **params).raise_for_status().json()
             assert result["outcome"] == {"status": "pending_review"}
@@ -323,7 +399,10 @@ def main():
             "Check Langfuse for insurance-claim. Private trace ID saved in the local trace_submissions row."
         )
     else:
-        verify_wire(batches, trace)
+        markers = (number, session, key, result["claim_id"])
+        verify_wire(
+            batches, trace, args.collector_outage, tuple(s.encode() for s in markers)
+        )
 
 
 if __name__ == "__main__":

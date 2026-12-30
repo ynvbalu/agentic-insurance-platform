@@ -7,11 +7,15 @@ import io.opentelemetry.api.trace.StatusCode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -165,6 +169,42 @@ class ClaimsTelemetryTest {
         });
         try (var telemetry = capture()) { telemetry.check().close(); }
         assertEquals(2, calls.get());
+    }
+
+    @ParameterizedTest
+    @EnumSource(ClaimsTelemetry.Service.class)
+    void retriesOnlyTheSanitizedPayloadAfterCollectorFailure(ClaimsTelemetry.Service service) {
+        var attempts = new CopyOnWriteArrayList<byte[]>();
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                attempts.add(exchange.getRequestBody().readAllBytes());
+                exchange.sendResponseHeaders(attempts.size() == 1 ? 503 : 200, -1);
+            }
+        });
+        var operation = switch (service) {
+            case CUSTOMER -> Operation.MESSAGE;
+            case RUNTIME -> Operation.RUNTIME;
+            case ADJUSTER -> Operation.REVIEW;
+        };
+        try (var sdk = ClaimsTelemetry.create(service, ClaimsTelemetry.httpExporter().setEndpoint(endpoint).build());
+             var request = sdk.request(operation)) {
+            request.http(200);
+            Span.current().updateName("CANARY-name")
+                    .setAttribute("claims.submission", "CANARY-reference")
+                    .setAttribute("langfuse.observation.input", "CANARY-request")
+                    .setAttribute("langfuse.observation.output", "CANARY-response")
+                    .setAttribute("langfuse.trace.metadata.customer", "CANARY-owner")
+                    .recordException(new IllegalArgumentException("CANARY-exception"));
+        }
+        assertEquals(2, attempts.size());
+        for (var request : attempts) {
+            var wire = new String(request, StandardCharsets.ISO_8859_1);
+            assertFalse(wire.contains("CANARY"));
+            assertTrue(wire.contains(operation.name));
+            assertTrue(wire.contains("langfuse.trace.metadata.implementation"));
+        }
+        // A mismatch must never cause a test runner to dump the bytes.
+        assertTrue(Arrays.equals(attempts.getFirst(), attempts.getLast()));
     }
 
     @Test void propagatesOnlyTraceparentAndRestoresCallingThread() {
