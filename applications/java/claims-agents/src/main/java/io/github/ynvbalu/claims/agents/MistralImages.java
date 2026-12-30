@@ -21,7 +21,11 @@ record MistralImages(ChatModel delegate) implements ChatModel {
     @Override
     public ChatResponse chat(ChatRequest request) {
         var messages = request.messages().stream().map(MistralImages::encode).toList();
-        var response = delegate.chat(request.toBuilder().messages(messages).build());
+        // Keep tools and response format. Per-turn ADK sampling overrides would
+        // otherwise supersede the pinned Mistral client settings.
+        var parameters = ChatRequestParameters.builder().overrideWith(request.parameters())
+                .modelName(null).temperature(null).topP(null).topK(null).maxOutputTokens(null).build();
+        var response = delegate.chat(request.toBuilder().messages(messages).parameters(parameters).build());
         // ADK otherwise invents an ID for a missing provider ID.
         for (var call : response.aiMessage().toolExecutionRequests()) {
             if (call.id() == null || call.id().isBlank()) {

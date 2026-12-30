@@ -17,21 +17,17 @@ import java.util.function.Function;
 
 /** Shared ADK model for the claims workflow. Callers supply the key privately. */
 public final class MistralModel {
-    public static final String NAME = "mistral-small-latest";
-    public static final String VISION_NAME = "mistral-medium-latest";
+    public static final String NAME = "mistral-medium-3-5";
+    static final Duration TIMEOUT = Duration.ofSeconds(60);
 
     private MistralModel() {}
 
     private static MistralAiChatModel.MistralAiChatModelBuilder clientBuilder() {
-        return MistralAiChatModel.builder().baseUrl("https://api.mistral.ai/v1").timeout(Duration.ofSeconds(60));
+        return MistralAiChatModel.builder().baseUrl("https://api.mistral.ai/v1").timeout(TIMEOUT);
     }
 
     public static BaseLlm create(String apiKey) {
         return create(apiKey, clientBuilder());
-    }
-
-    public static BaseLlm vision(String apiKey) {
-        return create(apiKey, clientBuilder(), VISION_NAME);
     }
 
     /** The resolver must only return evidence authorized for this claim. */
@@ -41,7 +37,7 @@ public final class MistralModel {
 
     static BaseLlm withPhotos(String apiKey, Function<String, byte[]> resolver,
                               MistralAiChatModel.MistralAiChatModelBuilder builder) {
-        var model = create(apiKey, builder, VISION_NAME);
+        var model = create(apiKey, builder);
         return new BaseLlm(model.model()) {
             @Override
             public Flowable<LlmResponse> generateContent(LlmRequest request, boolean stream) {
@@ -57,48 +53,60 @@ public final class MistralModel {
 
     // Tests use the same adapter and serialization against a loopback HTTP server.
     static BaseLlm create(String apiKey, MistralAiChatModel.MistralAiChatModelBuilder builder) {
-        return create(apiKey, builder, NAME);
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new IllegalArgumentException("MISTRAL_API_KEY is required");
+        }
+        var client = builder.apiKey(apiKey.strip())
+                .modelName(NAME)
+                .temperature(0.0)
+                .randomSeed(42)
+                .httpClientBuilder(new MistralHttp())
+                .maxRetries(0)
+                .logRequests(false)
+                .logResponses(false)
+                .build();
+        return LangChain4j.builder().modelName(NAME).chatModel(new MistralImages(client)).build();
     }
 
-    /** Runtime text calls only. The standalone policy tool owns its own retry policy. */
-    public static BaseLlm runtimeText(String apiKey) {
-        return runtimeText(apiKey, clientBuilder());
+    /** Use one client for text and photos. The standalone policy tool owns its own retry policy. */
+    public static BaseLlm runtime(String apiKey) {
+        checkModel(System.getenv("MISTRAL_MODEL"));
+        return runtime(apiKey, clientBuilder());
     }
 
-    static BaseLlm runtimeText(String apiKey, MistralAiChatModel.MistralAiChatModelBuilder builder) {
-        var small = create(apiKey, builder, NAME);
-        var medium = create(apiKey, builder, VISION_NAME);
-        return new RuntimeText(small, medium);
+    static void checkModel(String configured) {
+        if (configured != null && !configured.isBlank() && !NAME.equals(configured.strip())) {
+            throw new IllegalArgumentException("MISTRAL_MODEL must be " + NAME);
+        }
     }
 
-    private static final class RuntimeText extends BaseLlm {
-        private final BaseLlm small;
-        private final BaseLlm medium;
+    static BaseLlm runtime(String apiKey, MistralAiChatModel.MistralAiChatModelBuilder builder) {
+        return new RuntimeModel(create(apiKey, builder));
+    }
 
-        RuntimeText(BaseLlm small, BaseLlm medium) {
+    private static final class RuntimeModel extends BaseLlm {
+        private final BaseLlm client;
+
+        RuntimeModel(BaseLlm client) {
             super(NAME);
-            this.small = small;
-            this.medium = medium;
+            this.client = client;
         }
 
         @Override public Flowable<LlmResponse> generateContent(LlmRequest request, boolean stream) {
-            if (stream) return small.generateContent(request, true);
-            var parent = ClaimSpan.current();
-            return attempt(parent, small, request, 0, 1).onErrorResumeNext(error -> {
-                if (!unavailable(error)) return Flowable.error(error);
-                System.getLogger(MistralModel.class.getName()).log(System.Logger.Level.WARNING,
-                        "Mistral Small unavailable. Retrying text once with Mistral Medium.");
-                return attempt(parent, medium, request.toBuilder().model(VISION_NAME).build(), 0, 2);
-            });
+            if (stream) throw new UnsupportedOperationException("Live streaming is unavailable");
+            return generate(this, request, 0);
         }
 
-        @Override public BaseLlmConnection connect(LlmRequest request) { return small.connect(request); }
+        @Override public BaseLlmConnection connect(LlmRequest request) { return client.connect(request); }
     }
 
-    // RuntimeText already observes each physical attempt. Do not count an extra logical call.
     static Flowable<LlmResponse> generate(BaseLlm model, LlmRequest request, int photos) {
-        return model instanceof RuntimeText ? model.generateContent(request, false)
-                : attempt(ClaimSpan.current(), model, request, photos, 1);
+        var parent = ClaimSpan.current();
+        if (!(model instanceof RuntimeModel runtime)) return attempt(parent, model, request, photos, 1);
+        return attempt(parent, runtime.client, request, photos, 1).onErrorResumeNext(error -> {
+            if (!unavailable(error)) return Flowable.error(error);
+            return attempt(parent, runtime.client, request, photos, 2);
+        });
     }
 
     private static Flowable<LlmResponse> attempt(ClaimSpan parent, BaseLlm model, LlmRequest request,
@@ -136,19 +144,5 @@ public final class MistralModel {
                     || cause instanceof java.util.concurrent.TimeoutException) return true;
         }
         return false;
-    }
-
-    private static BaseLlm create(String apiKey, MistralAiChatModel.MistralAiChatModelBuilder builder,
-                                  String modelName) {
-        if (apiKey == null || apiKey.isBlank()) {
-            throw new IllegalArgumentException("MISTRAL_API_KEY is required");
-        }
-        var client = builder.apiKey(apiKey.strip())
-                .modelName(modelName)
-                .maxRetries(0)
-                .logRequests(false)
-                .logResponses(false)
-                .build();
-        return LangChain4j.builder().modelName(modelName).chatModel(new MistralImages(client)).build();
     }
 }

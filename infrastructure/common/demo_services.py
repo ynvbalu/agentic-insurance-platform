@@ -95,6 +95,7 @@ JAVA_INPUTS = (
     ":(glob)applications/java/*/src/main/resources/application.properties",
     "applications/java/portal-common/src/main/resources/claims-logout.js",
     "shared/contracts/claims-v1.json",
+    "shared/contracts/mistral-v1.json",
     "shared/contracts/portal-v1.json",
     "shared/data/seed/parts_pricing.json",
     *(f"shared/data/sample-photos/CLM-93776584/{i}.webp" for i in range(3)),

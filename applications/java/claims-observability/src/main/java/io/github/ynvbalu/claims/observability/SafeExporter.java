@@ -38,7 +38,7 @@ final class SafeExporter implements SpanExporter {
 
     private static final String OBS = "langfuse.observation.";
     private static final String META = OBS + "metadata.";
-    private static final Set<String> MODELS = Set.of("mistral-small-latest", "mistral-medium-latest",
+    private static final Set<String> MODELS = Set.of("mistral-medium-3-5",
             "offline-three-photo-fixture");
 
     private static <E extends Enum<E>> E code(Attributes attrs, String field, Class<E> type, E fallback) {

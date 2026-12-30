@@ -13,10 +13,9 @@ image builds, model calls or a real timer.
 Python remains the default. Step 4.5 adds an explicit Java selection
 for `plan`, `preflight` and `deploy`. The latter two require separate live
 authorization. Use the same `--implementation java` flag for each command.
-Java also requires JDK 21, Maven with cached dependencies and access to
-`mistral-medium-latest` for text and photo assessment. The Java AgentCore
-image pins Medium for both. The shared template's `MISTRAL_MODEL` applies
-to Python. Local Java text still tries Small first. Before requesting live
+Java also requires JDK 21 and Maven with cached dependencies. Both applications
+use `mistral-medium-3-5` locally and in AgentCore. The template sets
+`MISTRAL_MODEL` for both implementations. Before requesting live
 approval, verify the project offline from the repository root.
 
 ```sh
@@ -44,8 +43,7 @@ authorized Java acceptance run and use the Java event format for evidence.
 For a separately authorized live deployment use a clean, reviewed Git commit,
 the local Python environment, Git, tar, Docker Buildx with a local Unix socket,
 Trivy on PATH, a temporary AWS profile in Ohio and the private Mistral key.
-Python defaults to `mistral-small-latest`. The Java AWS walkthrough used
-Mistral Medium for text and photos. Complete the
+Remove older model overrides before running the
 [account checks](#read-only-account-validation) and review cost, data transfer,
 public HTTPS endpoints, and full teardown on failure with the user first.
 
@@ -493,7 +491,7 @@ With permission for read-only AWS and Mistral checks, run
 ```
 
 Missing or invalid rate limits produce a warning. An authenticated catalog
-read is required. Java warns if Small or Medium capabilities are unavailable.
+read is required. Java warns if Medium capabilities are unavailable.
 Confirm live inference before the claims walkthrough. Python requires chat,
 tool calling and vision. Available chat models must have a valid context limit. To include rate
 limits confirmed in Mistral Studio, run

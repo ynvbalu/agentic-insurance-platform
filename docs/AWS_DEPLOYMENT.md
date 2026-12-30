@@ -72,7 +72,7 @@ as the exact run ID from the matching inventory. Check the caller and
 profile. Add `--mistral-tpm "$TPM" --mistral-rps "$RPS"` only for current
 limits confirmed by the operator in Studio. Unverified rate limits trigger a warning.
 Both implementations require a successful authenticated Mistral catalog read.
-For Java, unavailable Small or Medium capabilities warn during infrastructure
+Both select `mistral-medium-3-5`. For Java, missing capabilities warn during infrastructure
 deployment. Verify live model responses before testing a claim. Python still
 requires the configured model capabilities.
 Use the [preflight guide](../infrastructure/cloudformation/README.md#read-only-account-validation)

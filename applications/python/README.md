@@ -2,7 +2,7 @@
 
 **Google ADK** coordinates four agents that share one claim record.
 **LiteLLM** connects each agent to the **Mistral API** using
-`mistral-small-latest` by default. Mistral interprets the conversation and
+`mistral-medium-3-5`, the same model as Java. Mistral interprets the conversation and
 photos. Python tools look up policies, calculate estimates and save decisions.
 The local workflow needs no Google API key.
 

@@ -26,6 +26,13 @@ def demo(tmp_path, monkeypatch):
     return module
 
 
+def test_model_mismatch_stops_before_network(demo, monkeypatch):
+    monkeypatch.setenv("MISTRAL_API_KEY", "private-marker")
+    monkeypatch.setenv("MISTRAL_MODEL", "different")
+    with pytest.raises(demo.DemoError, match="MISTRAL_MODEL must be"):
+        demo.setup()
+
+
 def test_private_setup_and_repeat(demo, monkeypatch, capsys):
     env = demo.APP / ".env"
     with pytest.raises(demo.DemoError, match="privately"):
@@ -37,7 +44,7 @@ def test_private_setup_and_repeat(demo, monkeypatch, capsys):
     monkeypatch.setenv("CLAIMS_EVIDENCE_BUCKET", "ignored")
     original = env.read_bytes()
     response = Mock(status_code=200)
-    response.json.return_value = {"data": [{"id": "model", "aliases": ["mistral-small-latest"]}]}
+    response.json.return_value = {"data": [{"id": "model", "aliases": ["mistral-medium-3-5"]}]}
     get = Mock(return_value=response)
     monkeypatch.setattr(demo.httpx, "get", get)
     demo.setup()

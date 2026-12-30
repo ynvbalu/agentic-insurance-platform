@@ -1,5 +1,8 @@
 # Java migration plan
 
+The model names in this migration record describe the original tests.
+For current settings see [Step 8.13.1](PHASE_8_PLAN.md#8131--align-the-claims-model).
+
 **Phase 5 in progress. The live Java claim reached approval.** The [Java 21 Maven parent](../applications/java/pom.xml)
 and six module boundaries are in place on `feature/java-agentcore-deployment`.
 The Python application at `4bc31d4` (v1.0.0) remains the reference for the

@@ -3,9 +3,15 @@
 import asyncio
 import os
 
+from claims_core.config import MISTRAL_MODEL
 from claims_core.evidence import load_photo
 from google.adk.models.lite_llm import LiteLlm
 from google.genai import types
+from litellm.exceptions import Timeout as MistralTimeout
+
+TEMPERATURE = 0.0
+SEED = 42
+TIMEOUT_SECONDS = 60
 
 
 class ModelBusy(RuntimeError):
@@ -16,10 +22,22 @@ class ClaimsMistral(LiteLlm):
     async def generate_content_async(self, llm_request, stream=False):
         if not os.getenv("MISTRAL_API_KEY", "").strip():
             raise RuntimeError("MISTRAL_API_KEY is required for the claims agent")
-        # ADK can pass a model override. Keep all four stages on Mistral.
+        # ADK prioritizes per-turn generation and HTTP options over LiteLLM defaults.
+        # Preserve instructions and tools without mutating the caller's configuration.
+        config = llm_request.config.model_copy(
+            update={
+                "temperature": TEMPERATURE,
+                "seed": SEED,
+                "top_p": None,
+                "top_k": None,
+                "max_output_tokens": None,
+                "http_options": None,
+            }
+        )
         request = llm_request.model_copy(
             update={
                 "model": self.model,
+                "config": config,
                 "contents": [content.model_copy(deep=True) for content in llm_request.contents],
             }
         )
@@ -45,19 +63,34 @@ class ClaimsMistral(LiteLlm):
                     content.parts[index] = types.Part.from_bytes(
                         data=data, mime_type=file.mime_type
                     )
-        try:
-            async for response in super().generate_content_async(request, stream=stream):
-                yield response
-        except Exception as exc:
-            # Keep provider diagnostics and credentials out of customer responses.
-            status = getattr(exc, "status_code", None) or "unknown"
-            if status in (408, 429, 503, 504) or isinstance(exc, TimeoutError):
-                raise ModelBusy("Model temporarily unavailable") from None
-            raise RuntimeError(f"Mistral request failed (status {status})") from None
+        # Retry only before any output. Never repeat an emitted tool call.
+        emitted = False
+        for attempt in range(2):
+            try:
+                async for response in super().generate_content_async(request, stream=False):
+                    emitted = True
+                    yield response
+                return
+            except Exception as exc:
+                status = getattr(exc, "status_code", None)
+                transient = isinstance(exc, (TimeoutError, MistralTimeout)) or (
+                    isinstance(status, int) and 500 <= status < 600
+                )
+                if transient and not attempt and not emitted:
+                    continue
+                if transient or status in (408, 429):
+                    raise ModelBusy("Model temporarily unavailable") from None
+                # Keep provider diagnostics and credentials out of customer responses.
+                code = status if isinstance(status, int) else "unknown"
+                raise RuntimeError(f"Mistral request failed (status {code})") from None
 
 
 def claims_model() -> ClaimsMistral:
-    name = os.getenv("MISTRAL_MODEL") or "mistral-small-latest"
+    if (os.getenv("MISTRAL_MODEL") or "").strip() not in ("", MISTRAL_MODEL):
+        raise RuntimeError(f"MISTRAL_MODEL must be {MISTRAL_MODEL}")
     return ClaimsMistral(
-        model=f"mistral/{name}", parallel_tool_calls=False, num_retries=1, timeout=60
+        model=f"mistral/{MISTRAL_MODEL}",
+        parallel_tool_calls=False,
+        num_retries=0,
+        timeout=TIMEOUT_SECONDS,
     )

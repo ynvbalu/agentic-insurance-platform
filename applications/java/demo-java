@@ -101,6 +101,8 @@ def start(names):
             if name == "runtime":
                 if args.live:
                     environment["MISTRAL_API_KEY"] = os.environ["MISTRAL_API_KEY"]
+                    if "MISTRAL_MODEL" in os.environ:
+                        environment["MISTRAL_MODEL"] = os.environ["MISTRAL_MODEL"]
                 else:
                     cmd.append("--claims.fixture=true")
             log = data / (name + ".log")

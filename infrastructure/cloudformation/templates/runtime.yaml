@@ -102,7 +102,7 @@ Resources:
         CLAIMS_AWS_TABLE: !Ref TableName
         CLAIMS_EVIDENCE_BUCKET: !Ref BucketName
         MISTRAL_SECRET_ARN: !Ref SecretArn
-        MISTRAL_MODEL: mistral-small-latest
+        MISTRAL_MODEL: mistral-medium-3-5
 # AgentCore creates the DEFAULT group. Apply retention to it after creation.
 Outputs:
   RuntimeLogGroup: {Value: !Sub '/aws/bedrock-agentcore/runtimes/${Runtime.AgentRuntimeId}-DEFAULT'}

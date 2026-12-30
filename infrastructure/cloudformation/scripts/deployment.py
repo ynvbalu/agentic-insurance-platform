@@ -294,11 +294,7 @@ def deploy(args):
     revision = services.command(["git", "rev-parse", "HEAD"]).decode().strip()
     require(re.fullmatch("[a-f0-9]{40}", revision), "Invalid Git revision")
     env = dotenv_values(application.ROOT / ".env", interpolate=False)
-    require(
-        (os.getenv("MISTRAL_MODEL") or env.get("MISTRAL_MODEL") or "mistral-small-latest")
-        == "mistral-small-latest",
-        "Runtime model mismatch",
-    )
+    account_check.runtime_model(env)
     key = (os.getenv("MISTRAL_API_KEY") or env.get("MISTRAL_API_KEY") or "").strip()
     require(key, "Missing Mistral key")
     passwords = {

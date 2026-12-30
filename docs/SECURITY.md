@@ -4,7 +4,7 @@
 
 Both FastAPI portals share claims data. The customer portal invokes four
 Google ADK agents in sequence. LiteLLM connects them to **Mistral only**.
-The default model is `mistral-small-latest`. Do not configure a Google key,
+Both runtimes pin `mistral-medium-3-5`. Do not configure a Google key,
 Vertex backend or alternate model provider for this demo. Locally, SQLite
 and evidence files stay on the machine. Live inference sends claim text
 and photos to Mistral and consumes the user's quota.

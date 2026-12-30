@@ -81,8 +81,10 @@ def preview(template, implementation="python", *, langfuse=False):
     revision = "0" * 40
     print("Pricing:", len(pricing()["parts_pricing"]), "parts")
     print("Implementation:", implementation)
+    runtime = docs["runtime"]["Resources"]["Runtime"]["Properties"]
+    print("Text, tools and vision:", runtime["EnvironmentVariables"]["MISTRAL_MODEL"])
     if implementation == "java":
-        print("Java 21, Maven offline verification, Mistral Medium for text and vision.")
+        print("Java 21, Maven offline verification.")
         print("Approved Git snapshot → applications/java/Dockerfile")
     for command in image_builds(foundation, revision, implementation):
         print("Image preview:", command[4], command[6])

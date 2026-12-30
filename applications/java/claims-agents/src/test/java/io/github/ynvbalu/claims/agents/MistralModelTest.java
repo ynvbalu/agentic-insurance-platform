@@ -11,6 +11,7 @@ import io.opentelemetry.sdk.common.CompletableResultCode;
 import static org.mockito.Mockito.*;
 import com.google.adk.models.LlmRequest;
 import com.google.genai.types.Content;
+import com.google.genai.types.GenerateContentConfig;
 import com.google.genai.types.Part;
 import com.sun.net.httpserver.HttpServer;
 import dev.langchain4j.model.mistralai.MistralAiChatModel;
@@ -30,12 +31,39 @@ import static org.junit.jupiter.api.Assertions.*;
 class MistralModelTest {
     static final String PROMPT = "Reply with only the word READY.";
 
+    static void assertSettings(com.fasterxml.jackson.databind.JsonNode body) throws java.io.IOException {
+        var profile = new ObjectMapper().readTree(
+                java.nio.file.Path.of("../../../shared/contracts/mistral-v1.json").toFile());
+        for (String key : List.of("model", "temperature", "random_seed", "parallel_tool_calls")) {
+            assertEquals(profile.required(key), body.required(key), key);
+        }
+        assertEquals(profile.required("stream").asBoolean(), body.path("stream").asBoolean(false));
+        assertEquals(profile.required("timeout_seconds").asLong(), MistralModel.TIMEOUT.toSeconds());
+        assertEquals(1, profile.required("transient_retries").asInt());
+        assertFalse(body.hasNonNull("top_p"));
+        assertFalse(body.hasNonNull("top_k"));
+        assertFalse(body.hasNonNull("max_tokens"));
+    }
+
+    @Test
+    void runtimeRejectsModelDrift() {
+        MistralModel.checkModel(null);
+        MistralModel.checkModel(MistralModel.NAME);
+        assertThrows(IllegalArgumentException.class, () -> MistralModel.checkModel("other"));
+    }
+
     static String ask(BaseLlm model) {
-        var request = LlmRequest.builder()
-                .model(model.model())
-                .contents(List.of(Content.fromParts(Part.fromText(PROMPT))))
-                .build();
-        return model.generateContent(request, false).blockingSingle().content().orElseThrow().text();
+        return ask(model, false);
+    }
+
+    private static String ask(BaseLlm model, boolean conflictingSettings) {
+        var request = LlmRequest.builder().model(model.model())
+                .contents(List.of(Content.fromParts(Part.fromText(PROMPT))));
+        if (conflictingSettings) {
+            request.model("override").config(GenerateContentConfig.builder().temperature(0.9f)
+                    .topP(0.6f).topK(5f).maxOutputTokens(8).seed(5).build());
+        }
+        return model.generateContent(request.build(), false).blockingSingle().content().orElseThrow().text();
     }
 
     @Test
@@ -44,8 +72,9 @@ class MistralModelTest {
         assertThrows(IllegalArgumentException.class, () -> MistralModel.create("  "));
     }
 
-    @Test
-    void sendsOneAuthenticatedMistralRequestThroughAdk() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void sendsOneAuthenticatedMistralRequestThroughAdk(boolean conflictingSettings) throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var calls = new AtomicInteger();
         var body = new AtomicReference<String>();
@@ -62,7 +91,7 @@ class MistralModelTest {
                 body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 var response = """
                         {"id":"stub","object":"chat.completion","created":1,
-                         "model":"mistral-small-latest","choices":[{"index":0,"finish_reason":"stop",
+                         "model":"mistral-medium-3-5","choices":[{"index":0,"finish_reason":"stop",
                          "message":{"role":"assistant","content":"READY"}}],
                          "usage":{"prompt_tokens":6,"completion_tokens":1,"total_tokens":7}}
                         """.getBytes(StandardCharsets.UTF_8);
@@ -75,11 +104,11 @@ class MistralModelTest {
         try {
             var builder = MistralAiChatModel.builder()
                     .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1");
-            assertEquals("READY", ask(MistralModel.create("stub-only", builder)));
+            assertEquals("READY", ask(MistralModel.create("stub-only", builder), conflictingSettings));
             assertEquals(1, calls.get());
             assertEquals("Bearer stub-only", auth.get());
             var json = new ObjectMapper().readTree(body.get());
-            assertEquals("mistral-small-latest", json.path("model").asText());
+            assertSettings(json);
             assertEquals(1, json.path("messages").size());
             assertEquals("user", json.at("/messages/0/role").asText());
             var content = json.at("/messages/0/content");
@@ -114,7 +143,7 @@ class MistralModelTest {
         });
         server.start();
         try {
-            var model = MistralModel.runtimeText("stub-only", MistralAiChatModel.builder()
+            var model = MistralModel.runtime("stub-only", MistralAiChatModel.builder()
                     .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1"));
             var captured = new CopyOnWriteArrayList<SpanData>();
             var exporter = mock(SpanExporter.class);
@@ -135,16 +164,20 @@ class MistralModelTest {
             var label = "langfuse.observation.";
             var usage = AttributeKey.stringKey(label + "usage_details");
             for (int i = 0; i < calls.size(); i++) {
+                assertSettings(requests.get(i));
                 var call = calls.get(i);
                 assertEquals(parent, call.getParentSpanId());
                 var attrs = call.getAttributes();
-                assertEquals(i == 0 ? MistralModel.NAME : MistralModel.VISION_NAME,
+                assertEquals(MistralModel.NAME,
                         attrs.get(AttributeKey.stringKey(label + "model.name")));
                 assertEquals(String.valueOf(i + 1), attrs.get(AttributeKey.stringKey(label + "metadata.attempt")));
                 if (i == 0 && status >= 500) {
                     assertEquals("server_error", attrs.get(AttributeKey.stringKey(label + "metadata.retry")));
                 }
                 if (status == 429) assertEquals("rate_limit", attrs.get(AttributeKey.stringKey(label + "metadata.retry")));
+                if (i == 1 && status != 503) {
+                    assertEquals("model_retry", attrs.get(AttributeKey.stringKey(label + "metadata.retry")));
+                }
                 if (status == 200 || i == 1 && status != 503) {
                     assertEquals("{\"input\":6,\"output\":1,\"total\":7}", attrs.get(usage));
                 } else {
@@ -153,9 +186,7 @@ class MistralModelTest {
                 }
             }
             assertEquals(status >= 500 ? 2 : 1, requests.size());
-            assertEquals(MistralModel.NAME, requests.getFirst().remove("model").asText());
             if (status >= 500) {
-                assertEquals(MistralModel.VISION_NAME, requests.getLast().remove("model").asText());
                 assertEquals(requests.getFirst(), requests.getLast());
             }
         } finally {

@@ -12,6 +12,7 @@ from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
 import httpx
+from claims_core.config import MISTRAL_MODEL
 from dotenv import dotenv_values
 
 APP = Path(__file__).resolve().parents[1]
@@ -45,11 +46,13 @@ def settings(create=False):
             "Enter MISTRAL_API_KEY privately in the selected .env file, save it, "
             "then rerun ./demo local setup. Never paste the key in chat."
         )
+    if value("MISTRAL_MODEL", MISTRAL_MODEL) != MISTRAL_MODEL:
+        raise DemoError(f"MISTRAL_MODEL must be {MISTRAL_MODEL}. Remove any stale override.")
     # Read only the settings needed locally. Do not reload the user's cloud settings
     # in seed or portal subprocesses, even if the parent shell targets a deployment.
     return {
         "MISTRAL_API_KEY": key,
-        "MISTRAL_MODEL": value("MISTRAL_MODEL", "mistral-small-latest"),
+        "MISTRAL_MODEL": MISTRAL_MODEL,
         "CLAIMS_DATA_DIR": str((APP / value("CLAIMS_DATA_DIR", ".local/data")).resolve()),
         "AGENT_BACKEND": "local",
         "CLAIMS_STORE": "local",

@@ -388,11 +388,10 @@ Obtain permission before sending synthetic data to Mistral. Supply
 `MISTRAL_API_KEY` privately in the runtime environment. Use
 `./demo-java start --live`, `./demo-java status --live` and
 `./demo-java stop --live` for the separate `.local/live` directory.
-The runtime tries Mistral Small for text. A provider server error or timeout
-triggers one Medium attempt for that text call. It never repeats a tool or
-replays the claim to switch models. Authentication errors, invalid requests
-and throttling do not trigger fallback. Look for `Mistral Small unavailable`
-in `.local/live/runtime.log`. Images always use Medium. Availability,
+The runtime uses `mistral-medium-3-5` for both text and photos. It retries
+a server error or timeout once on the same model. Remove stale
+`MISTRAL_MODEL` overrides before starting. See the
+[shared settings](PHASE_8_PLAN.md#8131--align-the-claims-model). Availability,
 quotas and charges depend on the account. No Google key is required.
 The scripted case and its report do not establish live-model accuracy.
 

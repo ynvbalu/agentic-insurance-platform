@@ -113,7 +113,7 @@ class PolicyToolTurnTest {
         assertEquals(0, requests.getLast().path("tools").size());
         var messages = requests.getLast().path("messages");
         for (JsonNode request : requests) {
-            assertEquals("mistral-medium-latest", request.path("model").asText());
+            MistralModelTest.assertSettings(request);
             var parts = request.at("/messages/0/content");
             assertEquals(5, parts.size());
             for (int i = 0; i < 3; i++) {

@@ -1849,12 +1849,21 @@ def test_guard_and_buildx(monkeypatch):
         account_check.docker()
 
 
+def test_infrastructure_uses_replay_model(monkeypatch):
+    monkeypatch.delenv("MISTRAL_MODEL", raising=False)
+    model = account_check.runtime_model({})
+    assert f"MISTRAL_MODEL: {model}\n" in (ROOT / "templates/runtime.yaml").read_text()
+    assert f'  model = "{model}"\n' in (ROOT.parent / "terraform/workload/services.tf").read_text()
+    with pytest.raises(inv.Blocked, match="Runtime model mismatch"):
+        account_check.runtime_model({"MISTRAL_MODEL": "other"})
+
+
 def test_mistral_limits_no_inference(monkeypatch, capsys):
     monkeypatch.setattr(account_check, "dotenv_values", lambda *a, **kw: {})
     monkeypatch.setenv("MISTRAL_API_KEY", "synthetic-test-value")
     monkeypatch.delenv("MISTRAL_MODEL", raising=False)
     item = dict(
-        id="mistral-small-latest",
+        id="mistral-medium-3-5",
         capabilities=dict(completion_chat=True, vision=True, function_calling=True),
         max_context_length=100,
     )
@@ -1872,11 +1881,11 @@ def test_mistral_limits_no_inference(monkeypatch, capsys):
         output = capsys.readouterr().out
         assert "WARNING Mistral rate limits unverified" in output
         assert "synthetic-test-value" not in output
-    account_check.mistral(None, None, "java")
-    assert "WARNING Mistral Medium" in capsys.readouterr().out
-    response.json.return_value["data"].append(dict(item, id="mistral-medium-latest"))
-    account_check.mistral(None, None, "java")
-    assert "Medium vision" in capsys.readouterr().out
+    for language in ("java", "python"):
+        response.json.return_value["data"] = [dict(item, id="dated-version", aliases=[item["id"]])]
+        account_check.mistral(1000, 1, language)
+        assert item["id"] in capsys.readouterr().out
+    response.json.return_value["data"] = [item]
     for status in (401, 403, 502):
         response.status_code = status
         with pytest.raises(inv.Blocked, match=f"HTTP {status}"):
@@ -1888,7 +1897,7 @@ def test_mistral_limits_no_inference(monkeypatch, capsys):
             account_check.mistral(None, None, "java")
     item["capabilities"]["function_calling"] = False
     account_check.mistral(None, None, "java")
-    assert "WARNING Mistral Small" in capsys.readouterr().out
+    assert "WARNING Mistral Medium" in capsys.readouterr().out
     item["capabilities"]["function_calling"] = True
     response.status_code = 401
     with pytest.raises(inv.Blocked, match="HTTP 401"):

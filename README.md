@@ -6,6 +6,10 @@ a decision. This demo uses **Google Agent Development Kit (ADK)** to coordinate
 four agents, the **Mistral API** for text and image analysis, and **AWS** for
 the cloud deployment.
 
+Both runtimes use `mistral-medium-3-5` for text, photos and tools.
+See the [shared settings and offline checks](docs/PHASE_8_PLAN.md#8131--align-the-claims-model).
+Earlier AWS results below predate this change.
+
 ## Choose an application and deployment engine
 
 **Deploy either Python or Java to AWS with either CloudFormation or Terraform.**

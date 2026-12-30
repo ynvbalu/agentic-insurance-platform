@@ -74,7 +74,7 @@ run "login" {
     origins = { customer = "https://first.ecs.us-east-2.on.aws", adjuster = "https://second.ecs.us-east-2.on.aws" }
   }
   assert {
-    condition     = aws_bedrockagentcore_agent_runtime.claims[0].environment_variables["MISTRAL_MODEL"] == "mistral-medium-latest"
+    condition     = aws_bedrockagentcore_agent_runtime.claims[0].environment_variables["MISTRAL_MODEL"] == "mistral-medium-3-5"
     error_message = "Java deployment pins Medium."
   }
   assert {
@@ -123,8 +123,8 @@ run "python" {
     }
   }
   assert {
-    condition     = aws_bedrockagentcore_agent_runtime.claims[0].environment_variables["MISTRAL_MODEL"] == "mistral-small-latest" && endswith(aws_bedrockagentcore_agent_runtime.claims[0].agent_runtime_artifact[0].container_configuration[0].container_uri, "@${var.images.runtime}")
-    error_message = "Python must use Small with its own scanned immutable runtime."
+    condition     = aws_bedrockagentcore_agent_runtime.claims[0].environment_variables["MISTRAL_MODEL"] == "mistral-medium-3-5" && endswith(aws_bedrockagentcore_agent_runtime.claims[0].agent_runtime_artifact[0].container_configuration[0].container_uri, "@${var.images.runtime}")
+    error_message = "Python must use the same Medium version as Java with its own scanned immutable runtime."
   }
   assert {
     condition     = alltrue([for s in aws_ecs_express_gateway_service.portal : endswith(s.primary_container[0].image, "@${var.images.portal}") && s.health_check_path == "/healthz"])

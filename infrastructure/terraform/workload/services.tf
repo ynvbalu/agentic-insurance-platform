@@ -1,7 +1,7 @@
 locals {
   # Both implementations share the session table, Cognito schema, port and
-  # HTTP health paths. The Java adapter pins Medium for both text and vision.
-  model = var.implementation == "java" ? "mistral-medium-latest" : "mistral-small-latest"
+  # HTTP health paths. Both runtimes use the same pinned Mistral Medium model.
+  model = "mistral-medium-3-5"
   tracing = var.langfuse_enabled ? {
     LANGFUSE_ENABLED    = "true"
     LANGFUSE_SECRET_ARN = aws_secretsmanager_secret.langfuse[0].arn

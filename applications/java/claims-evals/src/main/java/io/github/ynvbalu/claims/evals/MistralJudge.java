@@ -20,7 +20,7 @@ import static io.github.ynvbalu.claims.evals.Judgment.*;
 /** Standalone text evaluation. No agent tools, claim store, callbacks or telemetry. */
 public final class MistralJudge {
     private static final URI ENDPOINT = URI.create("https://api.mistral.ai/v1/chat/completions");
-    private static final String MODEL = "mistral-medium-latest";
+    private static final String MODEL = "mistral-medium-3-5";
     private static final String RUBRIC = "judge-v1";
     private static final String PROMPT = "reply-v1";
     private static final int MAX_BYTES = 32 * 1024;

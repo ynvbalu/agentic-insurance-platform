@@ -247,6 +247,7 @@ id_ed25519*
 # Cloud keys can be named after a project. Review new JSON files before tracking.
 *.json
 !/shared/contracts/claims-v1.json
+!/shared/contracts/mistral-v1.json
 !/shared/contracts/portal-v1.json
 # Only the shared synthetic scenario pack and its closed schema.
 !/evaluations/datasets/golden-20.json

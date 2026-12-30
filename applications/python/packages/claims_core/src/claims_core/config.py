@@ -7,6 +7,8 @@ from dotenv import load_dotenv
 
 from . import aws
 
+MISTRAL_MODEL = "mistral-medium-3-5"
+
 
 def workspace_root() -> Path:
     """Find the source checkout; installed distributions fall back to the cwd."""

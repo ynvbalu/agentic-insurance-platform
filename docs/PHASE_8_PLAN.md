@@ -16,7 +16,9 @@ local synthetic claim. Step 8.10 checked the dashboards and compared two
 [offline Java runs](../applications/java/claims-experiments/README.md#compare-local-runs).
 Step 8.11 adds [repeatable local validation](JAVA_LOCAL.md#offline-evaluation-walkthrough-step-811).
 Step 8.12 prepares [opt-in Java AWS tracing](JAVA_LOCAL.md#prepare-aws-tracing-offline-step-812)
-in both infrastructure engines. Live AWS acceptance and calibration against
+in both infrastructure engines. Step 8.13.1 aligns Java and Python on one
+[pinned Mistral configuration](../shared/contracts/mistral-v1.json).
+Live AWS acceptance and calibration against
 independent human ratings remain open.
 
 ## Roadmap
@@ -260,3 +262,36 @@ The 20 golden cases matched the prior Java run across 850 checks.
 **Live acceptance deferred.** Verify IAM, KMS, outbound connectivity, actual
 Langfuse delivery, usage and teardown during the [approved replay sequence](PHASE_10_PLAN.md).
 No AWS deployment or cloud evaluation is part of this step.
+
+## 8.13.1 — Align the claims model
+
+Java and Python use Mistral Medium 3.5 (`mistral-medium-3-5`) for all four
+agents, including photo analysis and tool requests. Leave `MISTRAL_MODEL`
+unset or use this exact identifier. Remove old overrides in the shell or
+private Python environment file. A mismatch stops setup or startup.
+CloudFormation and Terraform select the same model for either language.
+
+The [shared test contract](../shared/contracts/mistral-v1.json) fixes temperature
+at 0 and the sampling seed at 42. Both clients use non-streaming responses,
+disable parallel tool calls and leave top-p and output length at provider
+defaults. The runtime allows 60 seconds per model attempt and one retry on a
+timeout or server error, using the same model. The separate Java evaluation
+judge uses the pinned model with its own JSON format and token budget.
+
+From the repository root run `bash scripts/validate.sh` and
+`bash applications/java/scripts/validate.sh` with the offline prerequisites.
+The Python tests intercept serialized HTTP requests and the Java tests use a
+loopback server. Both check text, photos and tool requests against the same
+contract. Run `./demo terraform rehearse` with the local provider mirror to
+check both mocked deployments. These tests require no Mistral inference.
+
+A fixed seed reduces variation. Prompts, tool definitions, ADK execution and
+the model itself can still produce different paths. Comparing live outcomes,
+calls and handoffs requires a separate paired replay. No AWS acceptance or
+Langfuse upload is included here.
+
+[Mistral’s catalog](https://docs.mistral.ai/models) lists this version as
+deprecated and scheduled for retirement on April 30, 2027. Verify access
+before live testing. When changing models, update the contract, both clients,
+telemetry allowlist and both templates together. Rerun both sides of any
+comparison on the same version.

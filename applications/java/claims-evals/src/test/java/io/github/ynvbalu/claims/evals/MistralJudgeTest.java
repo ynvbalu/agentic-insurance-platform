@@ -56,7 +56,7 @@ class MistralJudgeTest {
     @Test void onlyExcerptsEnterTheUserMessage() throws Exception {
         var result = MistralJudge.scripted(request -> {
             var body = JSON.readTree(request);
-            assertEquals("mistral-medium-latest", body.get("model").asText());
+            assertEquals("mistral-medium-3-5", body.get("model").asText());
             assertEquals(0, body.get("temperature").intValue());
             assertFalse(body.get("stream").booleanValue());
             assertEquals(800, body.get("max_tokens").intValue());

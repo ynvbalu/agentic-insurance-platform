@@ -43,10 +43,19 @@ def docker():
     raise Blocked("Start a Buildx node supporting linux/amd64 and linux/arm64")
 
 
+def runtime_model(env):
+    """Preflight and both deployment drivers must agree with the replay profile."""
+    profile = APP.parents[1] / "shared/contracts/mistral-v1.json"
+    model = json.loads(profile.read_text())["model"]
+    override = (os.getenv("MISTRAL_MODEL") or env.get("MISTRAL_MODEL") or "").strip()
+    require(not override or override == model, f"Runtime model mismatch. Use {model}.")
+    return model
+
+
 def mistral(tpm, rps, implementation="python"):
     env = dotenv_values(APP / ".env", interpolate=False)
     key = os.getenv("MISTRAL_API_KEY") or env.get("MISTRAL_API_KEY")
-    model = os.getenv("MISTRAL_MODEL") or env.get("MISTRAL_MODEL") or "mistral-small-latest"
+    model = runtime_model(env)
     require(key and key.strip(), "Set MISTRAL_API_KEY privately in applications/python/.env")
     response = httpx.get(
         "https://api.mistral.ai/v1/models",
@@ -60,29 +69,21 @@ def mistral(tpm, rps, implementation="python"):
     )
     models = response.json()["data"]
     require(isinstance(models, list), "Invalid Mistral catalog")
-    found = next((item for item in models if item["id"] == model), None)
+    found = next(
+        (item for item in models if model in (item["id"], *(item.get("aliases") or []))), None
+    )
     chat_ready = found and all(
         found["capabilities"].get(k) is True
         for k in ("completion_chat", "function_calling", "vision")
     )
-    if implementation == "java":
-        require(model in ("mistral-small-latest","mistral-medium-latest"), "Runtime model mismatch")
-        vision = next((item for item in models if item["id"] == "mistral-medium-latest"), None)
-        if vision and all(
-            vision["capabilities"].get(k) is True
-            for k in ("completion_chat", "function_calling", "vision")
-        ):
-            print("Mistral Medium vision, chat and tools available for Java.")
-        else:
-            print("WARNING Mistral Medium capabilities unavailable. Defer live claims testing.")
     if chat_ready:
         context = found["max_context_length"]
         require(isinstance(context, int) and context > 0, "Confirm Mistral model context limit")
-        print(f"Mistral chat, tools, vision advertised. Context {context:,} tokens.")
+        print(f"{model} chat, tools, vision advertised. Context {context:,} tokens.")
     elif implementation == "java":
-        print("WARNING Mistral Small capabilities unavailable. Java AgentCore uses Medium.")
+        print("WARNING Mistral Medium capabilities unavailable. Defer live claims testing.")
     else:
-        raise Blocked("Select an available Mistral chat model with tools and vision")
+        raise Blocked(f"Confirm access to {model} with chat, tools and vision")
     if not (tpm and tpm > 0 and rps and math.isfinite(rps) and rps > 0):
         print(
             "WARNING Mistral rate limits unverified. Requests may be throttled. "

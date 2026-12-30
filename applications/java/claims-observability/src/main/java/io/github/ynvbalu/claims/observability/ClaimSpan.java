@@ -18,7 +18,7 @@ public final class ClaimSpan implements AutoCloseable {
         REJECTED, FAILED, BUSY, FALLBACK, UNAVAILABLE, MISSING_OUTPUT
     }
 
-    public enum Retry { TIMEOUT, SERVER_ERROR, RATE_LIMIT, MODEL_FALLBACK, RECEIPT_REPLAY }
+    public enum Retry { TIMEOUT, SERVER_ERROR, RATE_LIMIT, MODEL_RETRY, RECEIPT_REPLAY }
 
     private static final ContextKey<ClaimSpan> ACTIVE = ContextKey.named("claims-step");
     private static final ClaimSpan OFF = new ClaimSpan();
@@ -68,7 +68,7 @@ public final class ClaimSpan implements AutoCloseable {
                 sequence, Context.root().with(span), false);
         call.photos(photos);
         call.model(model, attempt);
-        if (attempt > 1) call.retry(Retry.MODEL_FALLBACK);
+        if (attempt > 1) call.retry(Retry.MODEL_RETRY);
         return call;
     }
 

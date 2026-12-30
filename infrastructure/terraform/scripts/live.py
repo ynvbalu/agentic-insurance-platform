@@ -62,22 +62,14 @@ def confirm(phrase):
     )
 
 
-def secrets(app, users, implementation):
+def secrets(app, users):
+    import account_check
     from dotenv import dotenv_values
 
     env = dotenv_values(app / ".env", interpolate=False)
     key = (os.getenv("MISTRAL_API_KEY") or env.get("MISTRAL_API_KEY") or "").strip()
-    model = (
-        os.getenv("MISTRAL_MODEL") or env.get("MISTRAL_MODEL") or "mistral-small-latest"
-    )
-    require(
-        key
-        and (
-            model == "mistral-small-latest"
-            or (implementation == "java" and model == "mistral-medium-latest")
-        ),
-        "Check model configuration",
-    )
+    account_check.runtime_model(env)
+    require(key, "Missing Mistral key")
     passwords = {
         k: getpass.getpass(f"Private demo password for {user}: ")
         for k, user in users.items()
@@ -425,7 +417,7 @@ def run(
             )
             tracing = aws_tracing.settings(implementation)
         confirm(f"deploy {revision}")
-        key, passwords = secrets(account_check.APP, demo_services.USERS, implementation)
+        key, passwords = secrets(account_check.APP, demo_services.USERS)
     elif action == "destroy":
         confirm(f"destroy terraform {run_id}")
 

@@ -14,7 +14,7 @@ Start both portals using [local setup](LOCAL_SETUP.md). Use synthetic data only.
 
 ## How the four agents work together
 
-In the default Python flow, all four agents use the same Mistral model, `mistral-small-latest` by default.
+All four agents in both languages use `mistral-medium-3-5`.
 Each gets its own instructions and tools. ADK passes the claim ID and the
 information gathered so far to the next agent.
 
