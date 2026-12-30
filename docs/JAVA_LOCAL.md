@@ -169,8 +169,8 @@ LANGFUSE_ENABLED=false mvn -o -B -ntp -pl agentcore-runtime -am \
 ### Private local setup
 
 1. In Langfuse Cloud verify the organization is on Hobby and check the
-   remaining units under Billing. Use a dedicated project such as
-   `agentic-insurance-platform`. Keep test traffic within the free allowance.
+   remaining units under Billing. Use one project for the claims demo, such as
+   `agentic-insurance-platform`. Local and AWS traces share its allowance.
 2. In **Project Settings → API Keys** create an Application key for local use.
    Prefer a short expiration. Record the project ID and the one-time secret
    privately. The [current Langfuse authentication scheme](https://langfuse.com/integrations/native/opentelemetry)
@@ -188,8 +188,9 @@ LANGFUSE_ENABLED=false mvn -o -B -ntp -pl agentcore-runtime -am \
    `LANGFUSE_ENABLED=false`. Never paste keys in chat, command arguments or
    the tracked template. Replace an expired key privately.
 5. Keep local credentials out of CI and AWS. This check rejects other environment
-   labels and redirects. Future CI and AWS runs need separate keys and labels.
-   Labels group traces within a project and do not provide access isolation.
+   labels and redirects. See [the AWS key setup](#configure-the-aws-tracing-key-step-8133)
+   for the second credential in the same project. Give any future CI exporter
+   its own key and label.
 
 ### Send one synthetic trace
 
@@ -452,25 +453,80 @@ deployment unchanged. The option applies only to Java plans and new deployments.
    deletion is still pending. Teardown does not revoke a Langfuse key or delete
    traces already in Langfuse. Manage those separately in the project.
 
-### Requirements for a future authorized run
+### Configure the AWS tracing key (Step 8.13.3)
 
-Check credits, costs, project quotas and cleanup time before provisioning.
-Use synthetic data and obtain separate permission for AWS and external export.
-Keep the local project file unchanged. For a future approved opt-in, privately
-create `applications/java/.local/langfuse-aws.env` as an owner-only regular
-file (mode `600`). Use a dedicated AWS project and key. Supply exactly these
-four unquoted lines in order with LF endings. Replace both placeholders.
+Use the existing Langfuse project with two **Application** keys. Both use the
+same regional host and project ID. You can revoke either key independently.
+[Langfuse environments](https://langfuse.com/faq/all/managing-different-environments)
+let you filter traces by execution location. Users who can view project traces
+can see both environments, so use synthetic data only.
+
+| Trace source | Environment | Private file relative to `applications/java/` |
+| --- | --- | --- |
+| Local Java process | `local` | `.local/langfuse.env` |
+| Future AWS deployment | `aws` | `.local/langfuse-aws.env` |
+
+1. Leave the local key and file unchanged. In the same project's **Settings → API Keys**,
+   check for an existing AWS key before creating one. Choose **Create new API keys**,
+   name the key `claims-aws-tracing`, select **Application** and choose a short
+   expiration, for example 30 days. The preset supports sending traces and scores.
+2. Keep the one-time secret private. From the repository root, prepare an
+   owner-only file. This command refuses to overwrite an existing file.
+
+~~~sh
+applications/python/.venv/bin/python -IB - <<'CREATE'
+from pathlib import Path
+target = Path("applications/java/.local/langfuse-aws.env")
+target.parent.mkdir(mode=0o700, exist_ok=True)
+target.touch(mode=0o600, exist_ok=False)
+CREATE
+~~~
+
+3. Open the new file privately in an editor. Use mode `600`, a regular file and
+   exactly these four unquoted lines in order with LF endings. Replace the
+   placeholders. Set the example host to your existing project's regional host.
 
 ~~~text
 LANGFUSE_TRACING_ENVIRONMENT=aws
 LANGFUSE_BASE_URL=https://us.cloud.langfuse.com
-LANGFUSE_PROJECT_ID=<dedicated-project-id>
-LANGFUSE_SECRET_KEY=<dedicated-project-secret>
+LANGFUSE_PROJECT_ID=<existing-project-id>
+LANGFUSE_SECRET_KEY=<new-aws-application-secret>
 ~~~
 
 The host must match the project's region. The allowed hosts are
 `us.cloud.langfuse.com`, `cloud.langfuse.com` and `jp.cloud.langfuse.com`.
 Never place the values in a plan, trace, screenshot, shell history or Git.
+
+4. Confirm both files are ignored by Git. Check the AWS file locally from the
+   repository root without displaying its values or contacting any service.
+
+~~~sh
+git check-ignore applications/java/.local/langfuse.env applications/java/.local/langfuse-aws.env
+applications/python/.venv/bin/python -IB - <<'PY'
+import sys
+sys.path.insert(0, "infrastructure/common")
+import aws_tracing
+aws_tracing.settings("java")
+print("AWS tracing file accepted")
+PY
+~~~
+
+5. For a separately authorized online credential check, use the
+   [read-only project lookup](https://langfuse.com/docs/api-and-data-platform/features/public-api)
+   with each key. Verify that both return the expected project ID and that the
+   secrets differ. Keep the response and headers private. This check sends no
+   traces or scores. Before deployment, check the AWS key's expiration covers
+   the full run. Replace an expiring key privately and verify the replacement
+   before revoking the old Langfuse key for AWS.
+
+Saving the file leaves export off. A later approved Java deployment with
+`--langfuse` stores the new Langfuse key in AWS Secrets Manager. Python tracing
+is planned for [Phase 9](PHASE_9_PLAN.md).
+
+### Requirements for a future authorized run
+
+Check credits, costs, project quotas and cleanup time before provisioning.
+Use synthetic data and obtain separate permission for AWS and external export.
 
 | Engine | Requirements when tracing is enabled |
 | --- | --- |
@@ -487,7 +543,7 @@ grants. Stop if the key is unavailable or the allowance is unclear.
 The offline checks below cover Java packaging and the signed request against
 a loopback server. Use the [offline Terraform rehearsal](../infrastructure/terraform/README.md#offline-rehearsal)
 for mocked plans, IAM and teardown. Confirm actual header propagation, network
-reachability, delivery to the AWS project, costs and teardown during
+reachability, delivery under the `aws` environment, costs and teardown during
 [separate live acceptance](PHASE_10_PLAN.md). A passing preview cannot prove any
 of those live results.
 

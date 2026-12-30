@@ -33,7 +33,7 @@ def parse(argv):
             command.add_argument(
                 "--langfuse",
                 action="store_true",
-                help="Java only, separate AWS project",
+                help="Java only, use the same Langfuse project with a separate key for AWS tracing",
             )
         if name in EXISTING:
             command.add_argument("--run-id", required=True)

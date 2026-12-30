@@ -18,8 +18,10 @@ Step 8.11 adds [repeatable local validation](JAVA_LOCAL.md#offline-evaluation-wa
 Step 8.12 prepares [opt-in Java AWS tracing](JAVA_LOCAL.md#prepare-aws-tracing-offline-step-812)
 in both infrastructure engines. Step 8.13.1 aligns Java and Python on one
 [pinned Mistral configuration](../shared/contracts/mistral-v1.json).
-Live AWS acceptance and calibration against
-independent human ratings remain open.
+Step 8.13.2 completed the read-only Java Terraform preflight and mock rehearsal.
+Step 8.13.3 verified [separate local and AWS keys](JAVA_LOCAL.md#configure-the-aws-tracing-key-step-8133)
+in one project. Live AWS acceptance and calibration against independent human
+ratings remain open.
 
 ## Roadmap
 
@@ -67,8 +69,8 @@ trace in its `local` environment. The offline checks passed without credentials.
 Keep `LANGFUSE_ENABLED=false` by default. Use a private `LANGFUSE_BASE_URL`,
 `LANGFUSE_PROJECT_ID` and `LANGFUSE_SECRET_KEY` for the local probe. Langfuse
 issued a project-scoped secret with a project ID in place of the originally
-planned public key. CI and AWS remain unconfigured and must use separate
-credentials and labels. No subscription upgrade or coupon is required.
+planned public key. Reserve separate credentials and environment labels for
+AWS and any future CI runs. No subscription upgrade or coupon is required.
 
 ## 8.3 — Integrate OpenTelemetry
 
@@ -250,7 +252,8 @@ availability and agreement with independent human reviewers remain unverified.
 **Offline preparation complete.** The Java-only `--langfuse` option adds one
 run-scoped Secrets Manager secret. Both ECS tasks and AgentCore use scoped
 read and decrypt permissions. The signed customer request propagates the
-trace parent. AWS exports use a separate project, HTTPS and the `aws` label.
+trace parent. AWS exports use HTTPS, a separate Application key in the
+existing project and the `aws` label.
 The local judge stays outside the images. Both four-hour cleanup paths include
 the disposable secret. See the [configuration and validation guide](JAVA_LOCAL.md#prepare-aws-tracing-offline-step-812).
 
@@ -295,3 +298,24 @@ deprecated and scheduled for retirement on April 30, 2027. Verify access
 before live testing. When changing models, update the contract, both clients,
 telemetry allowlist and both templates together. Rerun both sides of any
 comparison on the same version.
+
+## 8.13.2 — Verify Java and Terraform readiness
+
+The read-only AWS checks covered identity, Free Plan credits, IAM simulation,
+quotas and the existing inventory. The Java deployment previews and all 64
+mock Terraform and driver checks passed. Mistral advertised the pinned model
+and Langfuse accepted the local key. Repeat time-sensitive checks before any
+deployment. Account details and checkpoints stay private.
+
+## 8.13.3 — Configure a Langfuse key for AWS
+
+Created a 30-day Application key for AWS tracing in the existing Hobby project.
+The [private setup guide](JAVA_LOCAL.md#configure-the-aws-tracing-key-step-8133)
+covers file permissions, verification and rotation. Both keys authenticated
+to the same project using a read-only lookup. Their secrets differ.
+
+Use the `local` and `aws` environment filters for execution location. The
+Java exporter records `implementation=java` in trace metadata. Python tracing
+is planned for [Phase 9](PHASE_9_PLAN.md). No AWS secret was provisioned and
+no telemetry was uploaded in this step. End-to-end delivery from AWS remains
+unverified.
