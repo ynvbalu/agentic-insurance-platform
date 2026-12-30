@@ -66,11 +66,12 @@ class Rehearsal(unittest.TestCase):
             "runtime": "sha256:" + "b" * 64,
         }
 
-    def exercise(self, implementation="java", fail_after=None):
+    def exercise(self, implementation="java", fail_after=None, langfuse=False):
         with checkpoint(self.home, RUN, ACCOUNT, SHA, NOW, implementation) as (
             path,
             state,
         ):
+            state["langfuse_enabled"] = langfuse
             tf = Terraform(path)
             tf.review_plan = Mock()
 
@@ -81,6 +82,7 @@ class Rehearsal(unittest.TestCase):
                     )
                 if op == "apply":
                     values = json.loads((root / "run.auto.tfvars.json").read_text())
+                    self.assertIs(values["langfuse_enabled"], langfuse)
                     self.actions.append(values.get("stage", "arm"))
                     self.assertEqual(values["implementation"], implementation)
                     self.assertEqual(values["expected_account"], ACCOUNT)
@@ -115,6 +117,14 @@ class Rehearsal(unittest.TestCase):
             deploy(path, state, self.ops, self.clock, tf)
             self.assertEqual(tf.review_plan.call_count, 5)
             return state
+
+    def test_java_tracing_persists_only_opt_in(self):
+        state = self.exercise(langfuse=True)
+        self.assertTrue(state["langfuse_enabled"])
+        self.assertNotIn("DO_NOT_PERSIST", json.dumps(state))
+        self.assertEqual(
+            self.actions, ["arm", "foundation", "runtime", "portals", "login"]
+        )
 
     def test_interrupted_each_stage(self):
         base = self.home
@@ -206,6 +216,64 @@ class Rehearsal(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "image pair"):
             self.exercise()
         self.assertEqual(self.actions, ["arm", "foundation"])
+
+    def test_tracing_secret_uses_separate_guarded_write(self):
+        aws = Mock(account=ACCOUNT)
+        guard, services = Mock(), Mock()
+        payload = (
+            "LANGFUSE_TRACING_ENVIRONMENT=aws\n"
+            "LANGFUSE_BASE_URL=https://us.cloud.langfuse.com\n"
+            "LANGFUSE_PROJECT_ID=test\nLANGFUSE_SECRET_KEY=" + "sk-" + "lf-synthetic"
+        )
+        op = Operations(
+            aws,
+            services,
+            self.ops.preflight,
+            "model",
+            {"customer": "one", "adjuster": "two"},
+            Mock(),
+            tracing=payload,
+        )
+        state = dict(
+            account=ACCOUNT,
+            region="us-east-2",
+            run_id=RUN,
+            revision=SHA,
+            implementation="java",
+            langfuse_enabled=True,
+        )
+        with self.assertRaisesRegex(ValueError, "Tracing selection"):
+            op.preflight(dict(state, implementation="python"))
+        with self.assertRaisesRegex(ValueError, "Tracing selection"):
+            op.preflight(dict(state, langfuse_enabled=False))
+        (self.home / "shared/data/seed").mkdir(parents=True)
+        (self.home / "shared/data/seed/parts_pricing.json").write_text('{"hood":1}')
+        with patch.object(operations, "ROOT", self.home):
+            op.preflight(state)
+        prefix = f"arn:aws:secretsmanager:us-east-2:{ACCOUNT}:secret:claims-demo/{RUN}/"
+        output = dict(
+            model_secret=prefix + "mistral-AbCdEf",
+            langfuse_secret=prefix + "langfuse-AbCdEf",
+            pool_id="pool",
+            login_domain="domain",
+            cluster_arn="cluster",
+            client_ids={},
+            repositories={},
+        )
+        services.publish.return_value = {
+            f"claims-demo-{RUN}-{role}": role for role in ("runtime", "portal")
+        }
+        op.publish_and_provision_credentials(output, guard)
+        self.assertEqual(aws.return_value.put_secret_value.call_count, 2)
+        aws.return_value.put_secret_value.assert_called_with(
+            SecretId=output["langfuse_secret"], SecretString=payload
+        )
+        self.assertNotIn("lf-synthetic", json.dumps(state))
+        with self.assertRaisesRegex(ValueError, "Unsafe tracing"):
+            op.publish_and_provision_credentials(
+                dict(output, langfuse_secret=output["model_secret"]), guard
+            )
+        services.publish.assert_called_once()
 
     def test_interstage_operations(self):
         aws = Mock(account=ACCOUNT)

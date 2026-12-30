@@ -1,6 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: One Express Mode portal per stack, sharing the demo cluster and subnets
 Parameters:
+  TracingKeyId:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|mrk-[0-9a-f]{32})'
   EvidenceKeyArn:
     Type: String
     Default: ''
@@ -18,9 +22,11 @@ Parameters:
   PoolId: {Type: String}
   Domain: {Type: String}
   BucketName: {Type: String}
+  LangfuseArn: {Type: String, Default: '', AllowedPattern: '(|arn:aws:secretsmanager:us-east-2:[0-9]{12}:secret:claims-demo/[a-f0-9]{16}/langfuse-[A-Za-z0-9]{6})'}
   TableName: {Type: String}
   RuntimeArn: {Type: String, AllowedPattern: 'arn:aws:bedrock-agentcore:us-east-2:[0-9]{12}:runtime/claims_[a-f0-9]{16}-[A-Za-z0-9]+'}
 Conditions:
+  Trace: !Not [!Equals [!Ref LangfuseArn, '']]
   UseEvidenceKey: !Not [!Equals [!Ref EvidenceKeyArn, '']]
   Customer: !Equals [!Ref Portal, customer]
 Resources:
@@ -72,6 +78,23 @@ Resources:
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
+              - !If
+                - Trace
+                - Effect: Allow
+                  Action: secretsmanager:GetSecretValue
+                  Resource: !Ref LangfuseArn
+                - !Ref AWS::NoValue
+              - !If
+                - Trace
+                - Effect: Allow
+                  Action: kms:Decrypt
+                  Resource: !Sub 'arn:aws:kms:${AWS::Region}:${AWS::AccountId}:key/${TracingKeyId}'
+                  Condition:
+                    StringEquals:
+                      kms:CallerAccount: !Ref AWS::AccountId
+                      kms:ViaService: secretsmanager.us-east-2.amazonaws.com
+                      'kms:EncryptionContext:SecretARN': !Ref LangfuseArn
+                - !Ref AWS::NoValue
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:ConditionCheckItem]
                 Resource: !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TableName}'
@@ -115,6 +138,8 @@ Resources:
         ContainerPort: 8080
         AwsLogsConfiguration: {LogGroup: !Ref PortalLogs, LogStreamPrefix: !Ref Portal}
         Environment:
+          - !If [Trace, {Name: LANGFUSE_ENABLED, Value: 'true'}, !Ref AWS::NoValue]
+          - !If [Trace, {Name: LANGFUSE_SECRET_ARN, Value: !Ref LangfuseArn}, !Ref AWS::NoValue]
           - {Name: PORTAL, Value: !If [Customer, client_portal, adjuster_portal]}
           - {Name: PORTAL_ORIGIN, Value: !Ref Origin}
           - {Name: COGNITO_DOMAIN, Value: !Ref Domain}

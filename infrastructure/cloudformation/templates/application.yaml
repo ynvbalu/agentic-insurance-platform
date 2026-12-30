@@ -1,6 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: Disposable claims application foundation in Ohio
 Parameters:
+  TracingKeyId:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|mrk-[0-9a-f]{32})'
   EvidenceKeyArn:
     Type: String
     Default: ''
@@ -10,6 +14,7 @@ Parameters:
   CustomerOrigin: {Type: String, Default: '', AllowedPattern: '(|https://[a-z0-9-]+\.ecs\.us-east-2\.on\.aws)'}
   AdjusterOrigin: {Type: String, Default: '', AllowedPattern: '(|https://[a-z0-9-]+\.ecs\.us-east-2\.on\.aws)'}
 Conditions:
+  Trace: !Not [!Equals [!Ref TracingKeyId, '']]
   UseEvidenceKey: !Not [!Equals [!Ref EvidenceKeyArn, '']]
   CustomerReady: !Not [!Equals [!Ref CustomerOrigin, '']]
   AdjusterReady: !Not [!Equals [!Ref AdjusterOrigin, '']]
@@ -48,6 +53,12 @@ Resources:
     Properties:
       # Intentionally empty. Supply the value privately after stack creation.
       Name: !Sub 'claims-demo/${RunId}/mistral'
+  Langfuse:
+    Type: AWS::SecretsManager::Secret
+    Condition: Trace
+    Properties:
+      Name: !Sub 'claims-demo/${RunId}/langfuse'
+      KmsKeyId: !Sub 'arn:aws:kms:${AWS::Region}:${AWS::AccountId}:key/${TracingKeyId}'
   RuntimeImages:
     Type: AWS::ECR::Repository
     Properties:
@@ -142,6 +153,7 @@ Outputs:
   CustomerClientId: {Value: !Ref CustomerClient}
   PoolId: {Value: !Ref Pool}
   Domain: {Value: !Sub 'https://${HostedLogin}.auth.${AWS::Region}.amazoncognito.com'}
+  LangfuseArn: {Condition: Trace, Value: !Ref Langfuse}
   SecretArn: {Value: !Ref Mistral}
   RuntimeRepository: {Value: !GetAtt RuntimeImages.RepositoryUri}
   PortalRepository: {Value: !GetAtt PortalImages.RepositoryUri}

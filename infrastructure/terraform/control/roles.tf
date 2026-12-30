@@ -31,7 +31,7 @@ locals {
     Clear     = [["s3:DeleteObject", "s3:DeleteObjectVersion", "s3:AbortMultipartUpload"], ["${local.evidence}/*"]]
     Records   = [["dynamodb:GetItem", "dynamodb:DeleteItem", "dynamodb:DeleteTable", "dynamodb:DescribeTable", "dynamodb:DescribeContinuousBackups", "dynamodb:DescribeTimeToLive", "dynamodb:ListTagsOfResource"], ["arn:aws:dynamodb:${local.identity}:table/${local.prefix}-records"]]
     Images    = [["ecr:DescribeRepositories", "ecr:DeleteRepository", "ecr:ListTagsForResource"], [for suffix in ["runtime", "portal"] : "arn:aws:ecr:${local.identity}:repository/${local.prefix}-${suffix}"]]
-    Secret    = [["secretsmanager:DeleteSecret", "secretsmanager:DescribeSecret", "secretsmanager:GetResourcePolicy"], ["arn:aws:secretsmanager:${local.identity}:secret:claims-demo/${var.run_id}/mistral-??????"]]
+    Secret    = [["secretsmanager:DeleteSecret", "secretsmanager:DescribeSecret", "secretsmanager:GetResourcePolicy"], [for name in concat(["mistral"], var.langfuse_enabled ? ["langfuse"] : []) : "arn:aws:secretsmanager:${local.identity}:secret:claims-demo/${var.run_id}/${name}-??????"]]
     Agent     = [["bedrock-agentcore:GetAgentRuntime", "bedrock-agentcore:ListTagsForResource", "bedrock-agentcore:DeleteAgentRuntime"], ["arn:aws:bedrock-agentcore:${local.identity}:runtime/claims_${var.run_id}-*"]]
     Cluster   = [["ecs:DescribeClusters", "ecs:DeleteCluster", "ecs:ListTagsForResource"], ["arn:aws:ecs:${local.identity}:cluster/${local.prefix}"]]
     Portals   = [["ecs:DescribeExpressGatewayService", "ecs:DeleteExpressGatewayService", "ecs:ListTagsForResource", "ecs:DescribeServices"], [for role in ["customer", "adjuster"] : "arn:aws:ecs:${local.identity}:service/${local.prefix}/${local.prefix}-${role}"]]

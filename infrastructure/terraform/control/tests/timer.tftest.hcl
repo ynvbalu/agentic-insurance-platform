@@ -21,6 +21,10 @@ variables {
 run "arm" {
   command = apply
   assert {
+    condition     = !strcontains(aws_iam_role_policy.cleanup.policy, "/langfuse-") && length(local.buildspec) <= 25600
+    error_message = "Keep default controls free of tracing permissions and the embedded worker within its size limit."
+  }
+  assert {
     condition     = length(aws_kms_key.demo) == 2 && output.demo_security.state_key_arn != output.demo_security.workload_key_arn && alltrue([for key in aws_kms_key.demo : key.enable_key_rotation && key.deletion_window_in_days == 7 && key.tags.RunId == var.run_id]) && output.workload_backend.kms_key_id == output.demo_security.state_key_arn
     error_message = "Both keys must be distinct, run-scoped and scheduled for minimum-delay deletion."
   }

@@ -149,6 +149,7 @@ class LiveAdapter(unittest.TestCase):
         tf.folder, tf.state, tf.control = self.folder, self.state, self.root
         variables = {name: {"value": value} for name, value in sample().items()}
         variables["expected_account"] = variables.pop("account")
+        variables["langfuse_enabled"] = {"value": False}
         change = {"address": "aws_kms_key.demo", "change": {"actions": ["create"]}}
         plan = {"variables": variables, "resource_changes": [change]}
         with (
@@ -161,6 +162,11 @@ class LiveAdapter(unittest.TestCase):
                 tf.review_plan(self.root, plan)
             prompt.assert_not_called()
             variables["implementation"]["value"] = "python"
+            variables["langfuse_enabled"]["value"] = True
+            with self.assertRaisesRegex(ValueError, "tracing"):
+                tf.review_plan(self.root, plan)
+            prompt.assert_not_called()
+            variables["langfuse_enabled"]["value"] = False
             tf.review_plan(self.root, plan)
             self.assertTrue(self.state["arming_started"])
             change["change"]["actions"] = ["delete"]

@@ -185,6 +185,8 @@ def recover(action, folder, state, aws):
             values[k] == state[k]
             for k in ("run_id", "started_at", "revision", "implementation")
         )
+        and values.get("langfuse_enabled", False)
+        is state.get("langfuse_enabled", False)
         and values["expected_account"] == state["account"],
         "Wrong control root",
     )

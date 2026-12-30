@@ -33,6 +33,7 @@ class CustomerHttpTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     private final AtomicReference<String> parent = new AtomicReference<>();
     private final AtomicReference<String> payload = new AtomicReference<>();
+    private final AtomicReference<Boolean> extraContext = new AtomicReference<>();
     private final AtomicReference<Boolean> signed = new AtomicReference<>();
     private HttpServer backend;
     private HttpClient client;
@@ -63,6 +64,8 @@ class CustomerHttpTest {
         backend.createContext("/", request -> {
             try (request) {
                 parent.set(request.getRequestHeaders().getFirst("traceparent"));
+                extraContext.set(request.getRequestHeaders().containsKey("tracestate")
+                        || request.getRequestHeaders().containsKey("baggage"));
                 String auth = request.getRequestHeaders().getFirst("Authorization");
                 signed.set(auth != null && auth.startsWith("AWS4-HMAC-SHA256 "));
                 payload.set(new String(request.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
@@ -172,16 +175,23 @@ class CustomerHttpTest {
         assertEquals(4859, JSON.readTree(response.body()).at("/outcome/approved_amount").intValue());
     }
 
-    @Test
-    void sdkSignsTheRequestAgainstALoopbackDouble() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void sdkSignsTheRequestAgainstALoopbackDouble(boolean enabled) throws Exception {
         var sdk = BedrockAgentCoreClient.builder().region(Region.US_EAST_2)
                 .endpointOverride(URI.create("http://127.0.0.1:" + port))
                 .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("synthetic", "fixture")))
                 .build();
-        try (var runtime = RuntimeClient.signed(sdk, "arn:aws:bedrock-agentcore:us-east-2:"
-                + "0".repeat(12) + ":runtime/fixture")) {
+        try (var telemetry = ClaimsTelemetry.create(ClaimsTelemetry.Service.CUSTOMER, SpanExporter.noop());
+             var scope = telemetry.check();
+             var runtime = RuntimeClient.signed(sdk, "arn:aws:bedrock-agentcore:us-east-2:"
+                + "0".repeat(12) + ":runtime/fixture", enabled ? telemetry : ClaimsTelemetry.disabled())) {
             assertEquals(200, runtime.send(UUID.fromString(session), "{}".getBytes(StandardCharsets.UTF_8)).status());
             assertEquals(Boolean.TRUE, signed.get());
+            assertEquals(Boolean.FALSE, extraContext.get());
+            var current = Span.current().getSpanContext();
+            assertEquals(enabled ? "00-" + current.getTraceId() + "-" + current.getSpanId() + "-"
+                    + current.getTraceFlags().asHex() : null, parent.get());
             assertEquals("{}", payload.get());
         }
     }

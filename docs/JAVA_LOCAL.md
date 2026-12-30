@@ -406,6 +406,92 @@ Review Unknown parts in the adjuster portal. An incomplete estimate totals
 only priced items and requires review before payment approval. Suspected
 damage alone never enters the estimate. Live results can vary.
 
+## Prepare AWS tracing offline (Step 8.12)
+
+Run these previews from the repository root. They read no tracing credentials,
+use no AWS session and send no traces. Omitting `--langfuse` keeps the normal
+deployment unchanged. The option applies only to Java plans and new deployments.
+
+~~~sh
+./demo plan --implementation java --infra terraform --langfuse
+./demo plan --implementation java --infra cloudformation --langfuse
+~~~
+
+### Follow the integration
+
+1. The [deployment selector](../infrastructure/common/cli.py) passes an explicit
+   opt-in to either engine. The four-hour cleanup timer must be armed and
+   verified before the foundation. When enabled, the foundation creates one
+   empty Langfuse secret in the run alongside the separate Mistral secret.
+   [The provisioner](../infrastructure/common/aws_tracing.py) checks the
+   account, Ohio region, run, secret name and timer before writing the value
+   directly to Secrets Manager. The templates, Terraform state, CLI arguments,
+   Docker layers and checkpoints must never contain the project credentials.
+2. The shared portal image runs as two Fargate services. Both task roles and
+   the AgentCore runtime role can read that one tracing secret. Only the runtime
+   reads Mistral. ECS execution roles cannot read either. The containers receive
+   `LANGFUSE_ENABLED=true` and `LANGFUSE_SECRET_ARN`.
+   [AwsTracing](../applications/java/claims-observability/src/main/java/io/github/ynvbalu/claims/observability/AwsTracing.java)
+   checks that the secret matches the records table's run and retrieves it
+   once per JVM at startup. A failed lookup disables tracing with a generic
+   warning. Restart the services after a credential rotation.
+3. The [customer SDK client](../applications/java/customer-portal/src/main/java/io/github/ynvbalu/claims/customer/RuntimeClient.java)
+   sets the [AgentCore traceParent field](https://docs.aws.amazon.com/bedrock-agentcore/latest/APIReference/API_InvokeAgentRuntime.html)
+   from the active OpenTelemetry span. Only the W3C `traceparent` header is
+   propagated. The runtime uses it for the four agents. Adjuster review uses a
+   separate trace linked by the saved submission trace ID.
+4. The [export filter](../applications/java/claims-observability/src/main/java/io/github/ynvbalu/claims/observability/SafeExporter.java)
+   labels AWS observations `aws` and local observations `local`. The existing
+   Fargate subnets and public AgentCore runtime need outbound DNS and TCP 443
+   to Secrets Manager and the selected Langfuse host. The exporter sends filtered
+   OTLP over HTTPS to `/api/public/otel/v1/traces`. Keep operational logs in
+   CloudWatch. No new inbound port, collector, NAT gateway or evaluation service
+   is introduced. The SQLite-backed online judge remains local.
+5. Cleanup workers can describe and delete this run's tracing secret without
+   reading the value. Use the [existing teardown and inventory checks](AWS_CLEANUP.md).
+   Confirm that the extra secret and workload roles are absent. A scheduled
+   deletion is still pending. Teardown does not revoke a Langfuse key or delete
+   traces already in Langfuse. Manage those separately in the project.
+
+### Requirements for a future authorized run
+
+Check credits, costs, project quotas and cleanup time before provisioning.
+Use synthetic data and obtain separate permission for AWS and external export.
+Keep the local project file unchanged. For a future approved opt-in, privately
+create `applications/java/.local/langfuse-aws.env` as an owner-only regular
+file (mode `600`). Use a dedicated AWS project and key. Supply exactly these
+four unquoted lines in order with LF endings. Replace both placeholders.
+
+~~~text
+LANGFUSE_TRACING_ENVIRONMENT=aws
+LANGFUSE_BASE_URL=https://us.cloud.langfuse.com
+LANGFUSE_PROJECT_ID=<dedicated-project-id>
+LANGFUSE_SECRET_KEY=<dedicated-project-secret>
+~~~
+
+The host must match the project's region. The allowed hosts are
+`us.cloud.langfuse.com`, `cloud.langfuse.com` and `jp.cloud.langfuse.com`.
+Never place the values in a plan, trace, screenshot, shell history or Git.
+
+| Engine | Requirements when tracing is enabled |
+| --- | --- |
+| [Terraform](../infrastructure/terraform/workload/iam.tf) | Reuse the demo workload KMS key. The worker retains the opt-in through teardown. Verify scheduled key deletion separately. |
+| [CloudFormation](../infrastructure/cloudformation/templates/application.yaml) | Supply an existing Ohio customer-managed symmetric key ID privately in `CLAIMS_LANGFUSE_KMS_KEY_ID`. The operator must be able to describe the key and use it through Secrets Manager for encryption and decryption. The deployment validates the key before arming. The stack never owns or deletes that key. |
+
+Use the same selector and opt-in for a future separately approved deployment.
+Both engines limit service decryption to Secrets Manager in this account and
+the exact secret encryption context. Check that the key policy allows these
+grants. Stop if the key is unavailable or the allowance is unclear.
+
+### Validation boundary
+
+The offline checks below cover Java packaging and the signed request against
+a loopback server. Use the [offline Terraform rehearsal](../infrastructure/terraform/README.md#offline-rehearsal)
+for mocked plans, IAM and teardown. Confirm actual header propagation, network
+reachability, delivery to the AWS project, costs and teardown during
+[separate live acceptance](PHASE_10_PLAN.md). A passing preview cannot prove any
+of those live results.
+
 ## Offline validation and packaging
 
 For repository validation, prepare the locked Python environment and scanner

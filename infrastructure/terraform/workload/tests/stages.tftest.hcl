@@ -86,6 +86,10 @@ run "login" {
     error_message = "Only customer sees the runtime and neither sees Mistral."
   }
   assert {
+    condition     = length(aws_secretsmanager_secret.langfuse) == 0 && !strcontains(jsonencode(aws_bedrockagentcore_agent_runtime.claims[0].environment_variables), "LANGFUSE") && alltrue([for p in aws_ecs_express_gateway_service.portal : !strcontains(jsonencode(p.primary_container[0].environment), "LANGFUSE")])
+    error_message = "Tracing must be off by default."
+  }
+  assert {
     condition     = strcontains(aws_iam_role_policy.portal["customer"].policy, "bedrock-agentcore:InvokeAgentRuntime") && !strcontains(aws_iam_role_policy.portal["adjuster"].policy, "bedrock-agentcore:") && !strcontains(aws_iam_role_policy.portal["adjuster"].policy, "s3:PutObject")
     error_message = "Adjuster must not call AgentCore or upload evidence."
   }
@@ -128,6 +132,14 @@ run "python" {
   }
 }
 
+run "reject_python_tracing" {
+  command = plan
+  variables {
+    implementation   = "python"
+    langfuse_enabled = true
+  }
+  expect_failures = [var.langfuse_enabled]
+}
 run "mixed_images" {
   command = plan
   variables {

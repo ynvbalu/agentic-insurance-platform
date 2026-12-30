@@ -32,8 +32,13 @@ public final class ClaimsTelemetry implements AutoCloseable {
 
     public static ClaimsTelemetry disabled() { return new ClaimsTelemetry(null); }
 
-    public static ClaimsTelemetry local(Service service) {
-        if (System.getenv("CLAIMS_AWS_TABLE") != null) return disabled();
+    public static ClaimsTelemetry configured(Service service) {
+        var env = System.getenv();
+        if (env.containsKey("CLAIMS_AWS_TABLE")) {
+            return AwsTracing.configure(service, env, AwsTracing::readSecret, ClaimsTelemetry::exporter);
+        }
+        if (env.containsKey("LANGFUSE_SECRET_ARN")) return disabled();
+
         try {
             // Isolated scripted HTTP tests. Never load credentials or forward to the cloud in capture mode.
             String capture = System.getenv("CLAIMS_TRACE_LOOPBACK_PORT");
@@ -44,14 +49,16 @@ public final class ClaimsTelemetry implements AutoCloseable {
             }
             if (!"true".equals(System.getenv("LANGFUSE_ENABLED"))) return disabled();
             var settings = LangfuseSettings.read(Path.of(".local/langfuse.env"), "true").orElseThrow();
-            var exporter = httpExporter().setEndpoint(settings.endpoint().toString())
-                    .setHeaders(settings::headers).build();
-            return create(service, exporter);
+            return create(service, exporter(settings));
         } catch (IOException | RuntimeException unavailable) {
             System.getLogger(ClaimsTelemetry.class.getName()).log(System.Logger.Level.WARNING,
                     "Local tracing disabled. Check private Langfuse settings.");
             return disabled();
         }
+    }
+
+    private static SpanExporter exporter(LangfuseSettings settings) {
+        return httpExporter().setEndpoint(settings.endpoint().toString()).setHeaders(settings::headers).build();
     }
 
     static OtlpHttpSpanExporterBuilder httpExporter() {
@@ -65,7 +72,11 @@ public final class ClaimsTelemetry implements AutoCloseable {
 
     /** Supply an alternate destination without changing privacy or batching rules. */
     public static ClaimsTelemetry create(Service service, SpanExporter exporter) {
-        var batch = BatchSpanProcessor.builder(new SafeExporter(exporter))
+        return create(service, exporter, "local");
+    }
+
+    static ClaimsTelemetry create(Service service, SpanExporter exporter, String environment) {
+        var batch = BatchSpanProcessor.builder(new SafeExporter(exporter, environment))
                 .setMaxQueueSize(256)
                 .setMaxExportBatchSize(32)
                 .setScheduleDelay(Duration.ofMillis(500))
@@ -78,7 +89,7 @@ public final class ClaimsTelemetry implements AutoCloseable {
 
     public boolean enabled() { return provider != null; }
 
-    /** Portals always start fresh. Only the local runtime accepts a propagated portal parent. */
+    /** Portals always start fresh. Only the runtime accepts a propagated portal parent. */
     public ClaimSpan request(Operation operation) {
         if (!enabled()) return ClaimSpan.disabled();
         boolean remote = operation == Operation.RUNTIME && Span.current().getSpanContext().isRemote();

@@ -52,7 +52,9 @@
                 Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/claims_${RunId}-*'
               - Effect: Allow
                 Action: [secretsmanager:DescribeSecret, secretsmanager:DeleteSecret]
-                Resource: !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:claims-demo/${RunId}/mistral-??????'
+                Resource:
+                  - !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:claims-demo/${RunId}/mistral-??????'
+                  # LANGFUSE_CLEANUP
               # Deleted pools have no RunId tag. Keep all mutations tag-scoped.
               - Effect: Allow
                 Action: cognito-idp:DescribeUserPool

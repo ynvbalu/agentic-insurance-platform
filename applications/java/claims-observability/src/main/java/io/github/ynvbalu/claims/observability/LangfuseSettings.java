@@ -13,7 +13,7 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.file.attribute.PosixFilePermission.OWNER_READ;
 import static java.nio.file.attribute.PosixFilePermission.OWNER_WRITE;
 
-/** Local configuration only. Never log headers or forward credentials to another region. */
+/** Separate local and AWS configuration. Never log headers or forward credentials to another region. */
 public final class LangfuseSettings {
     private static final Set<String> HOSTS = Set.of("https://us.cloud.langfuse.com",
             "https://cloud.langfuse.com", "https://jp.cloud.langfuse.com");
@@ -46,14 +46,27 @@ public final class LangfuseSettings {
         String flag = override == null ? config.getProperty("LANGFUSE_ENABLED", "false") : override;
         if ("false".equals(flag)) return Optional.empty();
         if (!"true".equals(flag)) throw new IllegalArgumentException("Invalid enable flag");
+        return Optional.of(validated(config, "local"));
+    }
+
+    static LangfuseSettings aws(String value) throws IOException {
+        Properties settings = new Properties();
+        if (value == null || value.length() > 2048 || value.lines().count() != 4) {
+            throw new IllegalArgumentException("Invalid tracing configuration");
+        }
+        settings.load(new java.io.StringReader(value));
+        return validated(settings, "aws");
+    }
+
+    private static LangfuseSettings validated(Properties config, String environment) {
         String host = config.getProperty("LANGFUSE_BASE_URL", "");
         String project = config.getProperty("LANGFUSE_PROJECT_ID", "");
         String key = config.getProperty("LANGFUSE_SECRET_KEY", "");
-        if (!HOSTS.contains(host) || !"local".equals(config.getProperty("LANGFUSE_TRACING_ENVIRONMENT"))
+        if (!HOSTS.contains(host) || !environment.equals(config.getProperty("LANGFUSE_TRACING_ENVIRONMENT"))
                 || !project.matches("[A-Za-z0-9_-]{1,128}") || !key.matches("sk-lf-[A-Za-z0-9_-]+")) {
-            throw new IllegalArgumentException("Check Langfuse region, local environment and project credentials");
+            throw new IllegalArgumentException("Check Langfuse region, environment and project credentials");
         }
-        return Optional.of(new LangfuseSettings(host, project, key));
+        return new LangfuseSettings(host, project, key);
     }
 
     public URI endpoint() { return endpoint; }

@@ -15,7 +15,9 @@ validated offline. Step 8.9.1 verified live scoring and Langfuse delivery on one
 local synthetic claim. Step 8.10 checked the dashboards and compared two
 [offline Java runs](../applications/java/claims-experiments/README.md#compare-local-runs).
 Step 8.11 adds [repeatable local validation](JAVA_LOCAL.md#offline-evaluation-walkthrough-step-811).
-Calibration against independent human ratings remains open.
+Step 8.12 prepares [opt-in Java AWS tracing](JAVA_LOCAL.md#prepare-aws-tracing-offline-step-812)
+in both infrastructure engines. Live AWS acceptance and calibration against
+independent human ratings remain open.
 
 ## Roadmap
 
@@ -243,7 +245,18 @@ availability and agreement with independent human reviewers remain unverified.
 
 ## 8.12 — Prepare AWS integration
 
-Plan scoped secret access for ECS Fargate and AgentCore, outbound HTTPS and configuration
-for both Terraform and CloudFormation. Validate templates, packaging, offline previews
-and cleanup coverage. Defer live acceptance to the [approved replay sequence](PHASE_10_PLAN.md)
-unless separately authorized. Record offline and live results separately.
+**Offline preparation complete.** The Java-only `--langfuse` option adds one
+run-scoped Secrets Manager secret. Both ECS tasks and AgentCore use scoped
+read and decrypt permissions. The signed customer request propagates the
+trace parent. AWS exports use a separate project, HTTPS and the `aws` label.
+The local judge stays outside the images. Both four-hour cleanup paths include
+the disposable secret. See the [configuration and validation guide](JAVA_LOCAL.md#prepare-aws-tracing-offline-step-812).
+
+**Offline evidence.** Tested the signed SDK request with a loopback receiver,
+secret rejection, redaction, all three service archives, both Docker images,
+the two previews, mocked control and workload lifecycles, and cleanup permissions.
+The 20 golden cases matched the prior Java run across 850 checks.
+
+**Live acceptance deferred.** Verify IAM, KMS, outbound connectivity, actual
+Langfuse delivery, usage and teardown during the [approved replay sequence](PHASE_10_PLAN.md).
+No AWS deployment or cloud evaluation is part of this step.

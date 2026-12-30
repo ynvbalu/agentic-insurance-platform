@@ -12,7 +12,18 @@ REGION = "us-east-2"
 
 
 class Operations:
-    def __init__(self, aws, services, review, model_key, passwords, inventory_matches):
+    def __init__(
+        self,
+        aws,
+        services,
+        review,
+        model_key,
+        passwords,
+        inventory_matches,
+        *,
+        tracing=None,
+    ):
+        self.tracing = tracing
         self.inventory_matches = inventory_matches
         self.aws = aws
         self.services = services
@@ -36,6 +47,11 @@ class Operations:
         self.revision = state["revision"]
         self.implementation = state["implementation"]
         require(self.implementation in ("python", "java"), "Unknown implementation")
+        require(
+            state.get("langfuse_enabled", False) is (self.tracing is not None)
+            and (self.tracing is None or self.implementation == "java"),
+            "Tracing selection mismatch",
+        )
         result = self.review(state)
         require(
             len(set(result["subnets"])) == 2 and len(result["subnets"]) == 2,
@@ -90,6 +106,12 @@ class Operations:
         self.aws("secretsmanager").put_secret_value(
             SecretId=secret, SecretString=self.model_key
         )
+        if self.tracing is not None:
+            import aws_tracing
+
+            aws_tracing.provision(
+                self.aws, self.run, output["langfuse_secret"], self.tracing, guard
+            )
         guard()
         self.services.cognito(self.aws, self.foundation, self.passwords)
         guard()

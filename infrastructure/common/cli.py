@@ -29,6 +29,12 @@ def parse(argv):
             "--implementation", choices=LANGUAGES, required=name in NEW
         )
         command.add_argument("--infra", choices=ENGINES, required=name in NEW)
+        if name in ("plan", "deploy"):
+            command.add_argument(
+                "--langfuse",
+                action="store_true",
+                help="Java only, separate AWS project",
+            )
         if name in EXISTING:
             command.add_argument("--run-id", required=True)
         if name != "plan":
@@ -39,26 +45,39 @@ def parse(argv):
     for option in ("--implementation", "--infra", "--account", "--run-id"):
         if sum(a.split("=")[0] == option for a in argv) > 1:
             parser.error("Supply each selector only once")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if getattr(args, "langfuse", False) and args.implementation != "java":
+        parser.error("--langfuse requires Java")
+    return args
 
 
 def cloudformation(action, args):
     return subprocess.call([str(ROOT / "demo"), "aws", action, *args], cwd=ROOT)
 
 
-def preview(action, engine, language):
+def preview(action, engine, language, langfuse=False):
     print(json.dumps(summary(engine, language, "preview")), flush=True)
     if action in EXISTING:
         print(
             f"Offline {action}. Verify ownership and compare with the original inventory."
         )
     elif engine == "cloudformation":
-        return cloudformation("plan", ["--implementation", language])
+        return cloudformation(
+            "plan",
+            ["--implementation", language] + (["--langfuse"] if langfuse else []),
+        )
     else:
         from image_inputs import image_builds, pricing
 
         print("Offline Terraform preview. No provider or account access.")
         print("Review identity, credits, quotas, inventory and model access first.")
+        if langfuse:
+            print(
+                "Java Langfuse enabled. One disposable secret, scoped reads by both tasks and runtime."
+            )
+            print(
+                "Outbound HTTPS. Verify project allowance and secret costs. Worker deletes without reading values."
+            )
         print(
             "Four-hour controls, locked state, foundation, runtime, portals and login."
         )
@@ -81,6 +100,7 @@ def main(argv):
     action = args.action
     engine, language = args.infra, args.implementation
     approved = getattr(args, "approve_live", False)
+    langfuse = getattr(args, "langfuse", False)
     if action in EXISTING:
         record = resolve(args.run_id)
         if (engine and engine != record["infra"]) or (
@@ -116,12 +136,14 @@ def main(argv):
         )
     else:
         if not approved:
-            return preview(action, engine, language)
+            return preview(action, engine, language, langfuse)
         if not re.fullmatch("[0-9]{12}", args.account or ""):
             raise ValueError("Expected account required")
         if engine == "cloudformation":
             return cloudformation(
-                action, ["--implementation", language, "--account", args.account]
+                action,
+                ["--implementation", language, "--account", args.account]
+                + (["--langfuse"] if langfuse else []),
             )
         import live
 
@@ -135,6 +157,7 @@ def main(argv):
             run_id=secrets.token_hex(8),
             revision=revision,
             approved=True,
+            langfuse=langfuse,
         )
     print(json.dumps(result, sort_keys=True))
     return int(action in ("destroy", "verify-cleanup") and result["phase"] != "retired")

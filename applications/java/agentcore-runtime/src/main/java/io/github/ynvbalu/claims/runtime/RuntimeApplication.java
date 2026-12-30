@@ -29,7 +29,7 @@ import java.nio.file.Path;
 public class RuntimeApplication {
     @Bean(destroyMethod = "close")
     ClaimsTelemetry telemetry() {
-        return ClaimsTelemetry.local(ClaimsTelemetry.Service.RUNTIME);
+        return ClaimsTelemetry.configured(ClaimsTelemetry.Service.RUNTIME);
     }
 
     @Bean

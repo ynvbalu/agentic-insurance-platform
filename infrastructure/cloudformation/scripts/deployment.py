@@ -14,6 +14,7 @@ import account_check
 import application
 import application_cleanup
 import aws_demo
+import aws_tracing
 import cleanup
 import demo_services as services
 import inventory as inv
@@ -23,12 +24,25 @@ from dotenv import dotenv_values
 from inventory import Blocked, require
 
 
-def plan(implementation="python"):
-    aws_demo.main("deploy", ["--demo"], implementation=implementation)
+def plan(implementation="python", *, langfuse=False):
+    require(not langfuse or implementation == "java", "Tracing requires Java")
+    aws_demo.main("deploy", ["--demo"], implementation=implementation, langfuse=langfuse)
     print(
         f"Ohio light demo estimate ${account_check.estimate():.2f}–$1.00. $2 minimum credits. No billing guarantee."
     )
-    print("7 controls and 27 application resources plus service-managed resources.")
+    print(
+        f"7 controls and {28 if langfuse else 27} application resources plus service-managed resources."
+    )
+    if langfuse:
+        print(
+            "Java Langfuse enabled. One disposable secret, scoped reads by both tasks and runtime."
+        )
+        print(
+            "Outbound HTTPS. Verify project allowance and extra secret costs. Worker deletes without reading values."
+        )
+        print(
+            "Requires an existing Ohio customer-managed KMS key. The demo leaves that key intact."
+        )
     print(
         "Preflight and inventory → executor and four-hour timer → foundation and private Mistral secret → synthetic policy and pricing"
     )
@@ -53,9 +67,11 @@ def guard(aws, data):
     require(inv.now() + aws_demo.REVIEW_MARGIN < expires, "Timer margin reached")
 
 
-def validate_changes(kind, body, changes, update):
+def validate_changes(kind, body, changes, update, *, langfuse=False):
     resources = yaml.load(body, Loader=yaml.BaseLoader)["Resources"]
     expected = set(resources)
+    if kind == "application" and not langfuse:
+        expected.discard("Langfuse")
     if update:
         expected = (
             {"Service"} if kind in application.PORTALS else {"CustomerClient", "AdjusterClient"}
@@ -122,7 +138,13 @@ def stack(aws, data, kind, params, *, update=False):
         and not review.get("NextToken"),
         "Incomplete application change set",
     )
-    validate_changes(kind, body, [c["ResourceChange"] for c in review["Changes"]], update)
+    validate_changes(
+        kind,
+        body,
+        [c["ResourceChange"] for c in review["Changes"]],
+        update,
+        langfuse=data.get("langfuse", False),
+    )
     aws_demo.confirm("execute " + name)
     guard(aws, data)
     cf.execute_change_set(ChangeSetName=change)
@@ -153,9 +175,34 @@ def stack(aws, data, kind, params, *, update=False):
     return {p["OutputKey"]: p["OutputValue"] for p in state["Outputs"]}
 
 
-def deploy_application(aws, data, key, passwords):
+def tracing_key(aws):
+    key = os.environ.get("CLAIMS_LANGFUSE_KMS_KEY_ID", "")
+    require(
+        re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|mrk-[0-9a-f]{32}", key),
+        "Set CLAIMS_LANGFUSE_KMS_KEY_ID to an existing Ohio customer-managed key ID",
+    )
+    meta = aws("kms").describe_key(KeyId=key)["KeyMetadata"]
+    require(
+        meta.get("Arn") == f"arn:aws:kms:{inv.REGION}:{aws.account}:key/{key}"
+        and meta.get("KeyManager") == "CUSTOMER"
+        and meta.get("KeyState") == "Enabled"
+        and meta.get("KeySpec") == "SYMMETRIC_DEFAULT"
+        and meta.get("KeyUsage") == "ENCRYPT_DECRYPT",
+        "Invalid tracing key",
+    )
+    return key
+
+
+def deploy_application(aws, data, key, passwords, *, tracing=None, tracing_key_id=None):
     run, revision = data["run"], data["commit"]
     implementation = data.get("implementation", "python")
+
+    enabled = data.get("langfuse", False)
+    require(
+        enabled == (tracing is not None) == bool(tracing_key_id)
+        and (not enabled or implementation == "java"),
+        "Tracing selection mismatch",
+    )
 
     def protect():
         guard(aws, data)
@@ -168,7 +215,10 @@ def deploy_application(aws, data, key, passwords):
 
     stage("foundation")
     subnets = preflight.public_subnets(aws)[:2]
-    foundation = stack(aws, data, "application", {"RunId": run})
+    parameters = {"RunId": run}
+    if enabled:
+        parameters["TracingKeyId"] = tracing_key_id
+    foundation = stack(aws, data, "application", parameters)
     stage("secret")
     require(
         re.fullmatch(
@@ -178,6 +228,8 @@ def deploy_application(aws, data, key, passwords):
         "Secret destination mismatch",
     )
     aws("secretsmanager").put_secret_value(SecretId=foundation["SecretArn"], SecretString=key)
+    if enabled:
+        aws_tracing.provision(aws, run, foundation["LangfuseArn"], tracing, protect)
     stage("seed")
     data["demo_policy"] = services.seed(aws, foundation, implementation)
     stage("build")
@@ -190,7 +242,7 @@ def deploy_application(aws, data, key, passwords):
         return {
             kind: params
             for kind, _, params in application.stack_inputs(
-                run, revision, foundation, runtime, subnets, urls
+                run, revision, foundation, runtime, subnets, urls, tracing_key_id=tracing_key_id
             )
         }
 
@@ -228,8 +280,12 @@ def deploy(args):
     require(sys.stdin.isatty(), "Live deployment requires an interactive terminal")
     if args.implementation == "java":
         require(shutil.which("mvn"), "Install Maven and cache the Java dependencies first")
+    tracing = (
+        aws_tracing.settings(args.implementation) if getattr(args, "langfuse", False) else None
+    )
     require(account_check.validate(args) == 0, "Failed preflight")
     aws = inv.AWS(args.account)
+    tracing_key_id = tracing_key(aws) if tracing is not None else None
     require(shutil.which("trivy"), "Install Trivy before deploying")
     require(
         not services.command(["git", "status", "--porcelain", "--untracked-files=normal"]),
@@ -265,7 +321,11 @@ def deploy(args):
     )
     print("Implementation:", args.implementation)
     aws_demo.confirm("deploy " + revision)
-    data = {"commit": revision, "implementation": args.implementation}
+    data = {
+        "commit": revision,
+        "implementation": args.implementation,
+        "langfuse": tracing is not None,
+    }
     try:
         aws_demo.arm_demo_cleanup(aws, aws_demo.deadline(demo=True), deployment=data)
         print(
@@ -274,7 +334,9 @@ def deploy(args):
             'Manual cleanup: ./demo aws destroy --account "$ACCOUNT" --run-id',
             data["run"],
         )
-        deploy_application(aws, data, key, passwords)
+        deploy_application(
+            aws, data, key, passwords, tracing=tracing, tracing_key_id=tracing_key_id
+        )
     except (Exception, KeyboardInterrupt):
         if data.get("executor"):
             print(
@@ -303,12 +365,13 @@ def main(argv=None):
     preview = commands.add_parser("plan", allow_abbrev=False)
     live = commands.add_parser("deploy", allow_abbrev=False)
     for command in (preview, live):
+        command.add_argument("--langfuse", action="store_true")
         command.add_argument("--implementation", choices=("python", "java"), default="python")
     live.add_argument("--account", required=True)
     live.add_argument("--mistral-tpm", type=int)
     live.add_argument("--mistral-rps", type=float)
     args = parser.parse_args(argv)
-    plan(args.implementation)
+    plan(args.implementation, langfuse=args.langfuse)
     if args.action == "deploy":
         deploy(args)
 

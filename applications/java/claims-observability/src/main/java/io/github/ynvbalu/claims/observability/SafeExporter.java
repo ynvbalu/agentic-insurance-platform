@@ -19,15 +19,16 @@ import java.util.Set;
 /** Export only fixed labels, timing, trace relationships and status codes. */
 final class SafeExporter implements SpanExporter {
     private final SpanExporter delegate;
-    private static final Attributes LABELS = Attributes.builder()
-            .put("langfuse.environment", "local")
-            .put("langfuse.trace.name", ClaimsTelemetry.CHECK)
-            .put("langfuse.observation.type", "span").build();
+    private final String environment;
 
-    SafeExporter(SpanExporter delegate) { this.delegate = delegate; }
+    SafeExporter(SpanExporter delegate, String environment) {
+        if (!Set.of("local", "aws").contains(environment)) throw new IllegalArgumentException();
+        this.environment = environment;
+        this.delegate = delegate;
+    }
 
     @Override public CompletableResultCode export(Collection<SpanData> spans) {
-        return delegate.export(spans.stream().map(SafeExporter::safe).toList());
+        return delegate.export(spans.stream().map(this::safe).toList());
     }
 
     private static SpanContext withoutState(SpanContext context) {
@@ -70,12 +71,14 @@ final class SafeExporter implements SpanExporter {
         if (usage.length() > 2) out.put(OBS + "usage_details", usage.toString());
     }
 
-    private static Attributes labels(SpanData span, Operation operation) {
-        if (operation == null) return LABELS;
+    private Attributes labels(SpanData span, Operation operation) {
+        if (operation == null) return Attributes.builder().put("langfuse.environment", environment)
+                .put("langfuse.trace.name", ClaimsTelemetry.CHECK)
+                .put("langfuse.observation.type", "span").build();
         var attrs = span.getAttributes();
         var result = code(attrs, "result", ClaimSpan.Result.class,
                 span.getStatus().getStatusCode() == StatusCode.ERROR ? ClaimSpan.Result.FAILED : ClaimSpan.Result.OK);
-        var out = Attributes.builder().put("langfuse.environment", "local")
+        var out = Attributes.builder().put("langfuse.environment", environment)
                 .put("langfuse.trace.name", operation.name.startsWith("adjuster.") ? operation.name : "insurance-claim")
                 .put("langfuse.trace.metadata.implementation", "java")
                 .put(OBS + "type", operation.type)
@@ -97,7 +100,7 @@ final class SafeExporter implements SpanExporter {
         return out.build();
     }
 
-    private static SpanData safe(SpanData span) {
+    private SpanData safe(SpanData span) {
         var operation = code(span.getAttributes(), "operation", Operation.class, null);
         var labels = labels(span, operation);
         // A third-party library may update the current span, even with a private provider.

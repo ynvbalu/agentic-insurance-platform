@@ -14,10 +14,11 @@ import zipfile
 
 sensitive = re.compile(
     rb"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----\s+[a-zA-Z0-9+/=\s]{60,}-----END"
+    rb"|sk-lf-[a-zA-Z0-9_-]{16,}"
     rb"|(?:AKIA|ASIA)[0-9A-Z]{16}"
 )
 forbidden = re.compile(
-    r"(^|/)(\.env($|\.)|\.aws/|credentials$|id_rsa$|TestCertificates\.class$|ContainerSmoke[^/]*\.class$|.*\.webp$)"
+    r"(^|/)(langfuse[^/]*\.env$|\.env($|\.)|\.aws/|credentials$|id_rsa$|TestCertificates\.class$|ContainerSmoke[^/]*\.class$|.*\.webp$)"
 )
 
 def check_archive(source):
@@ -25,11 +26,20 @@ def check_archive(source):
         for entry in jar.infolist():
             data = jar.read(entry)
             if forbidden.search(entry.filename) or sensitive.search(data):
-                raise SystemExit("A credential pattern or test fixture was found in the runtime archive")
+                raise SystemExit("A credential pattern or test fixture was found in a service archive")
             if entry.filename.endswith(".jar"):
                 check_archive(io.BytesIO(data))
 
-check_archive("target/claims-runtime.jar")
+for archive in ["target/claims-runtime.jar", "../customer-portal/target/claims-customer.jar",
+                "../adjuster-portal/target/claims-adjuster.jar"]:
+    with zipfile.ZipFile(archive) as app:
+        libraries = app.namelist()
+        for name in ("claims-observability", "secretsmanager", "opentelemetry-exporter-otlp"):
+            if not any(re.fullmatch(r"BOOT-INF/lib/" + name + r"-[0-9].*\.jar", path) for path in libraries):
+                raise SystemExit("Missing tracing dependency in " + archive)
+        if any("claims-evals-" in path or "claims-experiments-" in path for path in libraries):
+            raise SystemExit("Offline evaluation dependency in service archive")
+    check_archive(archive)
 print("Nested credential and fixture checks passed")
 SCAN
 stage=$(mktemp -d)

@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Import;
 public class CustomerApplication {
     @Bean(destroyMethod = "close")
     ClaimsTelemetry telemetry() {
-        return ClaimsTelemetry.local(ClaimsTelemetry.Service.CUSTOMER);
+        return ClaimsTelemetry.configured(ClaimsTelemetry.Service.CUSTOMER);
     }
 
     public static void main(String[] args) {
@@ -27,6 +27,6 @@ public class CustomerApplication {
         if ((arn != null) != (System.getenv("CLAIMS_AWS_TABLE") != null)) {
             throw new IllegalArgumentException("Runtime and storage must use the same backend");
         }
-        return arn == null ? RuntimeClient.local(port, telemetry) : RuntimeClient.remote(arn);
+        return arn == null ? RuntimeClient.local(port, telemetry) : RuntimeClient.remote(arn, telemetry);
     }
 }

@@ -382,6 +382,7 @@ def recover(aws, run, control, scheduled, *, require_checkpoint=False):
             "application_baseline",
             "commit",
             "implementation",
+            "langfuse",
             "executor",
             "executor_role_id",
             "expires",

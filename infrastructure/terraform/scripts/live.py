@@ -224,6 +224,11 @@ class ReviewedTerraform(pipeline.Terraform):
             variables["expected_account"]["value"] == state["account"],
             "Unexpected account",
         )
+        require(
+            variables["langfuse_enabled"]["value"]
+            is state.get("langfuse_enabled", False),
+            "Unreviewed tracing selection",
+        )
         if root == self.work:
             require(variables["stage"]["value"] == stage, "Wrong workload stage")
         if stage in ("runtime", "portals", "login"):
@@ -276,6 +281,11 @@ class LiveOperations(Operations):
             and len(values) == len(env["environmentVariables"])
             and values
             == {
+                **(
+                    {"TF_VAR_langfuse_enabled": "true"}
+                    if state.get("langfuse_enabled")
+                    else {}
+                ),
                 "TF_VAR_run_id": run,
                 "TF_VAR_implementation": state["implementation"],
                 "TF_VAR_revision": state["revision"],
@@ -351,9 +361,21 @@ def read_checkpoint(folder, expected):
 
 
 def run(
-    action, *, account, implementation, run_id, revision, approved=False, directory=RUNS
+    action,
+    *,
+    account,
+    implementation,
+    run_id,
+    revision,
+    approved=False,
+    directory=RUNS,
+    langfuse=False,
 ):
     """Only the explicit live route can reach an SDK client or Terraform."""
+    require(
+        not langfuse or (action == "deploy" and implementation == "java"),
+        "Invalid tracing selection",
+    )
     expected = identity(account, implementation, revision, run_id)
     directory = Path(directory)
     require(
@@ -394,6 +416,14 @@ def run(
             f"Terraform {implementation}, {REGION}, run {run_id}. "
             "Approves automatic workload cleanup and failure recovery."
         )
+        tracing = None
+        if langfuse:
+            import aws_tracing
+
+            print(
+                "Enable Java trace exports over HTTPS. Check Langfuse allowance and extra secret costs."
+            )
+            tracing = aws_tracing.settings(implementation)
         confirm(f"deploy {revision}")
         key, passwords = secrets(account_check.APP, demo_services.USERS, implementation)
     elif action == "destroy":
@@ -408,6 +438,7 @@ def run(
             from tf_retirement import recover
 
             return recover(action, folder, state, aws)
+        state["langfuse_enabled"] = langfuse
         ops = LiveOperations(
             aws,
             demo_services,
@@ -415,6 +446,7 @@ def run(
             key,
             passwords,
             lambda record, final: live_inventory.matches(aws, record, final=final),
+            tracing=tracing,
         )
         tf = ReviewedTerraform(folder, state, aws)
         try:

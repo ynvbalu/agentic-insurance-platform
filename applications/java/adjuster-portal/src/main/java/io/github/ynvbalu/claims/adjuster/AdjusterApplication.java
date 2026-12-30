@@ -18,7 +18,7 @@ import java.util.UUID;
 public class AdjusterApplication {
     @Bean(destroyMethod = "close")
     ClaimsTelemetry telemetry() {
-        return ClaimsTelemetry.local(ClaimsTelemetry.Service.ADJUSTER);
+        return ClaimsTelemetry.configured(ClaimsTelemetry.Service.ADJUSTER);
     }
 
     public static void main(String[] args) {

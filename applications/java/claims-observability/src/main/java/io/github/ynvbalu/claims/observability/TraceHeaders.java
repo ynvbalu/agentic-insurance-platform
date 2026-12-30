@@ -8,7 +8,7 @@ import io.opentelemetry.context.propagation.TextMapGetter;
 import java.net.http.HttpRequest;
 import java.util.List;
 
-/** Only between the loopback portal client and the runtime. Never forward baggage or tracestate. */
+/** Only between the customer portal and the runtime. Never forward baggage or tracestate. */
 public final class TraceHeaders {
     private TraceHeaders() {}
     public static final String PARENT = "traceparent";
@@ -19,8 +19,12 @@ public final class TraceHeaders {
     };
 
     public static void inject(HttpRequest.Builder request) {
-        W3C.inject(Context.current(), request, (builder, key, value) -> {
-            if (PARENT.equals(key)) builder.setHeader(PARENT, value);
+        inject(value -> request.setHeader(PARENT, value));
+    }
+
+    public static void inject(java.util.function.Consumer<String> setParent) {
+        W3C.inject(Context.current(), setParent, (setter, key, value) -> {
+            if (PARENT.equals(key)) setter.accept(value);
         });
     }
 

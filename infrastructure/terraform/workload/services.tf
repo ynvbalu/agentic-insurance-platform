@@ -2,6 +2,10 @@ locals {
   # Both implementations share the session table, Cognito schema, port and
   # HTTP health paths. The Java adapter pins Medium for both text and vision.
   model = var.implementation == "java" ? "mistral-medium-latest" : "mistral-small-latest"
+  tracing = var.langfuse_enabled ? {
+    LANGFUSE_ENABLED    = "true"
+    LANGFUSE_SECRET_ARN = aws_secretsmanager_secret.langfuse[0].arn
+  } : {}
   storage = {
     CLAIMS_AWS_TABLE       = aws_dynamodb_table.records.name
     CLAIMS_EVIDENCE_BUCKET = aws_s3_bucket.evidence.bucket
@@ -21,7 +25,7 @@ resource "aws_bedrockagentcore_agent_runtime" "claims" {
   }
   network_configuration { network_mode = "PUBLIC" }
   protocol_configuration { server_protocol = "HTTP" }
-  environment_variables = merge(local.storage, { MISTRAL_SECRET_ARN = aws_secretsmanager_secret.mistral.arn, MISTRAL_MODEL = local.model })
+  environment_variables = merge(local.storage, local.tracing, { MISTRAL_SECRET_ARN = aws_secretsmanager_secret.mistral.arn, MISTRAL_MODEL = local.model })
   depends_on            = [aws_iam_role_policy.runtime]
 }
 
@@ -51,7 +55,7 @@ resource "aws_ecs_express_gateway_service" "portal" {
     container_port         = 8080
     aws_logs_configuration = [{ log_group = aws_cloudwatch_log_group.portal[each.key].name, log_stream_prefix = each.key }]
     dynamic "environment" {
-      for_each = merge(local.storage, {
+      for_each = merge(local.storage, local.tracing, {
         PORTAL               = local.containers[each.key]
         PORTAL_ORIGIN        = lookup(var.origins, each.key, "https://bootstrap.invalid")
         COGNITO_DOMAIN       = "https://${aws_cognito_user_pool_domain.demo.domain}.auth.us-east-2.amazoncognito.com"

@@ -7,6 +7,16 @@ variable "implementation" {
   }
 }
 
+variable "langfuse_enabled" {
+  type     = bool
+  default  = false
+  nullable = false
+  validation {
+    condition     = !var.langfuse_enabled || var.implementation == "java"
+    error_message = "Only the Java demo supports AWS tracing."
+  }
+}
+
 variable "run_id" {
   type = string
   validation {

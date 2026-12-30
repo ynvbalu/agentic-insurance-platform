@@ -46,7 +46,7 @@ interface RuntimeClient extends AutoCloseable {
         };
     }
 
-    static RuntimeClient remote(String arn) {
+    static RuntimeClient remote(String arn, ClaimsTelemetry telemetry) {
         if (!arn.matches("arn:aws:bedrock-agentcore:us-east-2:[0-9]{12}:runtime/[A-Za-z0-9_-]+")) {
             throw new IllegalArgumentException("Invalid runtime configuration");
         }
@@ -55,17 +55,18 @@ interface RuntimeClient extends AutoCloseable {
                 .overrideConfiguration(cfg -> cfg.apiCallTimeout(Duration.ofSeconds(305))
                         .retryStrategy(software.amazon.awssdk.retries.StandardRetryStrategy.builder()
                                 .maxAttempts(1).build())).build();
-        return signed(client, arn);
+        return signed(client, arn, telemetry);
     }
 
-    static RuntimeClient signed(BedrockAgentCoreClient client, String arn) {
+    static RuntimeClient signed(BedrockAgentCoreClient client, String arn, ClaimsTelemetry telemetry) {
         return new RuntimeClient() {
             @Override
             public Response send(UUID session, byte[] data) {
                 var request = InvokeAgentRuntimeRequest.builder().agentRuntimeArn(arn)
                         .runtimeSessionId(session.toString()).contentType("application/json")
-                        .accept("application/json").payload(SdkBytes.fromByteArray(data)).build();
-                var result = client.invokeAgentRuntime(request, ResponseTransformer.toBytes());
+                        .accept("application/json").payload(SdkBytes.fromByteArray(data));
+                if (telemetry.enabled()) TraceHeaders.inject(request::traceParent);
+                var result = client.invokeAgentRuntime(request.build(), ResponseTransformer.toBytes());
                 return new Response(result.response().sdkHttpResponse().statusCode(), result.asByteArray());
             }
 

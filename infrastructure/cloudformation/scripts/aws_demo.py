@@ -109,13 +109,16 @@ def buildspec(*, demo=False):
     }
 
 
-def template(kind, *, demo=False):
+def template(kind, *, demo=False, langfuse=False):
     body = (SCRIPTS.parent / "templates" / (kind + ".yaml")).read_text()
     if kind == "cleanup":
         spec = buildspec(demo=demo)
         require(len(json.dumps(spec).encode()) <= 25600, "CodeBuild buildspec exceeds 25600 bytes")
         if demo:
             grants = (SCRIPTS.parent / "templates/application-cleanup.inc").read_text()
+            if langfuse:
+                grants = grants.replace("# LANGFUSE_CLEANUP",
+                    "- !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:claims-demo/${RunId}/langfuse-??????'")
             for marker, value in {
                 "  # APPLICATION_CLEANUP_GRANTS": grants.rstrip(),
                 "  # APPLICATION_CLEANUP_MODE": "  ApplicationCleanup: {Type: String, AllowedValues: ['enabled']}",
@@ -177,7 +180,7 @@ def review(aws, data, kind, expires):
     require(
         not demo or (data.get("mode") == "demo" and kind != "workload"), "Mixed deployment modes"
     )
-    body = template(kind, demo=demo)
+    body = template(kind, demo=demo, langfuse=data.get("langfuse", False))
     params = {"RunId": run}
     if kind == "cleanup":
         params["ExpiresAt"] = data["expires"]
@@ -429,7 +432,7 @@ def apply_stacks(aws, data, expires, *, cleanup_only):
         raise
 
 
-def main(command, args, *, implementation="python"):
+def main(command, args, *, implementation="python", langfuse=False):
     parser = argparse.ArgumentParser(prog=f"{command}.sh", description=__doc__, allow_abbrev=False)
     parser.add_argument("--account", help="Explicit expected AWS account for live checks")
     if command in ("destroy", "verify"):
@@ -513,9 +516,9 @@ def main(command, args, *, implementation="python"):
         )
         print("The execution role stays until separately removed after cleanup verification.")
         for kind in kinds:
-            print(kind, "rendered bytes", len(template(kind, demo=options.demo).encode()))
+            print(kind, "rendered bytes", len(template(kind, demo=options.demo, langfuse=langfuse).encode()))
         if options.demo:
-            preview(template, implementation)
+            preview(template, implementation, langfuse=langfuse)
         if not options.account:
             require(not apply, "Expected --account")
             print("Offline only. No AWS calls. No changes.")

@@ -239,6 +239,7 @@ def deploy(folder, state, ops, clock, tf):
         "Preflight failed",
     )
     fixed = {k: state[k] for k in ("run_id", "revision", "implementation")}
+    fixed["langfuse_enabled"] = state.get("langfuse_enabled", False)
 
     def mark(phase):
         state["phase"] = phase

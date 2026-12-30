@@ -9,7 +9,7 @@ from inventory import require
 
 
 def stack_inputs(
-    run, revision, foundation, runtime, subnets, endpoints=None, *, evidence_key_arn=""
+    run, revision, foundation, runtime, subnets, endpoints=None, *, evidence_key_arn="", tracing_key_id=None
 ):
     """Bind verified stack outputs. Reuse both endpoint values for the callback update."""
     require(re.fullmatch("[0-9a-f]{16}", run), "Expected a run ID")
@@ -36,6 +36,10 @@ def stack_inputs(
         "TableName": foundation["TableName"],
         "BucketName": foundation["BucketName"],
     }
+    if tracing_key_id:
+        base["TracingKeyId"] = tracing_key_id
+        shared["TracingKeyId"] = tracing_key_id
+        shared["LangfuseArn"] = foundation["LangfuseArn"]
     yield "application", "application", base
     yield "runtime", "runtime", {**shared, "SecretArn": foundation["SecretArn"]}
     for role in PORTALS:
@@ -59,10 +63,11 @@ def stack_inputs(
         )
 
 
-def preview(template, implementation="python"):
+def preview(template, implementation="python", *, langfuse=False):
     """Resolve the output names symbolically without looking up account details."""
     import yaml
 
+    require(not langfuse or implementation == "java", "Tracing requires Java")
     docs = {}
     for kind in ("application", "runtime", "portal"):
         body = template(kind)
@@ -83,12 +88,17 @@ def preview(template, implementation="python"):
         print("Image preview:", command[4], command[6])
     for endpoints in (None, {role: role + ".ecs.us-east-2.on.aws" for role in PORTALS}):
         for name, kind, params in stack_inputs(
-            "0" * 16, revision, foundation, outputs("runtime"), ("A", "B"), endpoints
+            "0" * 16, revision, foundation, outputs("runtime"), ("A", "B"), endpoints,
+            tracing_key_id="mrk-" + "0" * 32 if langfuse else None
         ):
             spec = docs[kind]["Parameters"]
             required = {k for k, v in spec.items() if "Default" not in v}
             require(required <= params.keys() <= spec.keys(), "Stack parameter mismatch")
             if endpoints is None:
-                print(f"Plan claims-demo-{name}-<run>:", len(docs[kind]["Resources"]), "resources")
+                count = sum(
+                    resource.get("Condition") != "Trace" or langfuse
+                    for resource in docs[kind]["Resources"].values()
+                )
+                print(f"Plan claims-demo-{name}-<run>:", count, "resources")
     print("Bind both verified HTTPS origins before enabling sign-in.")
     print("Preview only. No live deployment in this preview.")

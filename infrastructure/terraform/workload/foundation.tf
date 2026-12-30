@@ -50,6 +50,15 @@ resource "aws_secretsmanager_secret" "mistral" {
   kms_key_id              = var.evidence_key_arn
   recovery_window_in_days = 0
 }
+# Only the ARN enters state. The operator writes the value directly after apply.
+resource "aws_secretsmanager_secret" "langfuse" {
+  count                   = var.langfuse_enabled ? 1 : 0
+  name                    = "claims-demo/${var.run_id}/langfuse"
+  kms_key_id              = var.evidence_key_arn
+  recovery_window_in_days = 0
+}
+output "langfuse_secret" { value = one(aws_secretsmanager_secret.langfuse[*].arn) }
+
 resource "aws_ecr_repository" "image" {
   for_each     = toset(["portal", "runtime"])
   name         = "${local.prefix}-${each.key}"

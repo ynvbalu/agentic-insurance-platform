@@ -324,7 +324,10 @@ def inspect_stack(aws, data, kind, state):
             )
         require(actual.get("Pool") not in data["application_baseline"]["pool"], "Pre-existing pool")
         require(
-            actual.get("Mistral") not in data["application_baseline"]["secret"],
+            all(
+                actual.get(k) not in data["application_baseline"]["secret"]
+                for k in ("Mistral", "Langfuse")
+            ),
             "Pre-existing secret",
         )
     if kind in PORTALS:

@@ -1920,6 +1920,11 @@ def test_demo_plan_offline(monkeypatch, capsys):
     java = capsys.readouterr().out
     assert "240 minutes" in java and "Implementation: java" in java
     assert "applications/java/Dockerfile" in java
+    assert "27 application resources" in java
+    full_demo.main(["plan", "--implementation", "java", "--langfuse"])
+    assert "28 application resources" in capsys.readouterr().out
+    with pytest.raises(inv.Blocked):
+        full_demo.main(["plan", "--implementation", "python", "--langfuse"])
     for args in (
         ["plan", "--account", ACCOUNT],
         ["deploy"],
@@ -1949,7 +1954,25 @@ def foundation_outputs():
 
 @pytest.mark.parametrize("stop", ["preflight", "denied", "probe", "interrupt", "timer", "success"])
 @pytest.mark.parametrize("implementation", ["python", "java"])
-def test_demo_command(cloud, cli, monkeypatch, tmp_path, stop, capsys, implementation):
+@pytest.mark.parametrize("tracing", [False, True])
+def test_demo_command(cloud, cli, monkeypatch, tmp_path, stop, capsys, implementation, tracing):
+    if tracing and implementation == "python":
+        with pytest.raises(inv.Blocked):
+            full_demo.main(["deploy", "--account", ACCOUNT, "--langfuse"])
+        assert not cloud.changes
+        return
+    payload = ("LANGFUSE_TRACING_ENVIRONMENT=aws\n"
+               "LANGFUSE_BASE_URL=https://us.cloud.langfuse.com\n"
+               "LANGFUSE_PROJECT_ID=private-demo\nLANGFUSE_SECRET_KEY=" + "sk-" + "lf-test-value")
+    key_id = "mrk-" + "a" * 32
+    monkeypatch.setenv("CLAIMS_LANGFUSE_KMS_KEY_ID", key_id)
+    cloud("kms").describe_key.return_value = {"KeyMetadata": {
+        "Arn": f"arn:aws:kms:{REGION}:{ACCOUNT}:key/{key_id}",
+        "KeyManager": "CUSTOMER", "KeyState": "Enabled", "KeySpec": "SYMMETRIC_DEFAULT",
+        "KeyUsage": "ENCRYPT_DECRYPT",
+    }}
+    arn = foundation_outputs()["SecretArn"].replace("/mistral-", "/langfuse-")
+    monkeypatch.setattr(full_demo.aws_tracing, "settings", Mock(return_value=payload))
     monkeypatch.setattr(app_cleanup, "snapshot", lambda aws: aws.snapshot())
     monkeypatch.setattr(app_cleanup, "rows", lambda *a, **kw: [])
     monkeypatch.setattr(deploy, "rows", lambda *a, **kw: [])
@@ -1975,13 +1998,15 @@ def test_demo_command(cloud, cli, monkeypatch, tmp_path, stop, capsys, implement
 
     def stack(aws, data, kind, params, update=False):
         events.append(("bind " if update else "create ") + kind)
+        assert params.get("TracingKeyId") == (key_id if tracing else None)
         if kind == "application":
             if update:
                 assert all(
                     params[r.title() + "Origin"].startswith("https://" + r)
                     for r in application.PORTALS
                 )
-            return foundation_outputs()
+            return dict(foundation_outputs(), **({"LangfuseArn": arn} if tracing else {}))
+        assert params.get("LangfuseArn") == (arn if tracing else None)
         if kind == "runtime":
             return {"RuntimeArn": "runtime"}
         assert params["Origin"] == (
@@ -2012,11 +2037,14 @@ def test_demo_command(cloud, cli, monkeypatch, tmp_path, stop, capsys, implement
     args = ["deploy", "--account", ACCOUNT]
     if implementation == "java":
         args.extend(["--implementation", "java"])
+    if tracing:
+        args.append("--langfuse")
     if stop == "success":
         full_demo.main(args)
         assert events == [
             "create application",
             "secret",
+            *(["secret"] if tracing else []),
             "seed",
             "build",
             "publish",
@@ -2035,7 +2063,12 @@ def test_demo_command(cloud, cli, monkeypatch, tmp_path, stop, capsys, implement
         assert json.loads(cloud.item["Snapshot"]["S"])["implementation"] == implementation
         assert "synthetic-only" not in cloud.item["Snapshot"]["S"]
         saved = inv.local(cloud, RUN)
-        for key in ("commit", "implementation"):
+        assert "lf-test-value" not in json.dumps(saved) + cloud.item["Snapshot"]["S"]
+        if tracing:
+            cloud("secretsmanager").put_secret_value.assert_called_with(SecretId=arn, SecretString=payload)
+        else:
+            full_demo.aws_tracing.settings.assert_not_called()
+        for key in ("commit", "implementation", "langfuse"):
             inv.write_local({**saved, key: "changed"})
             with pytest.raises(inv.Blocked, match="Changed pre-existing inventory"):
                 inv.recover(
@@ -2052,7 +2085,7 @@ def test_demo_command(cloud, cli, monkeypatch, tmp_path, stop, capsys, implement
         else:
             assert inv.local(cloud, RUN)["state"] == "destroyed"
     out = capsys.readouterr().out
-    assert "synthetic-only" not in out and "A1!example" not in out
+    assert "synthetic-only" not in out and "A1!example" not in out and "lf-test-value" not in out
     assert ("https://customer.ecs.us-east-2.on.aws" in out) == (stop == "success")
 
 
@@ -2075,7 +2108,7 @@ def test_reviewed_stack_and_callback_guard(cloud, monkeypatch):
         ExecutionStatus="AVAILABLE",
         Changes=[
             dict(ResourceChange=dict(LogicalResourceId=k, ResourceType=v["Type"], Action="Add"))
-            for k, v in resources.items()
+            for k, v in resources.items() if v.get("Condition") != "Trace"
         ],
     )
 
@@ -2410,3 +2443,53 @@ def test_refuse_another_cleanup_worker(monkeypatch):
     monkeypatch.setattr(app_cleanup.time, "time", lambda: 100)
     with pytest.raises(inv.Blocked, match="already running"):
         app_cleanup.remove(None, data, None, None, None)
+
+
+def test_langfuse_template_privileges_cleanup_and_conditional_change_set():
+    import yaml
+
+    body = deploy.template("application")
+    doc = yaml.load(body, Loader=yaml.BaseLoader)
+    assert doc["Parameters"]["TracingKeyId"]["Default"] == ""
+    assert doc["Resources"]["Langfuse"]["Condition"] == "Trace"
+    assert "SecretString" not in body
+    changes = [dict(LogicalResourceId=k, ResourceType=v["Type"], Action="Add")
+               for k, v in doc["Resources"].items()]
+    full_demo.validate_changes("application", body, changes, False, langfuse=True)
+    with pytest.raises(inv.Blocked):
+        full_demo.validate_changes("application", body, changes, False)
+    for name, role in (("portal", "Task"), ("runtime", "RuntimeRole")):
+        body = deploy.template(name)
+        doc = yaml.load(body, Loader=yaml.BaseLoader)
+        assert doc["Parameters"]["LangfuseArn"]["Default"] == ""
+        assert "LANGFUSE_SECRET_KEY" not in body and "LANGFUSE_SECRET_ARN" in body
+        assert "LangfuseArn" not in str(doc["Resources"].get("Execution"))
+        assert "kms:ViaService: secretsmanager.us-east-2.amazonaws.com" in body
+        assert "'kms:EncryptionContext:SecretARN': !Ref LangfuseArn" in body
+        assert "kms:ScheduleKeyDeletion" not in body
+        statements = doc["Resources"][role]["Properties"]["Policies"][0]["PolicyDocument"]["Statement"]
+        assert ["Trace", {"Effect": "Allow", "Action": "secretsmanager:GetSecretValue",
+                          "Resource": "LangfuseArn"}, "AWS::NoValue"] in statements
+    assert "/langfuse-??????" not in deploy.template("cleanup", demo=True)
+    worker = deploy.template("cleanup", demo=True, langfuse=True)
+    assert "secretsmanager:GetSecretValue" not in worker
+    assert "secretsmanager:DeleteSecret" in worker and "/langfuse-??????" in worker
+    assert "LANGFUSE_SECRET_KEY" not in worker
+
+
+def test_aws_tracing_rejects_missing_or_wrong_key(cloud, monkeypatch):
+    monkeypatch.delenv("CLAIMS_LANGFUSE_KMS_KEY_ID", raising=False)
+    with pytest.raises(inv.Blocked):
+        full_demo.tracing_key(cloud)
+    cloud("kms").describe_key.assert_not_called()
+    key = "mrk-" + "a" * 32
+    monkeypatch.setenv("CLAIMS_LANGFUSE_KMS_KEY_ID", key)
+    for field, value in (("KeyManager", "AWS"), ("KeyState", "PendingDeletion"),
+                         ("Arn", "foreign"), ("KeyUsage", "SIGN_VERIFY")):
+        meta = dict(Arn=f"arn:aws:kms:{REGION}:{ACCOUNT}:key/{key}",
+                    KeyManager="CUSTOMER", KeyState="Enabled",
+                    KeySpec="SYMMETRIC_DEFAULT", KeyUsage="ENCRYPT_DECRYPT")
+        meta[field] = value
+        cloud("kms").describe_key.return_value = {"KeyMetadata": meta}
+        with pytest.raises(inv.Blocked):
+            full_demo.tracing_key(cloud)

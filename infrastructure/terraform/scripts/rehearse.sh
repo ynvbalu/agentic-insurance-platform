@@ -11,7 +11,7 @@ mkdir -p "$work/infra/control" "$work/home"
 mkdir -p "$work/infra"/{workload,scripts,tests}
 cp workload/*.tf workload/.terraform.lock.hcl "$work/infra/workload/"
 cp -R workload/tests "$work/infra/workload/"
-cp scripts/*.py "$work/infra/scripts/"
+cp scripts/*.py ../common/aws_tracing.py "$work/infra/scripts/"
 cp tests/*.py "$work/infra/tests/"
 cp -R control/*.tf control/.terraform.lock.hcl control/destroy.sh control/tests "$work/infra/control/"
 python3 -IB - "$TF_MIRROR" "$work/config.tfrc" <<'PY'

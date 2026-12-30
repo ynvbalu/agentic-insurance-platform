@@ -15,6 +15,9 @@ import java.net.URI;
 import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -225,6 +228,73 @@ class ClaimsTelemetryTest {
                 assertFalse(Span.current().getSpanContext().isValid());
             }
             assertEquals(context, Span.current().getSpanContext());
+        }
+    }
+
+    private static final String RUN = "a".repeat(16);
+    private static final String ARN = "arn:aws:secretsmanager:us-east-2:" + "0".repeat(12)
+            + ":secret:claims-demo/" + RUN + "/langfuse-Abc123";
+    private static final Map<String, String> AWS = Map.of("LANGFUSE_ENABLED", "true",
+            "CLAIMS_AWS_TABLE", "claims-demo-" + RUN + "-records", "LANGFUSE_SECRET_ARN", ARN);
+    private static final String CONFIG = "LANGFUSE_TRACING_ENVIRONMENT=aws\n"
+            + "LANGFUSE_BASE_URL=https://us.cloud.langfuse.com\n"
+            + "LANGFUSE_PROJECT_ID=CANARY-project\nLANGFUSE_SECRET_KEY=" + "sk-" + "lf-CANARY-test\n";
+
+    @ParameterizedTest @EnumSource(ClaimsTelemetry.Service.class)
+    void awsUsesOneScopedLookupAndRedactsEveryService(ClaimsTelemetry.Service service) {
+        var reads = new AtomicInteger();
+        var wire = new StringBuffer();
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                wire.append(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.ISO_8859_1));
+                exchange.sendResponseHeaders(200, -1);
+            }
+        });
+        try (var sdk = AwsTracing.configure(service, AWS, id -> {
+            assertEquals(ARN, id);
+            reads.incrementAndGet();
+            return CONFIG;
+        }, settings -> {
+            assertEquals("https://us.cloud.langfuse.com/api/public/otel/v1/traces", settings.endpoint().toString());
+            assertTrue(settings.headers().get("Authorization").startsWith("Bearer "));
+            return ClaimsTelemetry.httpExporter().setEndpoint(endpoint).build();
+        })) {
+            assertTrue(sdk.enabled());
+            for (int i = 0; i < 2; i++) {
+                try (var request = sdk.request(switch (service) {
+                    case RUNTIME -> Operation.RUNTIME;
+                    case CUSTOMER -> Operation.MESSAGE;
+                    case ADJUSTER -> Operation.REVIEW;
+                })) {
+                    Span.current().setAttribute("langfuse.environment", "CANARY").addEvent("CANARY");
+                }
+            }
+        }
+        assertEquals(1, reads.get());
+        assertTrue(wire.toString().contains("langfuse.environment") && wire.toString().contains("aws"));
+        assertFalse(wire.toString().contains("CANARY") || wire.toString().contains(ARN));
+    }
+
+    @Test void wrongScopeAndDisabledConfigNeverReadASecret() {
+        for (var overrides : List.of(Map.of("LANGFUSE_ENABLED", "false"), Map.of("LANGFUSE_SECRET_ARN", ""),
+                Map.of("LANGFUSE_SECRET_ARN", ARN.replace("langfuse", "mistral")),
+                Map.of("LANGFUSE_SECRET_ARN", ARN.replace(RUN, "f".repeat(16))),
+                Map.of("LANGFUSE_SECRET_ARN", ARN.replace("east-2", "west-2")),
+                Map.of("CLAIMS_TRACE_LOOPBACK_PORT", "8090"), Map.of("LANGFUSE_SECRET_KEY", "raw"))) {
+            var env = new HashMap<>(AWS);
+            env.putAll(overrides);
+            assertFalse(AwsTracing.configure(RUNTIME, env, id -> fail(), s -> fail()).enabled());
+        }
+        assertFalse(AwsTracing.configure(RUNTIME, Map.of(), id -> fail(), s -> fail()).enabled());
+    }
+
+    @Test void unavailableOrInvalidSecretsDisableOnlyTracing() {
+        assertFalse(AwsTracing.configure(RUNTIME, AWS, id -> {
+            throw new IllegalStateException("CANARY private SDK error");
+        }, s -> fail()).enabled());
+        for (String invalid : List.of("", CONFIG.replace("=aws", "=local"), CONFIG.replace("https:", "http:"),
+                CONFIG.replace(".com", ".com.invalid"), CONFIG + "LANGFUSE_ENABLED=true\n")) {
+            assertFalse(AwsTracing.configure(RUNTIME, AWS, id -> invalid, s -> fail()).enabled());
         }
     }
 
