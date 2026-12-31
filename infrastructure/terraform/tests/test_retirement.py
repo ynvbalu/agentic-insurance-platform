@@ -150,6 +150,53 @@ class Retirement(unittest.TestCase):
         ecs.delete_task_definitions.assert_called_once()
         ecs.delete_log_group.assert_called_once()
 
+    def test_portal_redeployment_matches_each_revision_to_its_own_image(self):
+        name = "claims-demo-" + self.run_id
+        account = self.aws.account
+        family = f"arn:aws:ecs:us-east-2:{account}:task-definition/{name}-adjuster"
+        role = f"arn:aws:iam::{account}:role/{name}-adjuster"
+        repo = f"{account}.dkr.ecr.us-east-2.amazonaws.com/{name}-portal@"
+        old, new = family + ":1", family + ":2"
+        first, second = ("sha256:" + c * 64 for c in "cd")
+        self.state.update(
+            portals_started=True,
+            image_digests={"portal": second},
+            portal_hotfix={
+                "stage": "deployed",
+                "prior_revision": self.state["revision"],
+                "original_tasks": {old: "ACTIVE"},
+                "previous_digest": first,
+                "digest": second,
+            },
+        )
+        current = dict(self.before, INACTIVE=[old], ACTIVE=[new])
+        images = {old: first, new: second}
+
+        def describe(taskDefinition):
+            return {
+                "taskDefinition": {
+                    "taskDefinitionArn": taskDefinition,
+                    "status": "INACTIVE" if taskDefinition == old else "ACTIVE",
+                    "containerDefinitions": [{"image": repo + images[taskDefinition]}],
+                    "executionRoleArn": role + "-execution",
+                    "taskRoleArn": role + "-task",
+                }
+            }
+
+        self.aws.return_value.describe_task_definition.side_effect = describe
+        self.assertEqual(
+            managed.residual_tasks(self.aws, self.state, current),
+            {old: "INACTIVE", new: "ACTIVE"},
+        )
+        for mismatched in (first, second):
+            images[old] = images[new] = mismatched
+            with self.assertRaises(ValueError):
+                managed.residual_tasks(self.aws, self.state, current)
+        images[old], images[new] = first, second
+        self.state["portal_hotfix"]["prior_revision"] = "f" * 40
+        with self.assertRaises(ValueError):
+            managed.residual_tasks(self.aws, self.state, current)
+
     def test_changed_worker_cannot_be_started(self):
         account, name = self.aws.account, self.worker
         self.state.update(

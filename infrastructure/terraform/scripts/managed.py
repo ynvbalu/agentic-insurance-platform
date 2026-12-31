@@ -9,6 +9,23 @@ from pipeline import require
 REVISION_STATES = ("ACTIVE", "INACTIVE", "DELETE_IN_PROGRESS")
 
 
+def _portal_digest(state, arn):
+    """Bind a pre-rollout revision to its recorded image, never a list of allowed images."""
+    current = state["image_digests"]["portal"]
+    rollout = state.get("portal_hotfix")
+    if not rollout or rollout.get("stage") != "deployed":
+        return current
+    prior = rollout.get("original_tasks")
+    require(
+        isinstance(prior, dict)
+        and rollout.get("prior_revision") == state["revision"]
+        and rollout.get("digest") == current
+        and re.fullmatch("sha256:[0-9a-f]{64}", current),
+        "Inconsistent portal rollout",
+    )
+    return rollout["previous_digest"] if arn in prior else current
+
+
 def residual_tasks(aws, state, current):
     """Only a task matching the registered image digest, both roles and family is owned."""
     before = state["baseline"]
@@ -25,10 +42,8 @@ def residual_tasks(aws, state, current):
             task = aws("ecs").describe_task_definition(taskDefinition=arn)[
                 "taskDefinition"
             ]
-            image = (
-                f"{account}.dkr.ecr.{REGION}.amazonaws.com/{prefix}portal@"
-                + state["image_digests"]["portal"]
-            )
+            digest = _portal_digest(state, arn)
+            image = f"{account}.dkr.ecr.{REGION}.amazonaws.com/{prefix}portal@{digest}"
             containers = task["containerDefinitions"]
             require(
                 state.get("portals_started")
@@ -37,9 +52,7 @@ def residual_tasks(aws, state, current):
                 and arn not in tasks
                 and len(containers) == 1
                 and containers[0]["image"] == image
-                and re.fullmatch(
-                    "sha256:[0-9a-f]{64}", state["image_digests"]["portal"]
-                )
+                and re.fullmatch("sha256:[0-9a-f]{64}", digest)
                 and any(
                     arn.rsplit(":", 1)[0] in (family + role, family + prefix + role)
                     and re.fullmatch("[1-9][0-9]*", arn.rsplit(":", 1)[1])
