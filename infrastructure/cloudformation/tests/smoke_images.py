@@ -41,15 +41,23 @@ def docker(*args, check=True, timeout=60):
 def smoke(image, settings, path, status):
     platform = "linux/arm64" if image == RUNTIME else "linux/amd64"
     start = ["run", "--pull=never", "--network=none", "--rm", "--platform", platform]
+    label = settings.get("PORTAL", "agentcore")
+    started = time.monotonic()
     missing = docker(*start, "-e", "PORTAL=client_portal", image, check=False)
-    assert missing.returncode != 0 and "AWS_REGION is required" in missing.stderr, missing.stderr
+    assert missing.returncode != 0 and "AWS_REGION is required" in missing.stderr, (
+        f"{label} {platform} did not reject a missing AWS_REGION as expected"
+    )
+    elapsed = time.monotonic() - started
+    print(f"{label} {platform} rejected missing AWS_REGION in {elapsed:.2f}s", flush=True)
     flags = [arg for k, v in {**SHARED, **settings}.items() for arg in ("-e", f"{k}={v}")]
+    started = time.monotonic()
     cid = docker(*start, "-d", *flags, image).stdout.strip()
     try:
         for _ in range(60):
             probe = docker("exec", cid, "python", "-c", PROBE, path, status, check=False)
             if not probe.returncode:
-                print(settings.get("PORTAL", "agentcore"), platform, "passed", flush=True)
+                elapsed = time.monotonic() - started
+                print(f"{label} {platform} passed in {elapsed:.2f}s", flush=True)
                 return
             if "ConnectionRefusedError" not in probe.stderr:
                 break

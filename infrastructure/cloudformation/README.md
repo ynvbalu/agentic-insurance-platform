@@ -453,6 +453,13 @@ The AWS image targets enable `AGENT_BACKEND=agentcore` and
 `CLAIMS_STORE=dynamodb`. Missing settings stop startup. Keep developer
 `.env` files, keys, credentials and local data outside both images.
 
+The [Python runtime factory](../../applications/python/local_apps/client_portal/agentcore_startup.py)
+checks the local configuration before importing Google ADK or the claims workflow.
+It validates the secret reference without fetching its value. The smoke test
+reports separate timings for rejection of a missing region and for a configured
+startup. A valid runtime must still load the full workflow, respond to `/ping`
+and reject an invalid invocation before the test passes.
+
 | Component | Required settings and access |
 | --- | --- |
 | All three services | `AWS_REGION=us-east-2`, `CLAIMS_AWS_TABLE`, `CLAIMS_EVIDENCE_BUCKET`. Use the same optional `CLAIMS_EVIDENCE_PREFIX`. Use a private bucket and a DynamoDB table with string partition key `collection` and string sort key `id`. |

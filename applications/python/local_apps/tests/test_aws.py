@@ -4,6 +4,8 @@ import asyncio
 import io
 import json
 import socket
+import subprocess
+import sys
 import time
 import uuid
 from pathlib import Path
@@ -20,6 +22,7 @@ from claims_core.storage import ArrayUnion, get_store
 from client_portal import agentcore_runtime as runtime
 from client_portal import routers as customer
 from client_portal import runner_service
+from client_portal.agentcore_startup import create_app
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from google.adk.models.lite_llm import LiteLlm
@@ -189,6 +192,42 @@ def test_missing_settings_block_aws_startup(demo, monkeypatch, missing):
     monkeypatch.delenv(missing)
     with pytest.raises(RuntimeError, match=missing):
         Cognito("customer")
+
+
+def test_runtime_rejects_missing_region_before_importing_agents():
+    # Use a fresh interpreter because the rest of this suite already imported ADK.
+    probe = """
+import sys
+from client_portal.agentcore_startup import create_app
+
+try:
+    create_app()
+except RuntimeError as error:
+    assert "AWS_REGION is required" in str(error)
+else:
+    raise AssertionError("Missing region accepted")
+for module in ("client_portal.agentcore_runtime", "google.adk", "insurance_claim_agent", "boto3"):
+    assert module not in sys.modules, module
+"""
+    subprocess.run(
+        [sys.executable, "-IB", "-c", probe],
+        env={"CLAIMS_AWS_IMAGE": "1", "AGENT_BACKEND": "agentcore", "CLAIMS_STORE": "dynamodb"},
+        check=True,
+        timeout=10,
+    )
+
+
+def test_runtime_factory_and_direct_launch_enforce_same_settings(demo, monkeypatch):
+    assert create_app() is runtime.app
+    with TestClient(create_app()) as worker:
+        assert worker.get("/ping").json() == {"status": "Healthy"}
+        assert worker.post("/invocations", json={}).status_code == 422
+    monkeypatch.setenv("MISTRAL_SECRET_ARN", "invalid")
+    with pytest.raises(RuntimeError, match="Invalid MISTRAL_SECRET_ARN"):
+        create_app()
+    with pytest.raises(RuntimeError, match="Invalid MISTRAL_SECRET_ARN"):
+        with TestClient(runtime.app):
+            pytest.fail("Direct launch accepted an invalid secret reference")
 
 
 def test_roles_ownership_and_photos(demo, sign):

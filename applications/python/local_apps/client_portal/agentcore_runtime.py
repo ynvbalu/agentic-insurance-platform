@@ -3,7 +3,6 @@
 import asyncio
 import hashlib
 import os
-import re
 import time
 import uuid
 from contextlib import aclosing, asynccontextmanager
@@ -20,6 +19,7 @@ from insurance_claim_agent.model import ModelBusy
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import runner_service as runner
+from .agentcore_startup import validate_runtime
 from .schemas import MessageResponse
 
 TURN_TIMEOUT = 240
@@ -27,12 +27,8 @@ TURN_TIMEOUT = 240
 
 @asynccontextmanager
 async def lifespan(app):
-    aws.validate_application()
-    if not re.fullmatch(
-        r"arn:aws:secretsmanager:us-east-2:\d{12}:secret:[\w/+=.@-]+",
-        aws.required("MISTRAL_SECRET_ARN"),
-    ):
-        raise RuntimeError("Invalid MISTRAL_SECRET_ARN")
+    # Also guard direct ASGI launches that bypass the container factory.
+    validate_runtime()
     yield
 
 

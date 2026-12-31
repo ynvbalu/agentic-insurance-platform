@@ -47,7 +47,7 @@ CMD ["python", "-c", "import os, uvicorn; app = {'client_portal':'client_portal.
 
 FROM aws-base AS agentcore
 HEALTHCHECK --timeout=5s --start-period=60s CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/ping', timeout=3)"]
-CMD ["python", "-m", "uvicorn", "client_portal.agentcore_runtime:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]
+CMD ["python", "-m", "uvicorn", "client_portal.agentcore_startup:create_app", "--factory", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]
 
 FROM python:3.12-slim AS application
 WORKDIR /app
