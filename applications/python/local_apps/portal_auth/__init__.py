@@ -4,13 +4,16 @@ import base64
 import hashlib
 import re
 import secrets
+from contextlib import asynccontextmanager
 from pathlib import Path
+from time import time_ns
 from urllib.parse import urlencode
 
 import httpx
 import jwt
 from claims_core import aws
 from claims_core.config import load_environment, workspace_root
+from claims_observability import PortalTracing
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -154,7 +157,21 @@ def frontend(role: str) -> Path:
 def create_portal(title: str, role: str, router) -> FastAPI:
     load_environment()
     auth = Cognito(role) if aws.aws_mode() else None
-    app = FastAPI(title=title)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        tracing = None
+        if auth is None and not aws.aws_mode():
+            tracing = PortalTracing.configured(role, workspace_root() / ".local/langfuse.env")
+        app.state.tracing = tracing
+        try:
+            yield
+        finally:
+            app.state.tracing = None
+            if tracing:
+                await run_in_threadpool(tracing.close)
+
+    app = FastAPI(title=title, lifespan=lifespan)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request, exc):
@@ -176,6 +193,15 @@ def create_portal(title: str, role: str, router) -> FastAPI:
                 origin is not None and origin != str(request.base_url).rstrip("/")
             ):
                 response = JSONResponse({"detail": "Local access only"}, 403)
+            elif tracing := getattr(app.state, "tracing", None):
+                start = time_ns()
+                status = 500
+                try:
+                    response = await call_next(request)
+                    status = response.status_code
+                finally:
+                    template = getattr(request.scope.get("route"), "path", "")
+                    tracing.record(template, status, start)
             else:
                 response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"

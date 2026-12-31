@@ -8,6 +8,7 @@ dependencies = [
   "httpx>=0.28,<1",
   "PyJWT[crypto]>=2.10.1,<3",
   "claims-core==0.1.0",
+  "claims-observability==0.1.0",
   "fastapi>=0.115.0",
   "uvicorn>=0.30.0",
   "pillow>=12.2,<14",
@@ -21,6 +22,7 @@ local-agent = ["insurance-claim-agent==0.1.0"]
 
 [tool.uv.sources]
 claims-core = { workspace = true }
+claims-observability = { workspace = true }
 insurance-claim-agent = { workspace = true }
 
 [build-system]

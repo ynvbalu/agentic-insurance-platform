@@ -2,8 +2,13 @@
 
 [Roadmap and safeguards](PHASE_8_PLAN.md) · [Next phase](PHASE_10_PLAN.md)
 
-**Planned.** Start after the Java contracts and 20 reviewed scenarios are stable.
-Keep the existing Python application usable with telemetry disabled. Introduce
+**In progress through Step 9.2.** The local Python portals have an opt-in
+[OpenTelemetry exporter](LOCAL_SETUP.md#optional-python-portal-tracing) and
+[offline tests](../applications/python/local_apps/tests/test_observability.py).
+The tests use a loopback collector, scripted model replies and local storage.
+Live Langfuse delivery, agent spans and session correlation remain unverified.
+
+Keep the existing Python application usable with telemetry disabled. Use
 `observability/` and `evaluations/` under `applications/python/`. Reuse the root
 fixtures and scoring definitions so language-specific code cannot silently change the answer key.
 

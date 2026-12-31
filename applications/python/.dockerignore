@@ -11,6 +11,11 @@ agent/*
 !agent/insurance_claim_agent/**
 !local_apps/
 !local_apps/**
+!observability/
+observability/*
+!observability/pyproject.toml
+!observability/src/
+!observability/src/**
 !packages/
 packages/*
 !packages/claims_core/

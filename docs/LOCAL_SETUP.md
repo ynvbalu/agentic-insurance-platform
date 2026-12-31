@@ -54,6 +54,46 @@ Open the [customer chat](http://127.0.0.1:8002) and
 [guided demonstration](DEMO_WALKTHROUGH.md). For startup problems see
 [local recovery](TROUBLESHOOTING.md#local-recovery).
 
+## Optional Python portal tracing
+
+Step 9.2 adds one independent OpenTelemetry span per recognized local portal
+request. Tracing defaults to off. Use the following offline test from the
+repository root after syncing the workspace. It exercises scripted ADK turns
+and a temporary SQLite store, checks the actual OTLP bytes on loopback, and
+simulates unavailable collectors. It needs no keys or cloud access.
+
+```sh
+cd applications/python
+LANGFUSE_ENABLED=false LITELLM_LOCAL_MODEL_COST_MAP=True \
+  .venv/bin/python -m pytest -q local_apps/tests/test_observability.py
+```
+
+For a separately authorized live run, check the Langfuse project's allowance
+first. Use synthetic data only. In `applications/python/.local/langfuse.env`,
+use plain `NAME=value` lines in an owner-only regular file (mode 600).
+Use a local project credential, never an AWS deployment key.
+
+| Setting | Value |
+| --- | --- |
+| `LANGFUSE_BASE_URL` | Exact project origin, one of `https://us.cloud.langfuse.com`, `https://cloud.langfuse.com` or `https://jp.cloud.langfuse.com` |
+| `LANGFUSE_TRACING_ENVIRONMENT` | `local` |
+| `LANGFUSE_PROJECT_ID` | Project ID from Langfuse |
+| `LANGFUSE_SECRET_KEY` | Project-scoped secret entered privately |
+
+From the repository root, prefix `./demo local start --implementation python`
+with `LANGFUSE_ENABLED=true` to opt in. Stop and restart with
+`LANGFUSE_ENABLED=false` to disable both tracing and test capture. Keep
+`CLAIMS_TRACE_LOOPBACK_PORT` unset outside tests. Setting it selects a
+credential-free receiver on 127.0.0.1 and prevents cloud export.
+
+The [exporter](../applications/python/observability/src/claims_observability/exporter.py)
+sends fixed operation labels, service, implementation, status, timing and
+random trace/span IDs. It excludes messages, photos, URLs, business IDs,
+exception details and session identifiers. Health and sign-in routes are
+excluded. Each portal queues up to 256 spans and sends batches of up to 32.
+Missing settings disable export. Delivery failures or overflow can drop spans
+while the claims workflow continues. Agent tracing and scores are future steps.
+
 ## Offline validation
 
 To prepare dependencies without a key, run the following from the root.

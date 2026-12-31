@@ -6,6 +6,8 @@
 !applications/python/agent/README.md
 !applications/python/agent/insurance_claim_agent/**
 !applications/python/local_apps/**
+!applications/python/observability/pyproject.toml
+!applications/python/observability/src/**
 !applications/python/packages/claims_core/**
 !shared/frontend/*/*.html
 !shared/frontend/*/js/*.js

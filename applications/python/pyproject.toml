@@ -1,5 +1,5 @@
 [tool.uv.workspace]
-members = ["agent", "local_apps", "packages/claims_core"]
+members = ["agent", "local_apps", "observability", "packages/claims_core"]
 
 [dependency-groups]
 dev = [

@@ -7,12 +7,14 @@ COPY applications/python/pyproject.toml applications/python/uv.lock ./
 COPY applications/python/agent/pyproject.toml agent/pyproject.toml
 COPY applications/python/packages/claims_core/pyproject.toml packages/claims_core/pyproject.toml
 COPY applications/python/local_apps/pyproject.toml local_apps/pyproject.toml
+COPY applications/python/observability/pyproject.toml observability/pyproject.toml
 ARG AGENT_EXTRA=--extra=local-agent
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --package claims-local-apps $AGENT_EXTRA --no-dev --no-install-workspace
 COPY applications/python/agent/ agent/
 COPY applications/python/packages/claims_core/ packages/claims_core/
 COPY applications/python/local_apps/ local_apps/
+COPY applications/python/observability/src/ observability/src/
 COPY shared/frontend/ local_apps/portal_auth/frontend/
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --package claims-local-apps $AGENT_EXTRA --no-dev --no-editable
