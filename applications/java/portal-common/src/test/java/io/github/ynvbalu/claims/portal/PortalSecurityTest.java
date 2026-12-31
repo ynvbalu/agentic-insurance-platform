@@ -92,7 +92,6 @@ class PortalSecurityTest {
         });
         assertNull(SecurityContextHolder.getContext().getAuthentication());
         assertEquals("no-store", response.getHeader("Cache-Control"));
-        assertEquals("no-referrer", response.getHeader("Referrer-Policy"));
         return response;
     }
 
@@ -182,6 +181,33 @@ class PortalSecurityTest {
         var history = authenticated("GET", token().claim("cognito:groups", List.of("adjuster")));
         history.setRequestURI("/api/session/demo/history");
         assertEquals(403, send(customer, history).getStatus());
+    }
+
+    @Test
+    void onlyAuthenticatedPortalPagesAllowSameOriginFormReferrers() throws Exception {
+        for (String role : List.of("customer", "adjuster")) {
+            var guard = cloud(role, (code, verifier) -> fail("Unexpected exchange"));
+            for (String page : List.of("/", "/index.html", role.equals("customer") ? "/chat.html" : "/queue.html")) {
+                var req = authenticated("GET", token().claim("cognito:groups", List.of(role)));
+                req.setRequestURI(page);
+                var signedIn = send(guard, req);
+                assertEquals(200, signedIn.getStatus());
+                assertEquals("same-origin", signedIn.getHeader("Referrer-Policy"));
+                assertEquals("no-referrer", send(guard, request("GET", page)).getHeader("Referrer-Policy"));
+            }
+            for (String path : List.of("/api/identity", "/auth/callback", "/signed-out", "/js/api.js")) {
+                var req = authenticated("GET", token().claim("cognito:groups", List.of(role)));
+                req.setRequestURI(path);
+                assertEquals("no-referrer", send(guard, req).getHeader("Referrer-Policy"));
+            }
+            for (String origin : List.of("null", "https://other.example")) {
+                var rejected = request("POST", "/auth/logout");
+                rejected.addHeader("Origin", origin);
+                assertEquals(403, send(guard, rejected).getStatus());
+            }
+        }
+        assertEquals("no-referrer", send(new PortalGuard("customer", null),
+                request("GET", "/")).getHeader("Referrer-Policy"));
     }
 
     @Test

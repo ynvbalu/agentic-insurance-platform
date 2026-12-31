@@ -107,6 +107,11 @@ final class PortalGuard extends OncePerRequestFilter {
             json(response, 200, login == null ? "{\"role\":null}" : "{\"role\":\"" + role + "\"}");
             return;
         }
+        // Chrome sends Origin: null on form POSTs from a no-referrer page.
+        // Keep the exact Origin check and never send a referrer to Cognito.
+        if (login != null && get && ("/".equals(path) || path.matches("/[a-z-]+\\.html"))) {
+            response.setHeader("Referrer-Policy", "same-origin");
+        }
         var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(subject, null,
                 List.of(new SimpleGrantedAuthority("ROLE_" + role))));
